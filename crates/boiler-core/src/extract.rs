@@ -234,7 +234,6 @@ fn extract_zip(archive_path: &Path, dest: &Path) -> Result<()> {
         // escaping the root is still rejected.
         #[cfg(unix)]
         let mode_link = {
-            use std::os::unix::fs::PermissionsExt;
             let mode = entry.unix_mode().unwrap_or(0);
             mode != 0 && (mode & 0o170000) == 0o120000
         };
@@ -321,11 +320,12 @@ fn extract_tar_reader<R: Read>(reader: R, dest: &Path) -> Result<()> {
         let mut out = std::fs::File::create(&out_path)?;
         std::io::copy(&mut entry, &mut out)?;
 
-        // Preserve the executable bit on unix hosts.
+        // Preserve the executable bit on unix hosts. `Header::mode` errors only
+        // on corrupted headers; skip mode restoration in that case.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if let Some(mode) = entry.header().mode() {
+            if let Ok(mode) = entry.header().mode() {
                 let mut perms = std::fs::metadata(&out_path)?.permissions();
                 perms.set_mode(mode & 0o777);
                 std::fs::set_permissions(&out_path, perms)?;
