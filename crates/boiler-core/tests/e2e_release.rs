@@ -147,7 +147,15 @@ fn end_to_end_signed_manifest_through_uninstall() {
     assert_eq!(installed.len(), 1);
     let report = install::verify_installed_report(&games_root, "e2e-game").expect("report");
     assert!(report.installed && report.record_ok && report.exec_present && report.healthy);
-    assert!(report.issues.is_empty());
+    // On Linux hosts a windows-x86_64 record plans Wine/Umu with an isolated
+    // prefix that is only created on first launch, so the sole acceptable
+    // issue there is the informational "prefix missing" note.
+    if cfg!(windows) {
+        assert!(report.issues.is_empty());
+    } else {
+        assert_eq!(report.issues.len(), 1);
+        assert!(report.issues[0].contains("Wine prefix missing"));
+    }
 
     // --- 6. Dry-run launch plan serializes and carries compat metadata. ---
     let record = install::read_install_record(&games_root, "e2e-game")
