@@ -344,14 +344,17 @@ mod tests {
         let root = std::env::temp_dir().join("boiler-extract-test");
         std::fs::create_dir_all(&root).expect("tmp");
 
-        for bad in [
-            "../escape.txt",
-            "..\\escape.txt",
-            "a/../../escape.txt",
-            "/etc/passwd",
-            "C:\\Windows\\evil.dll",
-            "\\\\server\\share\\evil.dll",
-        ] {
+        // Backslash-separated paths are only traversal/prefix constructs on
+        // Windows; on unix hosts they are ordinary relative file names.
+        let mut bad: Vec<&str> = vec!["../escape.txt", "a/../../escape.txt", "/etc/passwd"];
+        if cfg!(windows) {
+            bad.extend_from_slice(&[
+                "..\\escape.txt",
+                "C:\\Windows\\evil.dll",
+                "\\\\server\\share\\evil.dll",
+            ]);
+        }
+        for bad in bad {
             assert!(
                 matches!(
                     sanitize_entry_path(&root, bad),
@@ -464,7 +467,13 @@ mod tests {
         // "Foo/Bar" + "../../inside" resolves to "<root>/inside": still internal.
         assert!(validate_link_target("Foo/Bar/link", "../../inside").is_ok());
 
-        for bad in ["/etc/passwd", "C:\\Windows\\evil.dll", "\\\\server\\share"] {
+        // Drive-letter/UNC targets are only absolute on Windows; on unix hosts
+        // they parse as ordinary relative names.
+        let mut bad: Vec<&str> = vec!["/etc/passwd"];
+        if cfg!(windows) {
+            bad.extend_from_slice(&["C:\\Windows\\evil.dll", "\\\\server\\share"]);
+        }
+        for bad in bad {
             assert!(
                 matches!(
                     validate_link_target("Foo/bar", bad),

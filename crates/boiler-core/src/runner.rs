@@ -576,7 +576,11 @@ mod tests {
             assert!(plan.wine_prefix.is_none());
             assert!(plan.env.is_empty());
         }
-        assert!(plan.preflight().is_ok());
+        // Wine/Umu preflight requires the runner binary on PATH, which CI hosts
+        // may not have; only Native plans must always pass preflight.
+        if plan.profile == RunnerProfile::Native {
+            assert!(plan.preflight().is_ok());
+        }
     }
 
     /// Nested archive layouts (e.g. SuperTuxKart's `bin/supertuxkart.exe`
@@ -734,14 +738,9 @@ mod tests {
         let rec = record("linux-x86_64");
         let plan = plan_launch(root, &rec, None);
         let json = serde_json::to_value(&plan).expect("serialize plan");
-        assert_eq!(
-            json["profile"],
-            serde_json::json!(if cfg!(target_os = "linux") {
-                "wine"
-            } else {
-                "native"
-            })
-        );
+        // A linux-x86_64 record plans Native on every host OS (select_profile
+        // only routes windows-* targets through Wine/Umu on Linux hosts).
+        assert_eq!(json["profile"], serde_json::json!("native"));
         assert!(json["args"].is_array());
         // Round-trips back into an equivalent plan.
         let back: LaunchPlan = serde_json::from_value(json).expect("deserialize plan");
