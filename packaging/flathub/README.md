@@ -68,6 +68,6 @@ git push origin net.openboiler.OpenBoiler
 
 ## Notes
 
-- **Screenshots:** `net.openboiler.OpenBoiler.metainfo.xml` currently uses the project logo as a placeholder. Replace it with real application screenshots (raw HTTPS URLs on `nanidev/OpenBoiler` or `openboiler.net`) before opening the PR — Flathub requires at least one screenshot.
+- **Screenshots:** `net.openboiler.OpenBoiler.metainfo.xml` references real application screenshots (Catalog + Downloads) served as raw HTTPS URLs from `raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/`. Keep them in sync if the UI changes.
 - **Tauri runtime:** the GNOME 48 runtime ships WebKitGTK; if the build fails on `webkit2gtk`, bump `runtime-version` or add the needed SDK extension to the manifest.
 - Keep the app ID (`net.openboiler.OpenBoiler`) identical across the `.yml`, `.desktop`, and `.metainfo.xml` files.

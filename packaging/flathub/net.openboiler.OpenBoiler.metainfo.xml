@@ -32,10 +32,13 @@
     </ul>
   </description>
   <screenshots>
-    <!-- TODO(distribution): replace with real application screenshots before the Flathub PR. -->
     <screenshot type="default">
-      <caption>OpenBoiler logo</caption>
-      <image>https://raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/logo.png</image>
+      <caption>Catalog: bundled eight-game seed catalog with cover art and Ed25519 verification badges</caption>
+      <image width="1282" height="832">https://raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/screenshot-catalog.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Downloads: active multi-mirror transfers with live speed, ETA, and digest verification</caption>
+      <image width="1282" height="832">https://raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/screenshot-downloads.png</image>
     </screenshot>
   </screenshots>
   <releases>

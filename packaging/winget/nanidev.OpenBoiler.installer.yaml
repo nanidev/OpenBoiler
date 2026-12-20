@@ -1,0 +1,9 @@
+PackageIdentifier: nanidev.OpenBoiler
+PackageVersion: 1.2.0
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/nanidev/OpenBoiler/releases/download/v1.2.0/OpenBoiler_1.2.0_x64-setup.exe
+    InstallerSha256: AF529866DDBFBB91D2F5CEB6EC1715686B0DE5F11EA4D2C96118A53DAEB440EB
+    InstallerType: nullsoft
+ManifestType: installer
+ManifestVersion: 1.6.0

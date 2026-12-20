@@ -30,19 +30,31 @@ When prompted, use:
 | PackageUrl / Website | `https://openboiler.net` |
 | License | `MIT OR Apache-2.0` (matches `LICENSE-MIT` / `LICENSE-APACHE`) |
 
-The checked-in [`nanidev.OpenBoiler.yaml`](nanidev.OpenBoiler.yaml) is the reference manifest for this release; regenerate with `wingetcreate update nanidev.OpenBoiler --version 1.2.0` for future versions (it refreshes URL + SHA-256 automatically).
+The checked-in manifests are the reference set for this release, in the current wingetcreate **multi-file** layout:
+
+| File | ManifestType | Contents |
+| --- | --- | --- |
+| [`nanidev.OpenBoiler.yaml`](nanidev.OpenBoiler.yaml) | `version` | Package id/version + default locale pointer |
+| [`nanidev.OpenBoiler.installer.yaml`](nanidev.OpenBoiler.installer.yaml) | `installer` | NSIS installer URL + SHA-256 |
+| [`nanidev.OpenBoiler.locale.en-US.yaml`](nanidev.OpenBoiler.locale.en-US.yaml) | `defaultLocale` | Publisher, descriptions, URLs, release notes |
+
+For future versions run `wingetcreate update nanidev.OpenBoiler --version <x.y.z>` (it refreshes URL + SHA-256 automatically).
 
 ## 3. Validate and submit
 
 ```powershell
-# Validate the manifest locally:
-wingetvalidate .\nanidev.OpenBoiler.yaml
+# Validate the manifest set locally (winget CLI ships the validator; no extra install needed):
+winget validate --manifest .\packaging\winget
 
 # Submit via a fork-based PR to microsoft/winget-pkgs:
-wingetcreate submit .\nanidev.OpenBoiler.yaml --token <YOUR_GITHUB_TOKEN>
+wingetcreate submit .\packaging\winget\nanidev.OpenBoiler.yaml --token <YOUR_GITHUB_TOKEN>
 ```
 
-`wingetcreate submit` opens the pull request against `microsoft/winget-pkgs` on your behalf; CI there validates the manifest and installer hash.
+`winget validate --manifest` passed cleanly for this set (ManifestVersion 1.6.0). `wingetcreate submit` opens the pull request against `microsoft/winget-pkgs` on your behalf; CI there validates the manifest and installer hash. If you are authenticated with `gh`, the token can be supplied non-interactively:
+
+```powershell
+wingetcreate submit .\packaging\winget\nanidev.OpenBoiler.yaml --token (gh auth token)
+```
 
 ## Notes
 

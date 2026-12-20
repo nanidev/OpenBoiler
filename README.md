@@ -14,6 +14,12 @@
   [**Website**](https://openboiler.net) · [**Download Latest Release**](https://github.com/nanidev/OpenBoiler/releases/latest) · [**Developer Publishing Guide**](#publishing-your-own-feed-developers) · [**Report an Issue**](https://github.com/nanidev/OpenBoiler/issues/new/choose)
 </div>
 
+## Screenshots
+
+| Catalog | Downloads |
+| --- | --- |
+| ![OpenBoiler catalog view with the bundled eight-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
+
 ---
 
 OpenBoiler is a cross-platform desktop client for discovering, verifying, downloading, and launching games from independent HTTPS repositories. Catalogs are signed with Ed25519, every artifact is digest-checked (BLAKE3, plus SHA-256 when declared), archives are extracted with strict path-boundary guards, and installs swap in atomically with rollback support.
