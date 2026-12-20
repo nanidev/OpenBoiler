@@ -1,24 +1,87 @@
-# OpenBoiler
+<div align="center">
+  <img src="docs/assets/logo.png" alt="OpenBoiler" width="96" />
+
+  # OpenBoiler
+
+  **Verified open game distribution — discover, download, and launch games from cryptographically signed catalogs.**
+
+  [![CI](https://github.com/nanidev/OpenBoiler/actions/workflows/ci.yml/badge.svg)](https://github.com/nanidev/OpenBoiler/actions/workflows/ci.yml)
+  ![Latest Release](https://img.shields.io/github/v/release/nanidev/OpenBoiler?label=release&color=2ea44f)
+  ![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
+  ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey)
+  [![Website](https://img.shields.io/badge/website-openboiler.net-8a63d2)](https://openboiler.net)
+
+  [**Website**](https://openboiler.net) · [**Download Latest Release**](https://github.com/nanidev/OpenBoiler/releases/latest) · [**Developer Publishing Guide**](#publishing-your-own-feed-developers) · [**Report an Issue**](https://github.com/nanidev/OpenBoiler/issues/new/choose)
+</div>
+
+---
 
 OpenBoiler is a cross-platform desktop client for discovering, verifying, downloading, and launching games from independent HTTPS repositories. Catalogs are signed with Ed25519, every artifact is digest-checked (BLAKE3, plus SHA-256 when declared), archives are extracted with strict path-boundary guards, and installs swap in atomically with rollback support.
 
-- Website: [openboiler.net](https://openboiler.net)
-- Repository: [github.com/nanidev/OpenBoiler](https://github.com/nanidev/OpenBoiler)
-- Downloads: [latest release](https://github.com/nanidev/OpenBoiler/releases/latest) (Windows, Linux, macOS)
+## Why OpenBoiler
 
-## Highlights
-- **Verified catalogs only** — manifests must pass signature verification against a trusted key set before any game entry appears.
-- **Integrity by default** — downloads are digest-checked before extraction; installed games can be re-verified or repaired at any time.
-- **Native, no Electron** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
-- **Runner-aware launches** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and pre-flight diagnostics.
+### For gamers
+- **Verified catalogs only** — manifests must pass Ed25519 signature verification against a trusted key set before any game entry appears; tampered or untrusted feeds never show up.
+- **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
+- **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
+- **Eight games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
+- **Linux gaming built in** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and Gamescope/MangoHud toggles.
 
-## Building
+### For indie developers & publishers
+- **License-agnostic distribution** — open-source, freeware, and commercial/paid games all distribute the same way: plain static HTTPS URLs, no login cookies or session state.
+- **Signed feeds in minutes** — `boiler-cli publish-bundle` (or the in-app Publish Feed wizard) generates a signed manifest, checksums, a `PUBLISH.md` guide, and a copyable `boiler://add-source?...` invite link recipients paste into **Sources → Add Source**.
+- **Multi-mirror resilience** — catalog entries can declare fallback mirrors; downloads try each mirror in order with per-mirror failure reporting.
+
+## Bundled out-of-the-box catalog
+
+Eight verified open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
+
+| Game | Genre | License |
+| --- | --- | --- |
+| [Teeworlds](https://teeworlds.com/) | 2D multiplayer FPS | Zlib |
+| [Minetest (VoxeLibre)](https://www.minetest.net/) | Voxel sandbox | LGPL-2.1-or-later |
+| [Super Tux Kart](https://supertuxkart.net/) | Arcade racing | GPL-2.0-or-later |
+| [Xonotic](https://www.xonotic.org/) | Arena FPS | GPL-2.0-or-later |
+| [OpenTTD](https://www.openttd.org/) | Transport simulation | GPL-2.0-or-later |
+| [Warzone 2100](https://wz2100.net/) | Sci-fi RTS | GPL-3.0-or-later |
+| [Shattered Pixel Dungeon](https://shatteredpixel.com/shatteredpd/) | Roguelike RPG | GPL-3.0-or-later |
+| [Endless Sky](https://endless-sky.github.io/) | Open-universe space sim | GPL-3.0-or-later |
+
+Every bundled entry carries license, homepage, source URL, and redistribution provenance; artifact digests are verified against the downloaded files.
+
+## Quickstart
+
+### Install a release
+Grab the installer for your platform from the [latest release](https://github.com/nanidev/OpenBoiler/releases/latest) (Windows NSIS `.exe`, Linux `.deb`/`.rpm`/AppImage, macOS `.dmg`). Verify any download against the attached `SHA256SUMS.txt`.
+
+### Run from source
 ```powershell
-cargo build --workspace          # core + CLI + Tauri UI
-cargo test --workspace           # full test suite
+cargo test --workspace        # full test suite (core + CLI)
+cargo run -p boiler-ui        # launch the Tauri v2 desktop app
+cargo run -p boiler-cli       # headless CLI
 ```
 
-The desktop app lives in `apps/boiler-ui` (Tauri v2); the headless CLI in `apps/boiler-cli`; all domain logic in `crates/boiler-core`. See `ARCHITECTURE.md` for the full design.
+The desktop app lives in `apps/boiler-ui` (Tauri v2); the headless CLI in `apps/boiler-cli`; all domain logic in `crates/boiler-core`. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+
+## Publishing your own feed (developers)
+
+Sign and publish a game catalog from any static HTTPS host:
+
+```powershell
+# 1. Scaffold a signed manifest + Ed25519 key pair
+boiler-cli init-feed --source-id my-catalog --name "My Catalog"
+
+# 2. Publish a bundle: computes real BLAKE3/SHA-256 digests, signs the
+#    manifest, and writes PUBLISH.md plus a boiler://add-source link
+boiler-cli publish-bundle --source-id my-catalog --game my-game `
+  --title "My Game" --version 1.0.0 --archive .\my-game-1.0.0.zip
+
+# 3. Verify any manifest before trusting it
+boiler-cli verify-feed --manifest repo-v1.json
+```
+
+Recipients paste the `boiler://add-source?...` link into **Sources → Add Source**; it only pre-fills the form — they still verify the publisher key and confirm third-party trust before saving. See [Commercial, Proprietary & Paid Games](#commercial-proprietary--paid-games) for paid-game distribution patterns.
 
 ## Commercial, Proprietary & Paid Games
 
@@ -59,3 +122,13 @@ xattr -cr "/path/to/Installed/<game>"
 
 - If a game binary reports "Permission denied" after install, make it executable once: `chmod +x /path/to/Installed/<game>/<binary>`. OpenBoiler preserves the executable bit from `.tar.*` and `.zip` archives when present.
 - **AppImage** games need FUSE. On recent distributions install the runtime package (e.g. `libfuse2` on Debian/Ubuntu, `fuse2` on Arch) or run with `--appimage-extract-and-run`. OpenBoiler detects AppImages and launches them automatically once FUSE is available.
+
+## Security & Contributing
+
+- Security policy & vulnerability reporting: [SECURITY.md](SECURITY.md)
+- Contribution guide (verification gate, feed submissions): [CONTRIBUTING.md](CONTRIBUTING.md)
+- License: dual `MIT OR Apache-2.0` — see [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE)
+
+## Community
+
+Found a bug or have an idea? Open an issue — [bug reports](https://github.com/nanidev/OpenBoiler/issues/new?template=bug_report.md), [feature requests](https://github.com/nanidev/OpenBoiler/issues/new?template=feature_request.md), and [catalog submissions](https://github.com/nanidev/OpenBoiler/issues/new?template=catalog_submission.md) all have dedicated templates.
