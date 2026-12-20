@@ -65,13 +65,13 @@ function escapeHtml(s) {
 }
 
 // Deterministic per-game SVG cover art (same spirit as the app's offline fallback art).
-function gameArt(game) {
+function gameArtSvg(game) {
   let h = 0;
   for (const ch of game.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const hueA = h % 360;
   const hueB = (hueA + 70) % 360;
   const cx = 40 + (h % 80);
-  return `<svg class="demo-art" viewBox="0 0 160 90" role="img" aria-label="" preserveAspectRatio="xMidYMid slice">` +
+  return `<svg class="demo-art art-fallback" viewBox="0 0 160 90" role="img" aria-label="" preserveAspectRatio="xMidYMid slice">` +
     `<defs><linearGradient id="g-${game.id}" x1="0" y1="0" x2="1" y2="1">` +
     `<stop offset="0" stop-color="hsl(${hueA},45%,26%)"/><stop offset="1" stop-color="hsl(${hueB},55%,14%)"/>` +
     `</linearGradient></defs>` +
@@ -80,6 +80,23 @@ function gameArt(game) {
     `<circle cx="${160 - cx}" cy="70" r="34" fill="hsl(${hueB},70%,60%)" opacity="0.18"/>` +
     `<text x="12" y="58" font-family="Segoe UI,system-ui,sans-serif" font-size="30" font-weight="800" fill="#e9eef6" opacity="0.9">${escapeHtml(game.title.charAt(0))}</text>` +
     `</svg>`;
+}
+
+// Bundled seed games ship official 16:9 cover PNGs in docs/assets/covers/
+// (same files as apps/boiler-ui/ui/covers/). The SVG fallback sits underneath
+// and the real cover layers on top, removing itself on load error so a missing
+// file degrades gracefully — same layering as the desktop app.
+const LOCAL_COVER_IDS = new Set(SEED_GAMES.map((g) => g.id));
+
+function gameArt(game) {
+  const svg = gameArtSvg(game);
+  if (!LOCAL_COVER_IDS.has(game.id)) return svg;
+  return `<div class="demo-art-slot">${svg}<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy" onerror="this.remove()"></div>`;
+}
+
+// Small dense-row cover thumbnail (real PNG over the deterministic SVG).
+function gameThumb(game) {
+  return `<span class="demo-thumb">${gameArtSvg(game)}${LOCAL_COVER_IDS.has(game.id) ? `<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
 }
 
 // ============================================================================
@@ -100,9 +117,10 @@ function wireConfig() {
     const os = detectOS();
     if (os) download.textContent = `Download for ${os}`;
   }
-  for (const id of ["cta-repo", "foot-repo"]) {
+  const footerLinks = { "cta-repo": REPO_URL, "foot-repo": REPO_URL, "foot-releases": `${REPO_URL}/releases/latest`, "foot-issues": `${REPO_URL}/issues` };
+  for (const [id, href] of Object.entries(footerLinks)) {
     const el = document.getElementById(id);
-    if (el) el.href = REPO_URL;
+    if (el) el.href = href;
   }
 }
 
@@ -129,14 +147,25 @@ function renderLibrary() {
   const installed = [SEED_GAMES[0], SEED_GAMES[4]]; // Teeworlds, OpenTTD
   host.innerHTML = installed.map((g) => `
     <div class="demo-row">
-      <span class="pill green">Installed</span>
+      ${gameThumb(g)}
       <div class="grow"><h4>${escapeHtml(g.title)}</h4><span class="meta">v${escapeHtml(g.version)} · verified ✓</span></div>
+      <span class="pill green frosted">&#x2713; Installed</span>
       <span class="btn secondary" aria-hidden="true">Play</span>
     </div>`).join("") + `
     <div class="demo-row">
-      <span class="pill amber">Downloading</span>
+      ${gameThumb(SEED_GAMES[3])}
       <div class="grow"><h4>${escapeHtml(SEED_GAMES[3].title)}</h4><span class="meta">v${escapeHtml(SEED_GAMES[3].version)} · ${formatSize(SEED_GAMES[3].sizeBytes)}</span></div>
+      <span class="pill amber frosted">&#x21e9; Downloading</span>
     </div>`;
+}
+
+// One-shot pop on the Downloads badge (sleek at rest; animates only on click/Install).
+function popBadge() {
+  const badge = $("#demo-badge");
+  if (!badge) return;
+  badge.classList.remove("pop");
+  void badge.offsetWidth; // restart the animation even if it just ran
+  badge.classList.add("pop");
 }
 
 // Downloads queue simulation: Downloading → Verifying integrity… → Extracting files… → Installed.
@@ -148,7 +177,7 @@ function startDownloadSimulation() {
     { label: "Downloading…", cls: "", duration: 4200 },
     { label: "Verifying integrity… (BLAKE3 + SHA-256)", cls: "indeterminate", duration: 2200 },
     { label: "Extracting files… (path-boundary guarded)", cls: "indeterminate", duration: 2200 },
-    { label: "Installed ✓ — atomic swap complete, revision retained in .revisions", cls: "", duration: 3600 },
+    { label: "Installed ✓ — atomic swap complete, revision retained in .revisions", cls: "", duration: 3600, pop: true },
   ];
   let phase = 0;
   host.innerHTML = `
@@ -176,6 +205,7 @@ function startDownloadSimulation() {
     } else {
       fill.style.width = "100%";
     }
+    if (p.pop) popBadge();
     setTimeout(() => {
       phase = (phase + 1) % phases.length; // loop so the demo keeps showing all states
       runPhase();
@@ -194,6 +224,7 @@ function initDemoWindow() {
       t.setAttribute("aria-selected", String(on));
     }
     for (const [k, v] of Object.entries(views)) if (v) v.classList.toggle("active", k === name);
+    if (name === "downloads") popBadge();
   }
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => select(t.dataset.view));
@@ -225,20 +256,45 @@ function initDemoWindow() {
 // Audience switcher (highlights a track; both sections stay fully visible)
 // ============================================================================
 function initAudienceSwitcher() {
+  const toggle = $(".pill-toggle");
+  const thumb = toggle ? toggle.querySelector(".toggle-thumb") : null;
   const pills = $$(".toggle-pill");
+
+  // Apple-style sliding highlight: move the thumb under the active pill.
+  function moveThumb(activePill) {
+    if (!thumb || !activePill) return;
+    thumb.style.width = activePill.offsetWidth + "px";
+    thumb.style.transform = `translateX(${activePill.offsetLeft}px)`;
+  }
+
   function setAudience(name, scroll) {
     document.body.dataset.audience = name;
+    let active = null;
     for (const p of pills) {
       const on = p.dataset.audience === name;
       p.classList.toggle("active", on);
       p.setAttribute("aria-pressed", String(on));
+      if (on) active = p;
     }
-    if (scroll) {
+    moveThumb(active);
+    if (scroll && active) {
       const target = document.querySelector(`[data-audience-section="${name}"]`);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        active.focus({ preventScroll: true });
+      }
     }
   }
   pills.forEach((p) => p.addEventListener("click", () => setAudience(p.dataset.audience, true)));
+  window.addEventListener("resize", () => moveThumb($(".toggle-pill.active")));
+  // Position the thumb without a transition on first paint.
+  if (thumb) {
+    thumb.style.transition = "none";
+    requestAnimationFrame(() => {
+      moveThumb($(".toggle-pill.active"));
+      requestAnimationFrame(() => { thumb.style.transition = ""; });
+    });
+  }
   setAudience("gamers", false);
 }
 
