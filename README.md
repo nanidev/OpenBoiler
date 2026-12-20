@@ -55,6 +55,10 @@ Every bundled entry carries license, homepage, source URL, and redistribution pr
 ### Install a release
 Grab the installer for your platform from the [latest release](https://github.com/nanidev/OpenBoiler/releases/latest) (Windows NSIS `.exe`, Linux `.deb`/`.rpm`/AppImage, macOS `.dmg`). Verify any download against the attached `SHA256SUMS.txt`.
 
+### Package Managers (WinGet & Flathub)
+- **WinGet (Windows):** `winget install nanidev.OpenBoiler` — manifest in [`packaging/winget/`](packaging/winget/) (submitted to `microsoft/winget-pkgs`).
+- **Flathub (Linux):** `flatpak install flathub net.openboiler.OpenBoiler` — packaging in [`packaging/flathub/`](packaging/flathub/) (PR against the `flathub/flathub` `new-pr` branch).
+
 ### Run from source
 ```powershell
 cargo test --workspace        # full test suite (core + CLI)
