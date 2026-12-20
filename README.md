@@ -62,10 +62,9 @@ Every bundled entry carries license, homepage, source URL, and redistribution pr
 Grab the installer for your platform from the [latest release](https://github.com/nanidev/OpenBoiler/releases/latest) (Windows NSIS `.exe`, Linux `.deb`/`.rpm`/AppImage, macOS `.dmg`). Verify any download against the attached `SHA256SUMS.txt`.
 
 ### Package Managers (WinGet & Flathub)
-Both package-manager submissions are **submitted and pending review**:
 
-- **WinGet (Windows):** [`microsoft/winget-pkgs#512621`](https://github.com/microsoft/winget-pkgs/pull/512621) — `winget install nanidev.OpenBoiler` becomes available once the PR merges. Manifest lives in [`packaging/winget/`](packaging/winget/).
-- **Flathub (Linux):** [`flathub/flathub#11714`](https://github.com/flathub/flathub/pull/11714) — `flatpak install flathub net.openboiler.OpenBoiler` becomes available once the PR merges. Packaging lives in [`packaging/flathub/`](packaging/flathub/).
+- **WinGet (Windows):** submitted and pending review — [`microsoft/winget-pkgs#512621`](https://github.com/microsoft/winget-pkgs/pull/512621); `winget install nanidev.OpenBoiler` becomes available once the PR merges. Manifest lives in [`packaging/winget/`](packaging/winget/).
+- **Flathub (Linux):** packaging is ready in [`packaging/flathub/`](packaging/flathub/) (tag-pinned manifest + offline `cargo-sources.json`). The first submission ([`flathub/flathub#11714`](https://github.com/flathub/flathub/pull/11714)) was auto-closed by Flathub's submission checker because the repository does not yet meet the [development-history requirement](https://docs.flathub.org/docs/for-app-authors/requirements#insufficient-development-history) (2+ months of activity). It will be resubmitted through the official template once the project is eligible.
 
 In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.2.0 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0).
 
