@@ -358,6 +358,40 @@ body[data-audience="devs"] [data-audience-section="gamers"] { opacity: 0.55; }
   .hero-stats { gap: 16px; }
 }
 
+/* ================= Custom scrollbars (dark, thin, low-contrast) ========= */
+* { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.26) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.44); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ============ Apple-style checkboxes & radios (no stock OS boxes) ======= */
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; margin: 0; flex: 0 0 auto;
+  border: 1.5px solid rgba(148, 163, 184, 0.32);
+  background-color: #0f172a;
+  cursor: pointer; position: relative; vertical-align: middle;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+input[type="checkbox"] { border-radius: 5px; }
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:hover, input[type="radio"]:hover { border-color: rgba(148, 163, 184, 0.55); }
+input[type="checkbox"]:checked, input[type="radio"]:checked { background-color: #3b82f6; border-color: #3b82f6; }
+/* Crisp inline-SVG white checkmark / radio dot over the vivid accent fill. */
+input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 100% 100%; background-repeat: no-repeat;
+}
+input[type="radio"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3.4' fill='%23ffffff'/%3E%3C/svg%3E");
+  background-size: 100% 100%; background-repeat: no-repeat;
+}
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: none; box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px rgba(59, 130, 246, 0.55); }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
