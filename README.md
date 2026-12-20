@@ -62,8 +62,12 @@ Every bundled entry carries license, homepage, source URL, and redistribution pr
 Grab the installer for your platform from the [latest release](https://github.com/nanidev/OpenBoiler/releases/latest) (Windows NSIS `.exe`, Linux `.deb`/`.rpm`/AppImage, macOS `.dmg`). Verify any download against the attached `SHA256SUMS.txt`.
 
 ### Package Managers (WinGet & Flathub)
-- **WinGet (Windows):** `winget install nanidev.OpenBoiler` — manifest in [`packaging/winget/`](packaging/winget/) (submitted to `microsoft/winget-pkgs`).
-- **Flathub (Linux):** `flatpak install flathub net.openboiler.OpenBoiler` — packaging in [`packaging/flathub/`](packaging/flathub/) (PR against the `flathub/flathub` `new-pr` branch).
+Both package-manager submissions are **submitted and pending review**:
+
+- **WinGet (Windows):** [`microsoft/winget-pkgs#512621`](https://github.com/microsoft/winget-pkgs/pull/512621) — `winget install nanidev.OpenBoiler` becomes available once the PR merges. Manifest lives in [`packaging/winget/`](packaging/winget/).
+- **Flathub (Linux):** [`flathub/flathub#11714`](https://github.com/flathub/flathub/pull/11714) — `flatpak install flathub net.openboiler.OpenBoiler` becomes available once the PR merges. Packaging lives in [`packaging/flathub/`](packaging/flathub/).
+
+In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.2.0 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0).
 
 ### Run from source
 ```powershell
