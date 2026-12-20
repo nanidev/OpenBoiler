@@ -45,7 +45,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          find target/release/bundle -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} dist/ \;
+          # Collect user-facing installers only: skip deb packaging intermediates
+          # (control.tar.gz / data.tar.gz) and the linuxdeploy tooling AppImages.
+          find target/release/bundle -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            ! -name 'control.tar.gz' ! -name 'data.tar.gz' ! -name 'linuxdeploy*' ! -name '*-plugin-*' \
+            -exec cp {} dist/ \;
           ls -la dist
 
       - uses: actions/upload-artifact@v4
