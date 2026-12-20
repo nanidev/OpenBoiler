@@ -7,6 +7,8 @@ Packaging files for submitting OpenBoiler to [Flathub](https://flathub.org).
 | `net.openboiler.OpenBoiler.yml` | `flatpak-builder` manifest (GNOME 48 runtime + Rust SDK extension) |
 | `net.openboiler.OpenBoiler.desktop` | XDG desktop entry (`Exec=boiler-ui`, `MimeType=x-scheme-handler/boiler;`) |
 | `net.openboiler.OpenBoiler.metainfo.xml` | AppStream metadata (release 1.2.0) |
+| `cargo-sources.json` | Vendored crate sources for offline builds (generated, committed) |
+| `128x128.png`, `256x256.png` | Refreshed app icons installed into `hicolor` |
 
 ## Prerequisites
 
@@ -25,7 +27,10 @@ Run from the repository root so the workspace `Cargo.lock` is picked up:
 flatpak-cargo-generator Cargo.lock -o packaging/flathub/cargo-sources.json
 ```
 
-Regenerate this file whenever dependencies change in any `Cargo.toml`.
+The generated `cargo-sources.json` is committed to the repository so Flathub
+builds are fully offline and reproducible. Regenerate it whenever dependencies
+change in any `Cargo.toml`; the manifest builds with
+`CARGO_HOME="$PWD/cargo" cargo build --release --locked --offline`.
 
 ## 2. Build and test locally
 
@@ -54,13 +59,17 @@ Flathub accepts new applications only via a PR to the **`new-pr`** branch of
 git clone --branch new-pr https://github.com/flathub/flathub.git flathub-newpr
 cd flathub-newpr
 git checkout -b net.openboiler.OpenBoiler
-mkdir net.openboiler.OpenBoiler
+# New-app PRs place every file at the ROOT of the branch:
 cp <repo>/packaging/flathub/net.openboiler.OpenBoiler.yml \
    <repo>/packaging/flathub/net.openboiler.OpenBoiler.desktop \
    <repo>/packaging/flathub/net.openboiler.OpenBoiler.metainfo.xml \
    <repo>/packaging/flathub/cargo-sources.json \
-   net.openboiler.OpenBoiler/
-git add net.openboiler.OpenBoiler
+   <repo>/packaging/flathub/128x128.png \
+   <repo>/packaging/flathub/256x256.png \
+   .
+git add net.openboiler.OpenBoiler.yml net.openboiler.OpenBoiler.desktop \
+        net.openboiler.OpenBoiler.metainfo.xml cargo-sources.json \
+        128x128.png 256x256.png
 git commit -m "Add net.openboiler.OpenBoiler"
 git push origin net.openboiler.OpenBoiler
 # Then open the PR against flathub/flathub, branch: new-pr
