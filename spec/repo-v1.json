@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "source_id": "community-oss",
+  "name": "Community Open-Source Mirror",
+  "pubkey_ed25519": "<base64-32-byte-pubkey>",
+  "signature": "<base64-ed25519-signature-over-canonical-manifest-json-excluding-this-field>",
+  "games": [
+    {
+      "id": "open-arena-x",
+      "title": "OpenArena X",
+      "version": "1.4.2",
+      "tags": ["fps", "multiplayer"],
+      "compat": {
+        "umu_game_id": "0",
+        "store": "steam",
+        "proton_pref": "experimental",
+        "dxvk": true,
+        "vkd3d": false
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://mirror.example.org/open-arena-x-1.4.2-linux.tar.zst",
+          "size": 524288000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "tar.zst",
+          "exec": "bin/openarenax",
+          "args": []
+        },
+        "windows-x86_64": {
+          "url": "https://mirror.example.org/open-arena-x-1.4.2-win64.zip",
+          "size": 540000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "zip",
+          "exec": "OpenArenaX.exe",
+          "args": []
+        },
+        "macos-aarch64": {
+          "url": "https://mirror.example.org/open-arena-x-1.4.2-mac-arm64.tar.zst",
+          "size": 510000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "tar.zst",
+          "exec": "OpenArenaX.app/Contents/MacOS/OpenArenaX",
+          "args": []
+        }
+      }
+    }
+  ]
+}

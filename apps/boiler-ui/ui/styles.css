@@ -1,0 +1,637 @@
+:root {
+  --bg: #0b0e13;
+  --panel: #131820;
+  --panel-2: #1a212c;
+  --border: #263041;
+  --text: #e9eef6;
+  --muted: #8b98ac;
+  --accent: #4ea8de;
+  --green: #2ec48e;
+  --red: #e5534b;
+  --amber: #d9a03f;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(circle at 15% -10%, #16202f, var(--bg) 60%);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  display: grid;
+  grid-template-columns: 210px 1fr;
+}
+.hidden { display: none !important; }
+
+/* Apple-style easing used by every micro-animation below. */
+:root { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); }
+
+h1, h2, h3, .brand, .section-title { letter-spacing: -0.015em; }
+
+/* Live telemetry (speeds, byte counters, ETAs, percentages, version badges)
+   uses tabular figures so digits never shift horizontally while updating. */
+.meta, .pill, .badge, .queue-pill, .digest, .detail-table td,
+.queue-item .label, .card .meta, kbd { font-variant-numeric: tabular-nums; }
+
+/* Accessible link styling for modals, drawers and cards (Homepage / Source
+   code etc.): crisp accent blue in dark mode, subtle underline on hover, and
+   an external-link affordance — never the unreadable browser-default navy. */
+a { color: #60a5fa; text-decoration: none; transition: color 140ms var(--ease-out); }
+a:hover { color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
+a[target="_blank"]::after {
+  content: "\2197"; /* north-east arrow */
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.8em;
+  opacity: 0.65;
+}
+body[data-theme="light"] a { color: #2563eb; }
+body[data-theme="light"] a:hover { color: #1d4ed8; }
+
+/* Sidebar */
+#sidebar {
+  box-sizing: border-box;
+  background: rgba(15, 19, 26, 0.88);
+  backdrop-filter: blur(18px) saturate(1.3);
+  border-right: 1px solid var(--border);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* The active nav pill must never bleed past the sidebar's right border. */
+  overflow-x: hidden;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0 10px 16px;
+  font-size: 17px;
+}
+.brand img { border-radius: 6px; display: block; object-fit: contain; width: 28px; height: 28px; }
+.brand span { color: var(--accent); }
+.nav-btn {
+  all: unset; /* resets box-sizing to content-box — re-assert it below */
+  box-sizing: border-box;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 180ms var(--ease-out), color 180ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.nav-btn:hover { background: var(--panel-2); color: var(--text); }
+.nav-btn.active {
+  background: linear-gradient(180deg, rgba(78, 168, 222, 0.16), rgba(78, 168, 222, 0.09));
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.nav-btn:active { transform: scale(0.98); }
+.sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.ghost-btn {
+  all: unset;
+  text-align: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ghost-btn:hover { color: var(--text); border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 11px; padding: 0 4px; }
+kbd {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+/* Main */
+main { display: flex; flex-direction: column; min-width: 0; }
+#topbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(19, 24, 32, 0.72);
+  backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
+#search {
+  flex: 1;
+  max-width: 520px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 9px 12px;
+  outline: none;
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+#search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(78, 168, 222, 0.18);
+}
+.view-toggle { margin-left: auto; display: flex; gap: 4px; }
+.toggle-btn {
+  all: unset;
+  padding: 7px 12px;
+  border-radius: 7px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.toggle-btn.active { background: var(--panel-2); color: var(--text); }
+
+/* Views share one unified background with the app shell (solid --bg): the
+   decorative radial gradient lives only on body and must not show through as
+   seams when a view scrolls. */
+.view { display: none; padding: 20px 22px; overflow: auto; flex: 1; background: var(--bg); }
+.view.active { display: block; }
+
+/* Shelf grid: cards keep a sane max width so odd counts (e.g. 5) do not leave
+   one giant stretched card or an awkward void; the row stays balanced. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+
+/* Per-mirror failure details in the Downloads view */
+.mirror-errors summary { cursor: pointer; color: var(--muted); }
+.mirror-errors ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.mirror-errors code { font-size: 11px; word-break: break-all; color: var(--text); }
+.card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 40%), var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: border-color 200ms var(--ease-out), transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+  will-change: transform;
+}
+.card:hover {
+  border-color: rgba(78, 168, 222, 0.55);
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(78, 168, 222, 0.18);
+}
+body[data-theme="light"] .card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(16, 24, 40, 0.08); }
+body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px rgba(16, 24, 40, 0.14); }
+.card h3 { margin: 0; font-size: 15px; }
+.card .meta { color: var(--muted); font-size: 12px; }
+.card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.card-actions { margin-top: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* Cover artwork slot: real cover when a source provides one, deterministic
+   locally-generated SVG art otherwise (works fully offline). */
+.card-art {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+/* Deterministic fallback art is authored at the exact 16/9 slot ratio, so it
+   renders whole (monogram/title badge never crops); real covers may crop. */
+.card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-art svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.card-art .art-fallback { pointer-events: none; }
+.card-badges {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  gap: 5px;
+  /* Badges wrap onto extra lines instead of overlapping each other or the
+     status pill in the corner. */
+  flex-wrap: wrap;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.card-badges .pill { white-space: nowrap; }
+/* Darker frosted backing keeps "? signed" / "? link verified" sharp over bright
+   artwork (OpenTTD, Minetest covers) instead of washing out. */
+.card-badges .pill { backdrop-filter: blur(8px); background: rgba(11, 16, 26, 0.84); }
+body[data-theme="light"] .card-badges .pill { background: rgba(255, 255, 255, 0.82); }
+.card-status { position: absolute; bottom: 8px; right: 8px; pointer-events: none; }
+
+/* Dense-row cover thumbnail (deterministic fallback art) */
+.dense-art {
+  width: 72px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+.dense-art svg { width: 100%; height: 100%; display: block; }
+
+/* Verification / bundle report output */
+.report {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border, #2a3140);
+  border-radius: 8px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
+.report .check.ok { color: #4caf7d; }
+.report .check.fail { color: #e5645f; }
+
+/* Dense list */
+.dense { display: flex; flex-direction: column; gap: 6px; }
+.row {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.row .grow { flex: 1; min-width: 0; }
+.row h3 { margin: 0 0 2px; font-size: 14px; }
+.row .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(78, 168, 222, 0.14);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.pill.green { background: rgba(46, 196, 142, 0.14); color: var(--green); }
+.pill.amber { background: rgba(217, 160, 63, 0.14); color: var(--amber); }
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.btn {
+  all: unset;
+  display: inline-block;
+  text-align: center;
+  padding: 7px 13px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #06121c;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: filter 140ms var(--ease-out), transform 110ms var(--ease-out), background 160ms var(--ease-out);
+}
+.btn:hover { filter: brightness(1.1); }
+.btn:active { transform: scale(0.98); }
+.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.btn.danger { background: transparent; color: var(--red); border: 1px solid var(--red); box-shadow: none; }
+.btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+
+.empty { text-align: center; color: var(--muted); padding: 70px 20px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.empty h2 { color: var(--text); margin-bottom: 6px; letter-spacing: -0.015em; }
+.empty p { max-width: 46ch; line-height: 1.55; }
+.empty-art { width: 96px; height: 96px; margin-bottom: 10px; opacity: 0.85; }
+.empty-actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+
+/* Overlays / panels */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 10, 0.6);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 9vh;
+  z-index: 40;
+  animation: overlay-fade 180ms var(--ease-out);
+}
+@keyframes overlay-fade { from { opacity: 0; } to { opacity: 1; } }
+.panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%), var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  width: min(680px, 92vw);
+  max-height: 78vh;
+  overflow: auto;
+  padding: 22px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 50px rgba(0, 0, 0, 0.5);
+  animation: dialog-in 200ms var(--ease-out);
+  transform-origin: top center;
+}
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.97) translateY(-6px); } to { opacity: 1; transform: none; } }
+.panel h2 { margin: 0 0 4px; }
+.panel .close-x { float: right; cursor: pointer; color: var(--muted); font-size: 18px; }
+.detail-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.detail-table td, .detail-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.detail-table th { color: var(--muted); font-weight: 600; }
+.digest { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+
+/* Command palette */
+.palette-box { padding: 0; width: min(560px, 92vw); }
+#palette-input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  padding: 15px 18px;
+  font-size: 15px;
+  outline: none;
+}
+#palette-results { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+#palette-results li {
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#palette-results li .kind { margin-left: auto; color: var(--muted); font-size: 11px; }
+#palette-results li.selected { background: var(--panel-2); }
+
+/* Queue drawer (mini panel). Hardened against the clipped/bleeding artifact:
+   bounded height, internal scrolling, word-break for long ids, and it can be
+   dismissed manually. `.hidden` (display:none !important) always wins. */
+#queue-drawer {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  width: min(340px, calc(100vw - 36px));
+  max-height: min(42vh, 380px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%), var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  z-index: 50;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.queue-head {
+  padding: 10px 14px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.queue-head .close-x { margin-left: auto; cursor: pointer; color: var(--muted); font-size: 14px; padding: 2px 4px; }
+.queue-head .close-x:hover { color: var(--text); }
+#queue-items {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.queue-item .label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+.queue-item .label span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.progress-track { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
+/* GPU-accelerated scaleX instead of width so live progress never triggers layout. */
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4ea8de, #6fc2f0);
+  width: 100%;
+  transform-origin: left center;
+  transition: transform 220ms var(--ease-out);
+  will-change: transform;
+}
+/* Post-download phases (verifying / extracting): a soft pulse signals that
+   work is still happening even though the byte transfer already finished. */
+.progress-fill.indeterminate { animation: progress-pulse 1.2s ease-in-out infinite; }
+@keyframes progress-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* Library "Add / Scan Games" drawer */
+.drawer {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px 16px 14px;
+  margin-bottom: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Settings collapsible sections */
+.settings-section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 12px;
+  max-width: 720px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.settings-section > summary {
+  cursor: pointer;
+  padding: 13px 16px;
+  font-weight: 700;
+  font-size: 14px;
+  list-style-position: inside;
+  user-select: none;
+}
+.settings-section > summary:hover { background: var(--panel-2); }
+.settings-section[open] > summary { border-bottom: 1px solid var(--border); }
+.settings-section > .settings-form,
+.settings-section > div { padding: 14px 16px 16px; }
+
+/* Toasts */
+#toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%), var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 10px 16px;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: toast-in 220ms var(--ease-out);
+  max-width: 480px;
+}
+.toast.error { border-left-color: var(--red); }
+.toast.success { border-left-color: var(--green); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+/* Respect users who ask for reduced motion: keep state changes instant but
+   never break functionality (opacity-only fades are still allowed). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .card:hover { transform: none; }
+  .btn:active, .nav-btn:active { transform: none; }
+}
+/* Red status pill (verification failures / repair needed) */
+.pill.red { background: rgba(229, 83, 75, 0.14); color: var(--red); }
+
+/* Settings & source forms */
+.section-title { margin: 22px 0 10px; font-size: 15px; color: var(--text); }
+.settings-form { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.settings-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+.settings-form input[type="text"],
+.settings-form input[type="url"],
+.settings-form select {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.settings-form input[type="checkbox"] { accent-color: var(--accent); }
+.settings-form .btn { align-self: flex-start; }
+
+/* Density + theme hooks driven by Settings */
+body[data-density="compact"] { font-size: 12.5px; }
+body[data-density="compact"] .card, body[data-density="compact"] .row { padding: 8px 10px; }
+body[data-theme="light"] {
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --panel-2: #eef1f6;
+  --border: #d4dae4;
+  --text: #1c2430;
+  --muted: #5b6878;
+}
+body[data-theme="light"] { background: radial-gradient(circle at 15% -10%, #e8edf5, var(--bg) 60%); }
+
+/* Checkbox + label rows: inline, aligned, with a real hit target */
+.check-row {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--text) !important;
+  font-size: 13px;
+  user-select: none;
+}
+.check-row:hover { background: var(--panel-2); }
+.check-row input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex: 0 0 auto; accent-color: var(--accent); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
+
+/* Library filter + import rows */
+.filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.import-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.import-row input[type="text"], .import-row select, .path-field input {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.import-row .grow { flex: 1; min-width: 220px; }
+
+/* Path fields with an embedded native-picker button */
+.path-field { position: relative; display: inline-flex; align-items: center; width: 100%; }
+.path-field input { padding-right: 40px !important; width: 100%; }
+.pick-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 9px !important;
+  font-size: 13px !important;
+  line-height: 1.2;
+}
+
+/* Nav count badge + topbar queue pill */
+.badge {
+  display: inline-block;
+  min-width: 17px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #06121c;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-align: center;
+}
+.queue-pill {
+  all: unset;
+  cursor: pointer;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.queue-pill:hover { color: var(--text); border-color: var(--accent); }
+
+/* Dismissible status banners (source failures, self-check notes) */
+#banners { display: flex; flex-direction: column; gap: 8px; padding: 0 22px; }
+#banners:not(:empty) { padding-top: 14px; }
+.banner {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--amber);
+  border-radius: 9px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.banner.source-error { border-left-color: var(--red); }
+.banner.firewall-tip { border-left-color: var(--accent); }
+.banner .grow { flex: 1; min-width: 0; }
+.banner .meta { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
+.banner-remediation { color: var(--accent) !important; }
+.banner .close-x { cursor: pointer; color: var(--muted); font-size: 15px; padding: 4px; }
+.banner .close-x:hover { color: var(--text); }
+
+/* Downloads view */
+.downloads-head { margin-bottom: 12px; }
+.downloads-head h3 { margin: 0; }
+
+/* Textarea + number inputs in forms */
+.settings-form textarea,
+.settings-form input[type="number"] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}

@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-12-20
+
+### Added
+- **Bundled offline seed catalog** — eight real open-source games ship with the app and are available on first launch with zero network access: Teeworlds, Minetest (VoxeLibre), Super Tux Kart, Xonotic, OpenTTD, Warzone 2100, Shattered Pixel Dungeon, and Endless Sky. Each entry carries license, homepage, source URL, and redistribution provenance.
+- **Multi-mirror downloads** — catalog entries can declare fallback mirrors; downloads try each mirror in order with per-mirror failure reporting and one-click retry from the Downloads view or `boiler-cli queue retry`.
+- **Persistent transfer queue** — queued/active/paused/done/error states with live speed, ETA, pause/resume/cancel, and digest-verification badges.
+- **Folder scanning & local imports** — recursively scan a folder for launchable games (`.exe`, AppImage, native binaries) and import them into the library with duplicate detection (`scan-folder`, `import-local`).
+- **Native OS file pickers** for every path field in the desktop app.
+- **Per-game Configure drawer** — runner profile (Native/Umu/Wine), PROTONPATH, extra arguments, environment variables, gamescope/MangoHud/Wayland/HDR toggles, save snapshots, prefix backups, shader-cache clearing, disk usage, and `.desktop` shortcut generation.
+- **Feed authoring & publishing tools** — in-app wizard plus `boiler-cli init-feed` / `sign-feed` / `publish-bundle` / `verify-feed`: Ed25519 key generation, real BLAKE3/SHA-256 digests, self-verifying signed manifests, and copyable `boiler://add-source?...` share links.
+- **BitTorrent transport (optional)** — torrent/magnet artifact hints with aria2c/transmission-remote/rqbit adapters, user-tunable speed caps and seed-ratio limits, always falling back to verified HTTPS mirrors. Torrents are a transport only: every download still passes signature and digest verification.
+
+### Security
+- Ed25519 manifest signatures remain mandatory; catalogs with untrusted or tampered manifests never appear.
+- Every artifact is digest-checked (BLAKE3, plus SHA-256 when declared) before extraction; archives are extracted with strict path-boundary and symlink guards; installs swap in atomically with rollback support.
+- Third-party feeds require HTTPS URLs, a pinned publisher key, and explicit trust confirmation.
+
+### Platforms
+- Windows, Linux, and macOS (x86_64 and Apple Silicon where upstream provides builds). Native Tauri v2 shell — no Electron.
+
+## [1.1.0]
+
+- Verified catalog store with Ed25519 trust badges and multi-key rotation.
+- Local game library: imports, favorites, hidden games, tags/collections, playtime tracking.
+- Runner-aware launches (Native/Umu/Wine) with per-game overrides and isolated prefixes.
+- Update checks, revision retention, rollback, and local save snapshots.
+
+## [1.0.0] — first stable release
+
+- Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
+- Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
+
+[1.2.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0
+[1.1.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.1.0
+[1.0.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.0.0

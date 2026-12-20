@@ -1,0 +1,413 @@
+pub mod bundled;
+pub mod catalog;
+pub mod crypto;
+pub mod desktop;
+pub mod error;
+pub mod extract;
+#[cfg(feature = "feedkey")]
+pub mod feedkey;
+pub mod fetch;
+pub mod install;
+pub mod library;
+pub mod queue;
+pub mod runner;
+pub mod savesnap;
+pub mod scan;
+pub mod sources;
+#[cfg(feature = "torrent")]
+pub mod torrent;
+pub mod updates;
+
+use crate::error::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RepoManifest {
+    pub version: u32,
+    pub source_id: String,
+    pub name: String,
+    pub games: Vec<GameEntry>,
+}
+
+/// A repository manifest plus its detached Ed25519 signature (base64).
+/// The signature covers the canonical JSON serialization of `manifest`
+/// (field order fixed by struct declaration order), not the wrapper.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SignedRepoManifest {
+    #[serde(flatten)]
+    pub manifest: RepoManifest,
+    pub signature: String,
+}
+
+impl SignedRepoManifest {
+    /// Canonical bytes that the Ed25519 signature is computed over.
+    pub fn canonical_payload(manifest: &RepoManifest) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(manifest)?)
+    }
+
+    /// Verify the detached signature against a base64 Ed25519 public key,
+    /// then return the inner manifest for catalog use.
+    pub fn verify(&self, pubkey_ed25519_b64: &str) -> Result<&RepoManifest> {
+        let payload = Self::canonical_payload(&self.manifest)?;
+        crypto::verify_ed25519(&payload, pubkey_ed25519_b64, &self.signature)?;
+        Ok(&self.manifest)
+    }
+
+    /// Verify against a trust set: the primary key plus additional trusted
+    /// keys (`extra_pubkey_ed25519`). The signature must verify under at least
+    /// one key in the set; revoked or wrong extra keys are rejected.
+    pub fn verify_with_trust(
+        &self,
+        pubkey_ed25519_b64: &str,
+        extra_pubkeys: &[String],
+    ) -> Result<&RepoManifest> {
+        let payload = Self::canonical_payload(&self.manifest)?;
+        crypto::verify_ed25519_with_trust(
+            &payload,
+            pubkey_ed25519_b64,
+            extra_pubkeys,
+            &self.signature,
+        )?;
+        Ok(&self.manifest)
+    }
+
+    /// Parse a manifest document and verify its signature in one step.
+    pub fn parse_and_verify(json: &str, pubkey_ed25519_b64: &str) -> Result<RepoManifest> {
+        let signed: SignedRepoManifest = serde_json::from_str(json)?;
+        signed.verify(pubkey_ed25519_b64)?;
+        Ok(signed.manifest)
+    }
+
+    /// Parse and verify against a trust set (primary + extra keys) in one step.
+    pub fn parse_and_verify_with_trust(
+        json: &str,
+        pubkey_ed25519_b64: &str,
+        extra_pubkeys: &[String],
+    ) -> Result<RepoManifest> {
+        let signed: SignedRepoManifest = serde_json::from_str(json)?;
+        signed.verify_with_trust(pubkey_ed25519_b64, extra_pubkeys)?;
+        Ok(signed.manifest)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct GameEntry {
+    pub id: String,
+    pub title: String,
+    pub version: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Optional runner/compatibility hints. Absent in pre-v1 manifests;
+    /// defaults to `None` so older documents still deserialize.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compat: Option<CompatMetadata>,
+    /// Optional remote cover thumbnail (must be an https:// URL). Purely
+    /// decorative artwork: never fetched during install and never part of the
+    /// trust chain. Clients fall back to deterministic local art when absent,
+    /// unreachable, or blocked by CSP — so omitting it is always safe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+    pub targets: BTreeMap<String, TargetArtifact>,
+}
+
+/// Optional compatibility metadata describing how a game should be run on
+/// hosts that need a translation/proton layer. All fields are optional so
+/// manifests without them (and older schema versions) remain valid.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CompatMetadata {
+    /// umu-launcher AppID (selects the Umu runner profile on Linux).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub umu_game_id: Option<String>,
+    /// Storefront the build originated from (e.g. "steam", "gog").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<String>,
+    /// Preferred Proton/Wine compatibility layer hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proton_pref: Option<String>,
+    /// Whether the game requires DXVK (Direct3D → Vulkan).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dxvk: Option<bool>,
+    /// Whether the game requires VKD3D (Direct3D 12 → Vulkan).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vkd3d: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TargetArtifact {
+    pub url: String,
+    pub size: u64,
+    /// BLAKE3 digest (lowercase hex) of the archive at `url`.
+    pub blake3: String,
+    /// Optional SHA-256 digest (lowercase hex); verified in addition to BLAKE3
+    /// when present. Absent in older manifests, so it stays optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    pub archive: String,
+    pub exec: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+
+    // -- Optional BitTorrent transport hints (transport only, never trust). --
+    // Trust always comes from the Ed25519-signed manifest plus BLAKE3/SHA-256
+    // digest verification; these fields only describe *how* bytes are fetched.
+    /// HTTPS URL of a `.torrent` file for this artifact (aria2c/transmission/rqbit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub torrent_url: Option<String>,
+    /// Magnet URI carrying the infohash + trackers + web seeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnet_uri: Option<String>,
+    /// v1 infohash (lowercase hex, 40 chars) when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub infohash_v1: Option<String>,
+    /// v2 infohash (lowercase hex, 64 chars) when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub infohash_v2: Option<String>,
+    /// Web seed URLs (HTTPS) the client may also pull from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub web_seeds: Vec<String>,
+
+    // -- Optional HTTPS mirror fallbacks for the same artifact. --
+    /// Additional HTTPS URLs serving byte-identical copies of this artifact.
+    /// Downloads try `url` first, then each mirror in order; every failure is
+    /// reported per-mirror so one dead link never hides working alternatives.
+    /// Optional and backward compatible: pre-existing manifests parse unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirrors: Vec<String>,
+
+    // -- Availability metadata (honest reachability, separate from trust). --
+    /// When the artifact URL was last probed for reachability/digest match.
+    /// Optional so pre-existing manifests parse unchanged; absence means
+    /// "never checked" and the UI must not claim the artifact is installable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub availability: Option<ArtifactAvailability>,
+}
+
+/// Last-known reachability/digest-check state of one artifact URL. This is
+/// deliberately separate from manifest signature trust: a signed manifest can
+/// still point at dead links, and the UI shows both facts independently.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ArtifactAvailability {
+    /// Unix seconds when the check ran (0 = unknown).
+    #[serde(default)]
+    pub checked_unix: u64,
+    /// One of `verified` (URL live + digests matched a real download),
+    /// `unverified` (never confirmed against an actual artifact), or
+    /// `dead` (last probe failed). Free-form so future states stay compatible.
+    #[serde(default)]
+    pub status: String,
+    /// Human-readable note explaining the check result and its date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl ArtifactAvailability {
+    /// True when the artifact was confirmed live with matching digests.
+    pub fn is_verified(&self) -> bool {
+        self.status == "verified"
+    }
+}
+
+impl TargetArtifact {
+    /// True when any BitTorrent transport hint is present for this artifact.
+    pub fn has_torrent_transport(&self) -> bool {
+        self.torrent_url.is_some() || self.magnet_uri.is_some()
+    }
+
+    /// All candidate HTTPS URLs for this artifact, primary first, mirrors after.
+    /// Duplicates are removed while preserving order.
+    pub fn candidate_urls(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = vec![self.url.as_str()];
+        for m in &self.mirrors {
+            if !out.contains(&m.as_str()) {
+                out.push(m.as_str());
+            }
+        }
+        out
+    }
+}
+
+/// Verify a downloaded artifact against its manifest-declared digests:
+/// BLAKE3 always, plus SHA-256 when the manifest declares one.
+pub fn verify_artifact_digest(path: &std::path::Path, artifact: &TargetArtifact) -> Result<()> {
+    crypto::verify_blake3_file(path, &artifact.blake3)?;
+    if let Some(sha) = &artifact.sha256 {
+        crypto::verify_sha256_file(path, sha)?;
+    }
+    Ok(())
+}
+
+pub fn host_target() -> String {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "linux-x86_64".to_owned(),
+        ("linux", "aarch64") => "linux-aarch64".to_owned(),
+        ("windows", "x86_64") => "windows-x86_64".to_owned(),
+        ("macos", "aarch64") => "macos-aarch64".to_owned(),
+        ("macos", "x86_64") => "macos-x86_64".to_owned(),
+        (os, arch) => format!("{os}-{arch}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEGACY_MANIFEST: &str = r#"{
+        "version": 1,
+        "source_id": "community-oss",
+        "name": "Legacy Mirror",
+        "games": [{
+            "id": "old-game",
+            "title": "Old Game",
+            "version": "0.9.0",
+            "tags": ["fps"],
+            "targets": {
+                "linux-x86_64": {
+                    "url": "https://mirror.example.org/old.tar.zst",
+                    "size": 1024,
+                    "blake3": "cd",
+                    "archive": "tar.zst",
+                    "exec": "bin/old",
+                    "args": []
+                }
+            }
+        }]
+    }"#;
+
+    #[test]
+    fn legacy_manifest_without_compat_deserializes() {
+        let manifest: RepoManifest = serde_json::from_str(LEGACY_MANIFEST).expect("parse");
+        assert_eq!(manifest.games.len(), 1);
+        assert!(manifest.games[0].compat.is_none());
+        assert_eq!(manifest.games[0].tags, vec!["fps".to_string()]);
+    }
+
+    #[test]
+    fn manifest_with_compat_metadata_round_trips() {
+        let mut manifest: RepoManifest = serde_json::from_str(LEGACY_MANIFEST).expect("parse");
+        manifest.games[0].compat = Some(CompatMetadata {
+            umu_game_id: Some("235320".into()),
+            store: Some("steam".into()),
+            proton_pref: Some("experimental".into()),
+            dxvk: Some(true),
+            vkd3d: None,
+        });
+
+        let json = serde_json::to_string(&manifest).expect("serialize");
+        assert!(json.contains("\"umu_game_id\":\"235320\""));
+        // Optional fields that are None must not appear on the wire.
+        assert!(!json.contains("vkd3d"));
+
+        let back: RepoManifest = serde_json::from_str(&json).expect("deserialize");
+        let compat = back.games[0].compat.as_ref().expect("compat present");
+        assert_eq!(compat.umu_game_id.as_deref(), Some("235320"));
+        assert_eq!(compat.store.as_deref(), Some("steam"));
+        assert_eq!(compat.proton_pref.as_deref(), Some("experimental"));
+        assert_eq!(compat.dxvk, Some(true));
+        assert_eq!(compat.vkd3d, None);
+    }
+
+    #[test]
+    fn compat_defaults_to_empty_when_omitted() {
+        let compat: CompatMetadata = serde_json::from_str("{}").expect("parse");
+        assert!(compat.umu_game_id.is_none());
+        assert!(compat.dxvk.is_none());
+        assert_eq!(compat, CompatMetadata::default());
+    }
+
+    #[test]
+    fn torrent_transport_fields_are_optional_and_backward_compatible() {
+        // Pre-1.2 artifacts without any torrent hints still deserialize.
+        let artifact: TargetArtifact = serde_json::from_str(
+            r#"{
+                "url": "https://mirror.example.org/game.tar.zst",
+                "size": 1024,
+                "blake3": "ab",
+                "archive": "tar.zst",
+                "exec": "bin/game",
+                "args": []
+            }"#,
+        )
+        .expect("parse legacy artifact");
+        assert!(!artifact.has_torrent_transport());
+        // Absent optional fields must not be re-emitted on the wire.
+        let json = serde_json::to_string(&artifact).expect("serialize");
+        assert!(!json.contains("torrent_url"));
+        assert!(!json.contains("magnet_uri"));
+        assert!(!json.contains("infohash"));
+        assert!(!json.contains("web_seeds"));
+
+        // Full torrent hints round-trip.
+        let artifact: TargetArtifact = serde_json::from_str(
+            r#"{
+                "url": "https://mirror.example.org/game.tar.zst",
+                "size": 1024,
+                "blake3": "ab",
+                "archive": "tar.zst",
+                "exec": "bin/game",
+                "args": [],
+                "torrent_url": "https://mirror.example.org/game.torrent",
+                "magnet_uri": "magnet:?xt=urn:btih:aa",
+                "infohash_v1": "aa",
+                "infohash_v2": "bb",
+                "web_seeds": ["https://seed.example.org/game.tar.zst"]
+            }"#,
+        )
+        .expect("parse torrent artifact");
+        assert!(artifact.has_torrent_transport());
+        let json = serde_json::to_string(&artifact).expect("serialize");
+        assert!(json.contains("\"torrent_url\""));
+        assert!(json.contains("\"web_seeds\""));
+    }
+
+    #[test]
+    fn mirror_fallback_urls_are_optional_and_ordered() {
+        // Pre-1.3 artifacts without mirrors still deserialize and are not re-emitted.
+        let artifact: TargetArtifact = serde_json::from_str(
+            r#"{
+                "url": "https://mirror.example.org/game.tar.zst",
+                "size": 1024,
+                "blake3": "ab",
+                "archive": "tar.zst",
+                "exec": "bin/game",
+                "args": []
+            }"#,
+        )
+        .expect("parse legacy artifact");
+        assert!(artifact.mirrors.is_empty());
+        let json = serde_json::to_string(&artifact).expect("serialize");
+        assert!(!json.contains("mirrors"));
+        assert_eq!(
+            artifact.candidate_urls(),
+            vec!["https://mirror.example.org/game.tar.zst"]
+        );
+
+        // Mirrors round-trip; the primary URL stays first and duplicates drop out.
+        let artifact: TargetArtifact = serde_json::from_str(
+            r#"{
+                "url": "https://primary.example.org/game.zip",
+                "size": 1024,
+                "blake3": "ab",
+                "archive": "zip",
+                "exec": "game.exe",
+                "args": [],
+                "mirrors": [
+                    "https://mirror-a.example.org/game.zip",
+                    "https://primary.example.org/game.zip",
+                    "https://mirror-b.example.org/game.zip"
+                ]
+            }"#,
+        )
+        .expect("parse mirror artifact");
+        assert_eq!(
+            artifact.candidate_urls(),
+            vec![
+                "https://primary.example.org/game.zip",
+                "https://mirror-a.example.org/game.zip",
+                "https://mirror-b.example.org/game.zip",
+            ]
+        );
+        let json = serde_json::to_string(&artifact).expect("serialize");
+        assert!(json.contains("\"mirrors\""));
+    }
+}

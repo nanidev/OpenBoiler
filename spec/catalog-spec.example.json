@@ -1,0 +1,22 @@
+{
+  "allow_hosts": [
+    "example.org"
+  ],
+  "games": [
+    {
+      "id": "example-game",
+      "title": "Example Game",
+      "version": "1.0.0",
+      "license": "MIT",
+      "homepage": "https://example.org/example-game",
+      "source_url": "https://example.org/example-game/src",
+      "redistribution": "allowed with attribution",
+      "trademark_status": "unregistered",
+      "artifacts": [
+        {
+          "url": "https://example.org/example-game-1.0.0.tar.zst"
+        }
+      ]
+    }
+  ]
+}

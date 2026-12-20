@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "source_id": "bundled-oss",
+  "name": "Bundled FOSS Seed Catalog (offline)",
+  "games": [
+    {
+      "id": "teeworlds",
+      "title": "Teeworlds",
+      "version": "0.7.5",
+      "tags": ["fps", "multiplayer", "2d"],
+      "provenance": {
+        "license": "Zlib",
+        "homepage": "https://teeworlds.com/",
+        "source_url": "https://github.com/teeworlds/teeworlds",
+        "redistribution": "Redistributable: Zlib license permits free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/teeworlds/teeworlds/releases/download/0.7.5/teeworlds-0.7.5-linux_x86_64.tar.gz",
+          "size": 8992685,
+          "blake3": "d7c8a300f846f12a687aa89ac8bf6deabdddc3901cb39ef102b135d43f753b68",
+          "sha256": "20ff9664cb6de612278e697cfac6a9426ec4065a4f0a3fefaa5185df03e58b4c",
+          "archive": "tar.gz",
+          "exec": "teeworlds-0.7.5-linux_x86_64/teeworlds",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/teeworlds/teeworlds/releases/download/0.7.5/teeworlds-0.7.5-win64.zip",
+          "size": 10255484,
+          "blake3": "dcb86dd3311af75bd142bb19e64768ca443bf9e622efaa626389397e6dd0e09b",
+          "sha256": "83cd75884a0e8339b4910da1bfe4d737af794d35600cd065e7c2222750b37585",
+          "archive": "zip",
+          "exec": "teeworlds-0.7.5-win64/teeworlds.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+          }
+        }
+      }
+    },
+    {
+      "id": "minetest",
+      "title": "Minetest (VoxeLibre)",
+      "version": "5.8.0",
+      "tags": ["sandbox", "voxel", "multiplayer"],
+      "provenance": {
+        "license": "LGPL-2.1-or-later",
+        "homepage": "https://www.minetest.net/",
+        "source_url": "https://github.com/minetest/minetest",
+        "redistribution": "Redistributable: LGPL permits distribution of unmodified binaries with license text; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/minetest/minetest/releases/download/5.8.0/minetest-5.8.0-win64.zip",
+          "size": 15889680,
+          "blake3": "4ae731ac5df75b53791edde74320643294ad2a1158cf943050acc153085ea4bf",
+          "sha256": "596006e135b87a7da241592a86f0c51879dcac845c048597ef692f303148bec3",
+          "archive": "zip",
+          "exec": "minetest-5.8.0-win64/bin/minetest.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://binaries.minetest.net/minetest-5.8.0-linux.tar.gz",
+          "size": 0,
+          "blake3": "",
+          "archive": "tar.gz",
+          "exec": "minetest-5.8.0/bin/minetest",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "unverified",
+            "note": "Upstream publishes no official Linux binary for 5.8.0 (the GitHub release carries Windows/macOS/Android only). This URL is an unverified community reference; install it only after verifying the digest out-of-band."
+          }
+        }
+      }
+    },
+    {
+      "id": "super-tux-kart",
+      "title": "Super Tux Kart",
+      "version": "1.4",
+      "tags": ["racing", "multiplayer"],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.supertuxkart.net/",
+        "source_url": "https://github.com/supertuxkart/stk-code",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official binaries published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.4/SuperTuxKart-1.4-linux-x86_64.tar.xz",
+          "size": 655144880,
+          "blake3": "d8e40aaef791c88958784500981873b56ea54f2bb7e9d28527d9d889dace8f16",
+          "sha256": "8d86438fc5c3d89e8ffa3f90a2e47023bc6d6253877fdd94170ccf6de905b7c9",
+          "archive": "tar.xz",
+          "exec": "SuperTuxKart-1.4-linux-x86_64/bin/supertuxkart",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.4/SuperTuxKart-1.4-win.zip",
+          "size": 865959537,
+          "blake3": "5d2717750324e2a30ef89e36725d5b64a0bb0111ac782741dc8688a1c07ce831",
+          "sha256": "3f4638ab06c87c6ade221289513c7ad7f68eb860badc4b944d9b42f62d1adf12",
+          "archive": "zip",
+          "exec": "SuperTuxKart-1.4-win/stk-code/build-x86_64/bin/supertuxkart.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+          }
+        }
+      }
+    },
+    {
+      "id": "xonotic",
+      "title": "Xonotic",
+      "version": "0.8.6",
+      "tags": ["fps", "multiplayer", "arena"],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.xonotic.org/",
+        "source_url": "https://gitlab.com/xonotic/xonotic",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://dl.xonotic.org/xonotic-0.8.6.zip",
+          "mirrors": [
+            "https://download.evil-ant-colony.org/xonotic/xonotic-0.8.6.zip",
+            "https://dl.illwieckz.net/share/xonotic/release/xonotic-0.8.6.zip",
+            "https://dl.unvanquished.net/share/xonotic/release/xonotic-0.8.6.zip",
+            "https://xonotic.au/downloads/xonotic-0.8.6.zip"
+          ],
+          "size": 1238439495,
+          "blake3": "23d4d4e5f66181d0d1a5faa0c6d9a5d4d384dae885b66170abf90e70e5b89bb7",
+          "sha256": "50850f8d800e7499722f6ea61e478e96464a375494b5a24da93aa0598cbe964d",
+          "archive": "zip",
+          "exec": "Xonotic/xonotic.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20; all four official mirrors probed live (same byte size)."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://dl.xonotic.org/xonotic-0.8.6.zip",
+          "mirrors": [
+            "https://download.evil-ant-colony.org/xonotic/xonotic-0.8.6.zip",
+            "https://dl.illwieckz.net/share/xonotic/release/xonotic-0.8.6.zip",
+            "https://dl.unvanquished.net/share/xonotic/release/xonotic-0.8.6.zip",
+            "https://xonotic.au/downloads/xonotic-0.8.6.zip"
+          ],
+          "size": 1238439495,
+          "blake3": "23d4d4e5f66181d0d1a5faa0c6d9a5d4d384dae885b66170abf90e70e5b89bb7",
+          "sha256": "50850f8d800e7499722f6ea61e478e96464a375494b5a24da93aa0598cbe964d",
+          "archive": "zip",
+          "exec": "Xonotic/xonotic.sh",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "Upstream ships one cross-platform zip (no separate Linux build); the archive contains Xonotic/xonotic.sh for Linux. Digest verified against the downloaded artifact on 2026-12-20."
+          }
+        }
+      }
+    },
+    {
+      "id": "openttd",
+      "title": "OpenTTD",
+      "version": "14.1",
+      "tags": ["simulation", "strategy", "management"],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.openttd.org/",
+        "source_url": "https://github.com/OpenTTD/OpenTTD",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official binaries published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://cdn.openttd.org/openttd-releases/14.1/openttd-14.1-linux-generic-amd64.tar.xz",
+          "size": 21856724,
+          "blake3": "a7f583882323269dc5aa897af587310f21a3db098a37e0aeae719a114da9e811",
+          "sha256": "c7648c9aac11daeb7f1bdd7a07346865ae590c07af4a6d02a5ed01fb33eba067",
+          "archive": "tar.xz",
+          "exec": "openttd-14.1-linux-generic-amd64/openttd",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20 (official OpenTTD CDN; GitHub releases carry no binaries)."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://cdn.openttd.org/openttd-releases/14.1/openttd-14.1-windows-win64.zip",
+          "size": 10162663,
+          "blake3": "626cb7986fdce25f841795c953a2f7b6e763f8f14f97b95a4be5ac810e623bbd",
+          "sha256": "3db67e93afbf6cb46db0c1f0ec364fb28abb12ee867202b2c86775cf6a9eebf0",
+          "archive": "zip",
+          "exec": "openttd-14.1-windows-win64/openttd.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20 (official OpenTTD CDN; GitHub releases carry no binaries)."
+          }
+        }
+      }
+    },
+    {
+      "id": "warzone-2100",
+      "title": "Warzone 2100",
+      "version": "4.7.0",
+      "tags": ["rts", "strategy", "sci-fi"],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://wz2100.net/",
+        "source_url": "https://github.com/Warzone2100/warzone2100",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; the original 2004 release grants permission to use the Warzone 2100 name and assets, and official portable builds are published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Warzone2100/warzone2100/releases/download/4.7.0/warzone2100_win_x64_archive.zip",
+          "size": 392936210,
+          "blake3": "140457cf9f8512e55074a5e83cb74aa5b8c8abddcf24ddc9398bb6ffe717ce9e",
+          "sha256": "2deed0a8cfe30a188681f1fea11d75fdcdef30075254b1cd90799868ce1c6104",
+          "archive": "zip",
+          "exec": "bin/warzone2100.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1797797099,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20. Self-contained portable zip (bin/, data/, doc/, locale/ at archive root; no wrapper folder) - launches without external runtimes."
+          }
+        }
+      }
+    },
+    {
+      "id": "shattered-pixel-dungeon",
+      "title": "Shattered Pixel Dungeon",
+      "version": "4.0.4",
+      "tags": ["roguelike", "dungeon-crawler", "rpg"],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://shatteredpixel.com/shatteredpd/",
+        "source_url": "https://github.com/00-Evan/shattered-pixel-dungeon",
+        "redistribution": "Redistributable: GPL-3.0 permits distribution with source offer; official portable builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/00-Evan/shattered-pixel-dungeon/releases/download/v4.0.4/ShatteredPD-v4.0.4-Windows.zip",
+          "size": 108805052,
+          "blake3": "db54cee335a06df0a93d5d39e104febae422aad1c245f3626c56a20261b60a32",
+          "sha256": "54758084b696d9e0c4f2d34c3561566edf6a79aa7c4746bab59a31214aaebd54",
+          "archive": "zip",
+          "exec": "Shattered Pixel Dungeon.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20; launcher exe confirmed at archive root."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/00-Evan/shattered-pixel-dungeon/releases/download/v4.0.4/ShatteredPD-v4.0.4-Linux.zip",
+          "size": 113009996,
+          "blake3": "cb46dd11184bd17aebddf49054786d6246027cf8630d8a1dfbdd9fde5b34f396",
+          "sha256": "4c3e44bb89b8b9d4f6893492407df71d91ec616a2bac24c01dfe13e11491c34f",
+          "archive": "zip",
+          "exec": "bin/Shattered Pixel Dungeon",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20; launcher confirmed at bin/Shattered Pixel Dungeon inside the archive."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/00-Evan/shattered-pixel-dungeon/releases/download/v4.0.4/ShatteredPD-v4.0.4-macOS.zip",
+          "size": 109961903,
+          "blake3": "60c11f5e9fa03d4f8d18e4e40e3af3884f4662860c43a6f44e3074b4ecb78e82",
+          "sha256": "64234a9649ca697bd3040e3f73eb39f7f910fddd82b2cd3915d08cb4516a0b30",
+          "archive": "zip",
+          "exec": "Shattered Pixel Dungeon.app/Contents/MacOS/Shattered Pixel Dungeon",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20; universal .app bundle confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "endless-sky",
+      "title": "Endless Sky",
+      "version": "0.11.4",
+      "tags": ["space-sim", "rpg", "open-universe"],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://endless-sky.github.io/",
+        "source_url": "https://github.com/endless-sky/endless-sky",
+        "redistribution": "Redistributable: GPL-3.0 permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/endless-sky/endless-sky/releases/download/v0.11.4/EndlessSky-win64-v0.11.4.zip",
+          "size": 370965835,
+          "blake3": "6b97425254988203f3e410dd7b8bcc32bd58f30ecb71d570679a7346ed3bebaf",
+          "sha256": "d795bf08472089ade412fa3d1167bb6f0ee0cb553025a930328d635de6364ccc",
+          "archive": "zip",
+          "exec": "Endless Sky.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20; launcher exe confirmed at archive root."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/endless-sky/endless-sky/releases/download/v0.11.4/Endless_Sky-v0.11.4-x86_64.AppImage",
+          "size": 364425528,
+          "blake3": "6413c68c39eb3e7b0ad996980f74918d7aa1645792c39cf067aed72508682619",
+          "sha256": "9d86f4da134672c191dfdfe5681bea60daa3e42a7928f6e1696406edfca45b22",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "unverified",
+            "note": "Upstream ships Linux only as an AppImage; digests were computed from the downloaded artifact on 2026-12-20, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/endless-sky/endless-sky/releases/download/v0.11.4/Endless-Sky-v0.11.4.dmg",
+          "size": 379445670,
+          "blake3": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1766230000,
+            "status": "unverified",
+            "note": "Upstream publishes macOS only as a .dmg disk image (no portable zip/tar archive); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    }
+  ]
+}

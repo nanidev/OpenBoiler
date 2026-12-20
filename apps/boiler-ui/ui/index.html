@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenBoiler</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside id="sidebar">
+	<div class="brand"><img src="icons/logo.png" alt="" width="28" height="28" /><span>OpenBoiler</span></div>
+	<nav>
+	  <button class="nav-btn active" data-view="catalog">Catalog</button>
+	  <button class="nav-btn" data-view="library">Library</button>
+	  <button class="nav-btn" data-view="downloads">Downloads <span id="queue-badge" class="badge hidden">0</span></button>
+	  <button class="nav-btn" data-view="sources">Sources</button>
+	  <button class="nav-btn" data-view="settings">Settings</button>
+	</nav>
+	<div class="sidebar-foot">
+	  <button id="refresh-btn" class="ghost-btn" title="Refresh all catalogs">&#x21bb; Refresh</button>
+	  <div class="hint"><kbd>Ctrl</kbd>+<kbd>K</kbd> command palette</div>
+	</div>
+  </aside>
+
+  <main>
+	<header id="topbar">
+	  <input id="search" type="search" placeholder="Search games, tags, sources…  ( / )" autocomplete="off" />
+	  <button id="queue-pill" class="pill queue-pill hidden" title="Open Downloads">&#x21e9; <span id="queue-pill-count">0</span> transfer(s)</button>
+	  <div class="view-toggle" role="group" aria-label="View mode">
+		<button id="view-shelf" class="toggle-btn active" title="Shelf view">Shelf</button>
+		<button id="view-dense" class="toggle-btn" title="Dense list view">List</button>
+	  </div>
+	</header>
+
+	<!-- Dismissible status banners (source failures, self-check notes) -->
+	<div id="banners"></div>
+
+	<section id="catalog-view" class="view active">
+	  <div id="catalog-grid" class="grid"></div>
+	  <div id="empty-state" class="empty hidden">
+		<h2>No catalog games yet</h2>
+		<p>Enable a source under Sources, then hit Refresh. Catalogs are verified with Ed25519 signatures before anything is shown.</p>
+	  </div>
+	</section>
+
+	<section id="library-view" class="view">
+	  <div class="filter-row">
+		<label class="check-row"><input type="checkbox" id="lib-show-hidden" /><span>Show hidden</span></label>
+		<label class="check-row"><input type="checkbox" id="lib-favorites-only" /><span>Favorites only</span></label>
+		<select id="lib-tag-filter">
+		  <option value="">All tags</option>
+		</select>
+		<span class="grow"></span>
+		<button id="add-scan-toggle" class="btn secondary" type="button" aria-expanded="false" aria-controls="add-scan-drawer">&#xFF0B; Add / Scan Games</button>
+	  </div>
+
+	  <!-- Import/scan tools live behind a drawer so installed games stay front-and-center. -->
+	  <div id="add-scan-drawer" class="drawer hidden">
+		<h3 class="section-title">Import a local game</h3>
+		<form id="local-import-form" class="import-row">
+		  <input id="li-id" placeholder="game id" required />
+		  <input id="li-title" placeholder="title" required />
+		  <div class="path-field">
+			<input id="li-exec" placeholder="/path/to/binary, AppImage or .exe" required />
+			<button class="btn secondary pick-btn" type="button" data-pick="file" data-target="li-exec" title="Browse for executable">…</button>
+		  </div>
+		  <select id="li-kind" title="How the executable is launched">
+			<option value="native-exe">Native binary (.exe)</option>
+			<option value="binary">Linux binary</option>
+			<option value="appimage">AppImage</option>
+			<option value="wine-exe">Wine/Umu .exe</option>
+		  </select>
+		  <div class="path-field">
+			<input id="li-icon" placeholder="icon path (optional)" />
+			<button class="btn secondary pick-btn" type="button" data-pick="file" data-target="li-icon" title="Browse for icon">…</button>
+		  </div>
+		  <button class="btn" type="submit">Import local game</button>
+		</form>
+
+		<h3 class="section-title">Scan a folder for games</h3>
+		<form id="scan-form" class="import-row">
+		  <div class="path-field grow">
+			<input id="scan-path" placeholder="/path/to/folder to scan recursively" required />
+			<button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="scan-path" title="Browse for folder">…</button>
+		  </div>
+		  <label class="check-row"><input type="checkbox" id="scan-dry-run" checked /><span>Preview only (don't import)</span></label>
+		  <button class="btn secondary" type="submit">Scan folder</button>
+		</form>
+		<div id="scan-results" class="dense"></div>
+	  </div>
+
+	  <div id="library-list" class="dense"></div>
+	  <div id="library-empty" class="empty hidden">
+		<svg class="empty-art" viewBox="0 0 96 96" fill="none" aria-hidden="true">
+		  <rect x="14" y="26" width="68" height="46" rx="10" stroke="#3b4a61" stroke-width="2.5"/>
+		  <path d="M30 26v-6a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v6" stroke="#3b4a61" stroke-width="2.5"/>
+		  <rect x="26" y="40" width="18" height="4" rx="2" fill="#4ea8de" opacity="0.75"/>
+		  <circle cx="62" cy="49" r="9" stroke="#4ea8de" stroke-width="2.5" opacity="0.75"/>
+		  <path d="M62 44.5v9m-4.5-4.5h9" stroke="#4ea8de" stroke-width="2.5" stroke-linecap="round" opacity="0.75"/>
+		</svg>
+		<h2>Nothing installed</h2>
+		<p>Your library is empty. Install a verified game from the Catalog, or import a local binary / AppImage / Wine .exe.</p>
+		<div class="empty-actions">
+		  <button id="library-empty-browse" class="btn" type="button">Browse Catalog</button>
+		  <button id="library-empty-scan" class="btn secondary" type="button">&#xFF0B; Add / Scan Games</button>
+		</div>
+	  </div>
+	</section>
+
+	<section id="downloads-view" class="view">
+	  <div class="row downloads-head">
+		<div class="grow">
+		  <h3>Downloads / Transfers</h3>
+		  <div class="meta" id="queue-summary">No transfers yet.</div>
+		</div>
+		<button id="queue-clear-btn" class="btn secondary">Clear finished</button>
+	  </div>
+	  <div id="downloads-list" class="dense"></div>
+	  <div id="downloads-empty" class="empty hidden">
+		<h2>No transfers</h2>
+		<p>Install a game from the Catalog and it will appear here with live speed, ETA, digest verification state, and pause/resume/cancel controls.</p>
+	  </div>
+	</section>
+
+	<section id="sources-view" class="view">
+	  <div id="sources-list" class="dense"></div>
+
+	  <h3 class="section-title">Add a source</h3>
+		<div class="settings-form">
+		  <label>Paste invite link or snippet (boiler://add-source?... or JSON)
+			<input id="src-invite" type="text" placeholder="boiler://add-source?url=https%3A%2F%2F...&amp;key=..." />
+		  </label>
+		  <div class="row">
+			<button class="btn" type="button" id="src-invite-btn">Fill from invite</button>
+			<span class="meta" id="src-invite-status"></span>
+		  </div>
+		</div>
+		<form id="source-form" class="settings-form">
+		  <label>Source ID <input id="src-id" type="text" required placeholder="my-source" /></label>
+		  <label>Name <input id="src-name" type="text" required placeholder="My Source" /></label>
+		  <label>Manifest URL (https) <input id="src-url" type="url" required placeholder="https://example.com/repo-v1.json" /></label>
+		  <label>Ed25519 public key (base64) <input id="src-pubkey" type="text" required /></label>
+		  <label>Extra trusted keys (comma-separated base64, optional) <input id="src-extra-keys" type="text" /></label>
+		  <div class="row">
+			<button class="btn" type="button" id="src-preview-btn">Test &amp; Preview</button>
+			<span class="meta" id="src-preview-status"></span>
+		  </div>
+		  <pre id="src-preview-result" class="meta" hidden></pre>
+		  <p class="meta" id="source-trust-note">Third-party feeds are untrusted until verified: check the publisher's Ed25519 key out-of-band, confirm licensing/redistribution rights, and remember digests prove integrity only. Torrent/magnet downloads expose your IP to peers.</p>
+		  <button class="btn" type="submit">Save source</button>
+		</form>
+
+	  <h3 class="section-title">Create &amp; sign a feed (wizard)</h3>
+	  <form id="feed-wizard-form" class="settings-form">
+		<label>Destination folder
+		  <span class="path-field">
+			<input id="fw-dir" type="text" required placeholder="/path/to/new/feed/folder" />
+			<button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="fw-dir" title="Browse for folder">…</button>
+		  </span>
+		</label>
+		<label>Source ID <input id="fw-source-id" type="text" required placeholder="my-feed" /></label>
+		<label>Feed name (optional) <input id="fw-name" type="text" placeholder="My FOSS Feed" /></label>
+		<div class="row" style="gap:8px;flex-wrap:wrap;">
+		  <button class="btn secondary" type="submit" id="fw-scaffold">1. Scaffold feed folder</button>
+		  <button class="btn secondary" type="button" id="fw-keygen">2. Generate Ed25519 key</button>
+		  <button class="btn secondary" type="button" id="fw-sign">3. Sign &amp; self-verify manifest</button>
+		</div>
+		<label>Public key (from step 2) <input id="fw-pubkey" type="text" readonly placeholder="(generated)" /></label>
+		<p class="meta" id="fw-status">Scaffolds repo-v1.json + README, generates a keypair, and signs the manifest with real BLAKE3/SHA-256 digests. The private seed is saved beside the manifest — never commit it.</p>
+	  </form>
+
+	  <h3 class="section-title">One-command release bundle (publish-ready)</h3>
+	  <form id="fw-bundle-form" class="settings-form">
+		<p class="meta">Point at your game's release files; OpenBoiler computes BLAKE3 + SHA-256 digests and sizes, signs a repo-v1.json with Ed25519, self-verifies it, and emits copyable Source URL / Public Key snippets plus hosting instructions. Reuses the wizard key if step 2 was run.</p>
+		<div class="row" style="gap:8px;flex-wrap:wrap;">
+		  <label class="grow">Game ID <input id="fwb-game-id" type="text" required placeholder="my-game" /></label>
+		  <label class="grow">Title <input id="fwb-title" type="text" required placeholder="My Game" /></label>
+		  <label class="grow">Version <input id="fwb-version" type="text" required placeholder="1.0.0" /></label>
+		</div>
+		<label>Release files (one path per line — archives, AppImages, binaries)
+		  <textarea id="fwb-artifacts" rows="3" required placeholder="C:\releases\my-game-1.0.0.zip&#10;C:\releases\my-game-1.0.0.AppImage"></textarea>
+		</label>
+		<div class="row" style="gap:8px;flex-wrap:wrap;">
+		  <label class="grow">HTTPS base URL for artifacts (optional) <input id="fwb-base-url" type="url" placeholder="https://example.com/files/" /></label>
+			  <label class="grow">Magnet URI (optional) <input id="fwb-magnet" type="text" placeholder="magnet:?xt=urn:btih:…" /></label>
+			</div>
+			<div class="row" style="gap:8px;flex-wrap:wrap;">
+			  <label class="grow">Cover Thumbnail URL (HTTPS, optional) <input id="fwb-cover-url" type="url" placeholder="https://example.com/cover.png" /></label>
+			</div>
+		<div class="row" style="gap:8px;flex-wrap:wrap;">
+		  <button class="btn" type="submit" id="fw-bundle">Build bundle + self-verify</button>
+		</div>
+		<pre id="fw-report" class="report hidden"></pre>
+	  </form>
+
+	  <h3 class="section-title">Verify &amp; test feed (dry run)</h3>
+	  <form id="vf-form" class="settings-form">
+		<p class="meta">Catch bad digests, wrong keys, or broken paths before publishing. Checks the Ed25519 signature, HTTPS-only URLs, and every local artifact digest — nothing is installed.</p>
+		<div class="row" style="gap:8px;flex-wrap:wrap;">
+		  <label class="grow">Manifest path (repo-v1.json or .signed.json)
+			<span class="path-field">
+			  <input id="vf-path" type="text" required placeholder="C:\path\to\feed\repo-v1.signed.json" />
+			  <button class="btn secondary pick-btn" type="button" data-pick="file" data-target="vf-path" title="Browse for manifest">…</button>
+			</span>
+		  </label>
+		  <label class="grow">Expected public key (base64, optional) <input id="vf-pubkey" type="text" placeholder="(uses embedded key)" /></label>
+		</div>
+		<button class="btn secondary" type="submit" id="vf-run">Verify feed now</button>
+		<pre id="vf-results" class="report hidden"></pre>
+	  </form>
+
+	  <h3 class="section-title">Import a local fixture manifest</h3>
+	  <form id="import-form" class="settings-form">
+		<label>repo-v1.json path
+		  <span class="path-field">
+			<input id="import-path" type="text" required placeholder="C:\path\to\repo-v1.json" />
+			<button class="btn secondary pick-btn" type="button" data-pick="file" data-target="import-path" title="Browse for manifest">…</button>
+		  </span>
+		</label>
+		<label>Public key for verification (base64, optional — leave empty to import as unverified demo data) <input id="import-pubkey" type="text" /></label>
+		<button class="btn secondary" type="submit">Import fixture</button>
+	  </form>
+	</section>
+
+	<section id="settings-view" class="view">
+	  <!-- Clean collapsible sections; state persists in localStorage. -->
+	  <details class="settings-section" data-settings-section="paths" open>
+		<summary>Paths &amp; Runners</summary>
+		<form id="paths-form" class="settings-form">
+		  <label>Games root
+			<span class="path-field">
+			  <input id="set-games-root" type="text" placeholder="(default)" />
+			  <button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="set-games-root" title="Browse for games root">…</button>
+			</span>
+		  </label>
+		  <label class="check-row"><input id="set-legacy-fallback" type="checkbox" /><span>Keep legacy OGL_* env + ogl-install.json fallbacks</span></label>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button id="run-preflight" class="btn secondary" type="button">Run pre-flight diagnostics</button>
+			<button id="detect-runners-btn" class="btn secondary" type="button">Re-detect runners</button>
+		  </div>
+		  <div id="preflight-results" class="dense"></div>
+		</form>
+	  </details>
+
+	  <details class="settings-section" data-settings-section="appearance">
+		<summary>Appearance</summary>
+		<form id="appearance-form" class="settings-form">
+		  <label>Theme
+			<select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+		  </label>
+		  <label>Density
+			<select id="set-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+		  </label>
+		  <button class="btn" type="submit">Save appearance</button>
+		</form>
+	  </details>
+
+	  <details class="settings-section" data-settings-section="bittorrent">
+		<summary>BitTorrent &amp; Mirrors (optional transport)</summary>
+		<form id="torrent-form" class="settings-form">
+		  <p class="meta" id="torrent-clients-note">Detected clients: checking…</p>
+		  <label>Max download (KiB/s, empty = unlimited) <input id="tor-dl" type="number" min="0" /></label>
+		  <label>Max upload/seed (KiB/s, empty = unlimited) <input id="tor-ul" type="number" min="0" /></label>
+		  <label class="check-row"><input id="tor-pause-launch" type="checkbox" /><span>Pause transfers while a game launches</span></label>
+		  <label>Stop seeding at ratio (empty = keep seeding) <input id="tor-ratio" type="number" min="0" step="0.1" /></label>
+		  <button class="btn" type="submit">Save torrent limits</button>
+		</form>
+	  </details>
+
+	  <details class="settings-section" data-settings-section="diagnostics">
+		<summary>Diagnostics &amp; Security</summary>
+		<div class="settings-form">
+		  <button id="export-diagnostics" class="btn secondary" type="button">Export diagnostics bundle (secrets redacted)</button>
+		  <h3 class="section-title">App self-check</h3>
+		  <div id="selfcheck-results" class="dense"></div>
+		</div>
+	  </details>
+	</section>
+  </main>
+
+  <!-- Game detail / configure drawer -->
+  <div id="detail-overlay" class="overlay hidden">
+	<article id="detail-panel" class="panel"></article>
+  </div>
+
+  <!-- Command palette -->
+  <div id="palette-overlay" class="overlay hidden">
+	<div id="palette" class="panel palette-box">
+	  <input id="palette-input" type="text" placeholder="Type a game or command…" autocomplete="off" />
+	  <ul id="palette-results"></ul>
+	</div>
+  </div>
+
+  <!-- Download queue drawer (live progress; the Downloads view is the full manager) -->
+  <div id="queue-drawer" class="hidden">
+	<div class="queue-head">
+	  Downloads <span id="queue-drawer-count" class="badge hidden">0</span>
+	  <span class="close-x" id="queue-drawer-close" title="Hide mini panel">&#x2715;</span>
+	</div>
+	<div id="queue-items"></div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBoiler — Verified open game distribution for players &amp; developers</title>
+<meta name="description" content="OpenBoiler is a lightweight native Rust + Tauri v2 desktop game launcher with cryptographically verified HTTPS feeds. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<link rel="canonical" href="https://openboiler.net">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://openboiler.net">
+<meta property="og:title" content="OpenBoiler — Verified open game distribution for players &amp; developers">
+<meta property="og:description" content="Native Rust + Tauri v2 desktop game launcher with Ed25519-signed catalogs and digest-checked downloads. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<meta property="og:image" content="https://openboiler.net/assets/logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="OpenBoiler — Verified open game distribution for players &amp; developers">
+<meta name="twitter:description" content="Native Rust + Tauri v2 desktop game launcher with Ed25519-signed catalogs and digest-checked downloads. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<meta name="twitter:image" content="https://openboiler.net/assets/logo.png">
+<link rel="icon" type="image/png" href="./assets/logo.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<!-- ============================ Top navigation ============================ -->
+<header class="topnav" id="top">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="OpenBoiler home">
+      <img src="./assets/logo.png" alt="" width="30" height="30">
+      <span class="brand-name">Open<span>Boiler</span></span>
+      <span class="pill version-pill" id="version-pill">v1.2.0</span>
+    </a>
+    <nav class="nav-links" aria-label="Page sections">
+      <a href="#for-players">For Players</a>
+      <a href="#for-developers">For Developers</a>
+      <a href="#demo">Interactive Demo</a>
+      <a href="#security">Security</a>
+      <a href="#faq">First-Run FAQ</a>
+    </nav>
+    <div class="nav-ctas">
+      <a class="btn ghost" id="cta-repo" href="https://github.com/nanidev/OpenBoiler" target="_blank" rel="noopener">GitHub Repo</a>
+    </div>
+  </div>
+</header>
+
+<main>
+<!-- ================================ Hero ================================== -->
+<section class="hero wrap" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <p class="eyebrow">Rust + Tauri v2 · Windows · Linux · macOS</p>
+    <h1 id="hero-title">Your games.<br>Your feeds.<br><span class="accent">Zero lock-in.</span></h1>
+    <p class="lede">
+      OpenBoiler is a lightweight, native desktop game launcher that discovers, verifies, downloads and launches
+      games from independent HTTPS repositories. No Electron bloat, no platform lock-in — every catalog is
+      Ed25519-signed and every download digest-checked before it touches your disk.
+    </p>
+    <div class="hero-ctas">
+      <a class="btn big" id="cta-download-hero" href="https://github.com/nanidev/OpenBoiler/releases/latest" target="_blank" rel="noopener">Download Release</a>
+      <a class="btn secondary big" href="#demo-builder">Publish a Feed</a>
+    </div>
+    <ul class="hero-stats" role="list">
+      <li><strong>0%</strong><span>platform cut for publishers</span></li>
+      <li><strong>Ed25519</strong><span>signed manifests, multi-key rotation</span></li>
+      <li><strong>BLAKE3 + SHA-256</strong><span>digest checks before extraction</span></li>
+    </ul>
+  </div>
+
+  <!-- ================= Interactive app showcase preview ================= -->
+  <div class="app-window" id="demo" aria-label="Interactive preview of the OpenBoiler desktop app">
+    <div class="win-titlebar">
+      <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="win-title">OpenBoiler</span>
+      <button type="button" class="win-add-source" id="demo-open-modal">＋ Add Source</button>
+    </div>
+    <div class="win-body">
+      <nav class="win-sidebar" role="tablist" aria-label="Demo app views">
+        <span class="win-brand"><img src="./assets/logo.png" alt="" width="20" height="20"> OpenBoiler</span>
+        <button type="button" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="true" class="win-nav active" data-view="catalog">▦ Catalog</button>
+        <button type="button" role="tab" id="tab-library" aria-controls="view-library" aria-selected="false" class="win-nav" data-view="library">♫ Library</button>
+        <button type="button" role="tab" id="tab-downloads" aria-controls="view-downloads" aria-selected="false" class="win-nav" data-view="downloads">⇩ Downloads <span class="badge">1</span></button>
+        <span class="win-hint">Bundled FOSS seed catalog<br>(offline, digest-verified)</span>
+      </nav>
+      <div class="win-main">
+        <!-- Catalog view -->
+        <section id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" class="win-view active">
+          <div class="win-toolbar"><input type="text" placeholder="Search verified games…" readonly tabindex="-1" aria-hidden="true"></div>
+          <div class="demo-grid" id="demo-catalog"><!-- populated by app.js from bundled-seed data --></div>
+        </section>
+        <!-- Library view -->
+        <section id="view-library" role="tabpanel" aria-labelledby="tab-library" class="win-view">
+          <h3 class="win-heading">Library</h3>
+          <div class="demo-list" id="demo-library"><!-- populated by app.js --></div>
+        </section>
+        <!-- Downloads view -->
+        <section id="view-downloads" role="tabpanel" aria-labelledby="tab-downloads" class="win-view">
+          <h3 class="win-heading">Downloads</h3>
+          <div class="demo-queue" id="demo-queue"><!-- populated by app.js --></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Add Source modal (inside the mock window) -->
+    <div class="win-overlay hidden" id="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-modal-title">
+      <div class="win-panel">
+        <button type="button" class="close-x" id="demo-close-modal" aria-label="Close dialog">×</button>
+        <h3 id="demo-modal-title">Add Source</h3>
+        <p class="muted small">Paste a <code>boiler://add-source?…</code> invite link or JSON snippet. This only pre-fills the form — you still verify the publisher key and confirm third-party trust before saving.</p>
+        <label class="field"><span>Paste invite link or snippet</span>
+          <input type="text" value="boiler://add-source?url=https%3A%2F%2Fexample.org%2Fmy-feed%2Frepo-v1.json&amp;key=…" readonly tabindex="-1">
+        </label>
+        <div class="modal-actions"><span class="btn secondary" aria-hidden="true">Preview</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Audience switcher ============================ -->
+<section class="wrap audience-bar" aria-label="Choose your audience">
+  <p class="muted">I am a…</p>
+  <div class="pill-toggle" role="group" aria-label="Audience focus">
+    <button type="button" id="aud-gamers" class="toggle-pill active" data-audience="gamers" aria-pressed="true">🎮 For Gamers</button>
+    <button type="button" id="aud-devs" class="toggle-pill" data-audience="devs" aria-pressed="false">🛠️ For Game Developers</button>
+  </div>
+  <p class="muted small">Both tracks are fully visible below — the toggle just highlights your track.</p>
+</section>
+
+<!-- ============================ For Gamers ================================ -->
+<section class="wrap section" id="for-players" data-audience-section="gamers" aria-labelledby="players-title">
+  <h2 id="players-title">For Gamers — <span class="accent">Your Library, Zero Lock-In</span></h2>
+  <div class="grid cards-3">
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></div>
+      <h3>Native speed, tiny footprint</h3>
+      <p>Built on a small Rust core (<code>boiler-core</code>) with a Tauri v2 shell — no bundled Chromium runtime, no Electron bloat. One native app for Windows, Linux and macOS.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M9 10v4M15.5 11h.01M18 13.5h.01"/></svg></div>
+      <h3>Curated classics out of the box</h3>
+      <p>A bundled, digest-verified FOSS seed catalog ships with the app — Teeworlds, Minetest (VoxeLibre), Super Tux Kart, Xonotic and OpenTTD are ready to install offline-first.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
+      <h3>One-click community feeds</h3>
+      <p>Subscribe to indie and community catalogs with a single <code>boiler://add-source?…</code> invite link — it pre-fills the Sources dialog, but you always confirm publisher trust yourself.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M12 11v6M9 14l3-3 3 3"/></svg></div>
+      <h3>Portable &amp; rollback-safe</h3>
+      <p>User-space installs with atomic swaps: one-click revision rollback via retained <code>.revisions</code>, save-snapshot zip backups (<code>snapshot export/import</code>), and a local game folder scanner.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></div>
+      <h3>Linux runner power</h3>
+      <p>Native / Umu / Wine launch plans with per-game overrides, isolated prefixes and pre-flight diagnostics — plus Gamescope, MangoHud and Wayland/HDR override support.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></div>
+      <h3>Verify &amp; repair anytime</h3>
+      <p>Installed games can be re-verified or repaired at any time — BLAKE3/SHA-256 checks against the signed catalog entry, with optional BitTorrent transport for big downloads.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ========================= For Developers =============================== -->
+<section class="wrap section" id="for-developers" data-audience-section="devs" aria-labelledby="devs-title">
+  <h2 id="devs-title">For Game Developers &amp; Studios — <span class="accent">Distribute Anything, Keep 100% Revenue</span></h2>
+  <div class="grid cards-3">
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 3v9h9"/></svg></div>
+      <h3>0% cut, zero server compute</h3>
+      <p>Host a static <code>repo-v1.json</code> manifest and game archives on GitHub Releases, Cloudflare R2, AWS S3, an itch.io CDN or your own HTTPS server. No accounts, no backend, no revenue share.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <h3>License-agnostic distribution</h3>
+      <p>Open-source, freeware or paid/commercial: ship FOSS builds, a public launcher/patcher stub feed, or per-buyer tokenized HTTPS feeds like <code>https://studio.com&lt;buyer-token&gt;/repo-v1.json</code>. Verification is identical either way.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 5h-6l3-5z"/><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M9 14h6"/></svg></div>
+      <h3>One-command signing &amp; packaging</h3>
+      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div>
+      <h3>Optional BitTorrent / Web-Seed scaling</h3>
+      <p>Attach <code>.torrent</code>, magnet or web-seed hints to a manifest entry (<code>--torrent-url</code>, <code>--magnet</code>, <code>--web-seed</code>) to cut launch-day bandwidth costs — downloads still pass the exact same digest and path checks.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></div>
+      <h3>Reproducible provenance</h3>
+      <p><code>boiler-cli build-catalog</code> computes real BLAKE3/SHA-256 digests from allowlisted HTTPS upstream URLs and renders a third-party catalog with full license/redistribution notes.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="3"/></svg></div>
+      <h3>Headless CLI for CI</h3>
+      <p><code>boiler-cli</code> covers the whole pipeline — <code>init-feed</code>, <code>sign-feed</code>, <code>verify-feed</code>, <code>install --prefer-torrent</code>, <code>check-updates</code> — so releases can be signed and dry-run verified in any CI system.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ================== Invite builder + repo-v1 inspector ================== -->
+<section class="wrap section" id="demo-builder" aria-labelledby="builder-title">
+  <h2 id="builder-title">Try It — <span class="accent">Invite Link Builder &amp; Feed Inspector</span></h2>
+  <p class="lede narrow">Everything below runs entirely in your browser. Nothing is uploaded, nothing is trusted automatically.</p>
+
+  <div class="grid builder-grid">
+    <!-- Invite link builder -->
+    <article class="card panel-card" aria-labelledby="builder-form-title">
+      <h3 id="builder-form-title"><code>boiler://add-source</code> Builder</h3>
+      <p class="muted small">Enter a feed's details (or load the example) to generate a copyable invite URI and JSON snippet for OpenBoiler's <strong>Sources → Add Source</strong> dialog.</p>
+      <div class="settings-form">
+        <label><span>Feed Name</span>
+          <input type="text" id="inv-name" value="My Indie Feed" autocomplete="off">
+        </label>
+        <label><span>HTTPS Manifest URL</span>
+          <input type="url" id="inv-url" value="https://example.org/my-feed/repo-v1.json" autocomplete="off" spellcheck="false">
+        </label>
+        <label><span>Base64 Ed25519 Public Key (32 bytes)</span>
+          <input type="text" id="inv-key" value="" placeholder="base64 of 32 raw key bytes" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="row-gap">
+          <button type="button" class="btn secondary" id="inv-example">Load Example Feed</button>
+          <span class="muted small" id="inv-status" role="status"></span>
+        </div>
+      </div>
+
+      <h4 class="sub-title">Generated invite URI</h4>
+      <div class="code-box"><code id="out-uri">—</code><button type="button" class="copy-btn" data-copy-target="out-uri" aria-label="Copy invite URI">Copy</button></div>
+
+      <h4 class="sub-title">JSON snippet (paste into Add Source)</h4>
+      <div class="code-box"><pre id="out-json">{}</pre><button type="button" class="copy-btn" data-copy-target="out-json" aria-label="Copy JSON snippet">Copy</button></div>
+
+      <p class="muted tiny">🔒 Invites only pre-fill the form. Recipients still verify the publisher key and confirm third-party trust before saving — OpenBoiler never auto-trusts a feed.</p>
+    </article>
+
+    <!-- repo-v1.json inspector -->
+    <article class="card panel-card" aria-labelledby="inspector-title">
+      <h3 id="inspector-title"><code>repo-v1.json</code> — the whole protocol</h3>
+      <p class="muted small">A feed is one signed JSON document. This is the real schema from <code>spec/repo-v1.json</code>:</p>
+      <div class="code-box tall"><pre id="schema-json"><!-- populated by app.js --></pre><button type="button" class="copy-btn" data-copy-target="schema-json" aria-label="Copy repo-v1.json schema">Copy</button></div>
+      <ul class="tick-list">
+        <li><strong>signature</strong> — Ed25519 over the canonical manifest JSON (this field excluded); verified against a trusted key set with multi-key rotation.</li>
+        <li><strong>blake3 / sha256</strong> — lowercase-hex digests of every archive; checked before extraction, always.</li>
+        <li><strong>targets</strong> — per-platform entries (<code>windows-x86_64</code>, <code>linux-x86_64</code>, <code>macos-aarch64</code>) with HTTPS-only URLs, optional mirrors and torrent hints.</li>
+      </ul>
+    </article>
+  </div>
+
+  <!-- Quickstart tabs -->
+  <h3 class="sub-title big" id="quickstart-title">Quickstart commands</h3>
+  <div class="tabs" role="tablist" aria-labelledby="quickstart-title">
+    <button type="button" role="tab" id="qt-tab-publish" aria-controls="qt-panel-publish" aria-selected="true" class="tab active" data-tab="publish">Publish a Feed (CLI)</button>
+    <button type="button" role="tab" id="qt-tab-verify" aria-controls="qt-panel-verify" aria-selected="false" class="tab" data-tab="verify">Verify a Feed</button>
+    <button type="button" role="tab" id="qt-tab-sources" aria-controls="qt-panel-sources" aria-selected="false" class="tab" data-tab="sources">Custom Sources Config</button>
+  </div>
+
+  <section id="qt-panel-publish" role="tabpanel" aria-labelledby="qt-tab-publish" class="tab-panel active">
+    <p class="muted small">Digest local archives, sign a fresh or reused Ed25519 feed key, self-verify the bundle and emit <code>checksums.txt</code>, <code>PUBLISH.md</code> and a share link. Exits 1 if any check fails.</p>
+    <div class="code-box"><pre id="cmd-publish">boiler-cli publish-bundle \
+  --source-id my-feed --game my-game \
+  --title "My Game" --version 1.0.0 \
+  --artifact windows-x86_64=build/my-game-win64.zip \
+  --base-url https://example.org/my-feed</pre><button type="button" class="copy-btn" data-copy-target="cmd-publish" aria-label="Copy publish-bundle command">Copy</button></div>
+    <p class="muted small">Optional scaling flags: <code>--torrent-url &lt;url&gt;</code>, <code>--magnet &lt;uri&gt;</code>, <code>--web-seed &lt;url&gt;</code> (repeatable). Scaffold a feed from scratch with <code>boiler-cli init-feed --source-id my-feed --name "My Feed"</code>.</p>
+  </section>
+
+  <section id="qt-panel-verify" role="tabpanel" aria-labelledby="qt-tab-verify" class="tab-panel">
+    <p class="muted small">Local dry run: Ed25519 signature, HTTPS-only URLs and recomputed digests for artifacts sitting beside the manifest. Downloads and installs nothing.</p>
+    <div class="code-box"><pre id="cmd-verify">boiler-cli verify-feed --manifest repo-v1.json [--pubkey &lt;base64&gt;] [--json]</pre><button type="button" class="copy-btn" data-copy-target="cmd-verify" aria-label="Copy verify-feed command">Copy</button></div>
+    <p class="muted small">To check a remote manifest instead: <code>boiler-cli manifest verify --manifest-url https://host/repo-v1.json [--pubkey &lt;b64&gt;]</code>.</p>
+  </section>
+
+  <section id="qt-panel-sources" role="tabpanel" aria-labelledby="qt-tab-sources" class="tab-panel">
+    <p class="muted small">Add a custom/third-party source from the CLI. Prints the trust warning and requires explicit confirmation (<code>--yes</code> or interactive) before saving.</p>
+    <div class="code-box"><pre id="cmd-sources">boiler-cli sources add \
+  --id my-feed --name "My Feed" \
+  --url https://example.org/my-feed/repo-v1.json \
+  --key &lt;base64-ed25519&gt; [--yes]</pre><button type="button" class="copy-btn" data-copy-target="cmd-sources" aria-label="Copy sources add command">Copy</button></div>
+    <p class="muted small">Point OpenBoiler at a custom config file with the <code>BOILER_SOURCES_CONFIG</code> (or legacy <code>OGL_SOURCES_CONFIG</code>) environment variable, or pass <code>--config &lt;path&gt;</code>. List resolved sources anytime: <code>boiler-cli sources list</code>.</p>
+  </section>
+</section>
+
+<!-- ========================= Security strip =============================== -->
+<section class="wrap section" id="security" aria-labelledby="sec-title">
+  <h2 id="sec-title">Trust &amp; Security — <span class="accent">Four Defense Layers</span></h2>
+  <div class="grid cards-4">
+    <article class="card layer-card">
+      <span class="layer-num" aria-hidden="true">1</span>
+      <h3>Ed25519 signed manifests</h3>
+      <p>No game entry appears until its manifest passes signature verification against a trusted key set — with multi-key rotation support so feed keys can be rolled without breaking installs.</p>
+    </article>
+    <article class="card layer-card">
+      <span class="layer-num" aria-hidden="true">2</span>
+      <h3>BLAKE3 + SHA-256 verification</h3>
+      <p>Every download is digest-checked before extraction — BLAKE3 always, plus SHA-256 when the manifest declares it. Installed games can be re-verified or repaired at any time.</p>
+    </article>
+    <article class="card layer-card">
+      <span class="layer-num" aria-hidden="true">3</span>
+      <h3>Zip-Slip &amp; symlink sandbox</h3>
+      <p>Archives are extracted with strict path-boundary and symlink guards, then swapped in atomically. Retained <code>.revisions</code> give you one-click rollback if anything goes wrong.</p>
+    </article>
+    <article class="card layer-card">
+      <span class="layer-num" aria-hidden="true">4</span>
+      <h3>HTTPS-only remote feeds</h3>
+      <p>Remote manifests must be served over HTTPS, and adding a third-party source always requires an explicit trust confirmation. Transport never replaces trust.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ============================== FAQ ===================================== -->
+<section class="wrap section" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">First-Run &amp; Cross-Platform FAQ — <span class="accent">Zero Surprises</span></h2>
+  <div class="grid cards-3">
+    <article class="card faq-card">
+      <h3><svg class="os-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.3 21 3v8.5h-9.5V4.3zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg> Windows SmartScreen</h3>
+      <p>Open-source releases are unsigned, so Microsoft Defender SmartScreen may show a "Windows protected your PC" note on first run. Verify the game against its catalog entry (OpenBoiler enforces Ed25519 signatures and BLAKE3 digests for every download), then choose <strong>More info → Run anyway</strong> if you trust the source.</p>
+    </article>
+    <article class="card faq-card">
+      <h3><svg class="os-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v6M8.5 6.5 12 3l3.5 3.5"/><rect x="4" y="11" width="16" height="9" rx="2"/></svg> First-Launch Firewall Prompt</h3>
+      <p>Installed games are ordinary unprivileged portable executables, so Windows may show a one-time firewall dialog the first time they open a socket. It concerns <em>inbound</em> access only: <strong>single-player and joining online servers work fine without admin rights.</strong> Only hosting a server needs an inbound allow rule (Configure → Network / Firewall).</p>
+    </article>
+    <article class="card faq-card">
+      <h3><svg class="os-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3c-3 4-5 7-5 10a5 5 0 0 0 10 0c0-3-2-6-5-10z"/><path d="M9.5 17.5 8 21M14.5 17.5 16 21"/></svg> macOS Gatekeeper</h3>
+      <p>Downloaded games are not notarized by Apple, so Gatekeeper may block them on first launch ("cannot be opened because the developer cannot be verified"). Verify against the catalog entry, then right-click → <strong>Open</strong>, or clear quarantine once:</p>
+      <div class="code-box"><pre id="cmd-xattr">xattr -cr "/path/to/Installed/&lt;game&gt;"</pre><button type="button" class="copy-btn" data-copy-target="cmd-xattr" aria-label="Copy xattr command">Copy</button></div>
+    </article>
+    <article class="card faq-card">
+      <h3><svg class="os-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3C8 3 5 7 5 12c0 3 1 5 2 6h10c1-1 2-3 2-6 0-5-3-9-7-9z"/><path d="M9 11h.01M15 11h.01M9.5 15h5"/></svg> Linux Permissions &amp; Runners</h3>
+      <p>If a game binary reports "Permission denied", make it executable once: <code>chmod +x /path/to/Installed/&lt;game&gt;/&lt;binary&gt;</code>. OpenBoiler preserves the executable bit from archives when present. AppImage games need FUSE (<code>libfuse2</code> on Debian/Ubuntu, <code>fuse2</code> on Arch) — then Native/Umu/Wine runners are auto-detected with <code>boiler-cli runners</code>.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ============================== Footer ================================== -->
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <img src="./assets/logo.png" alt="" width="24" height="24">
+    <p><strong>OpenBoiler</strong> — verified open game distribution. Native Rust + Tauri v2 · Ed25519-signed feeds · BLAKE3/SHA-256 integrity.</p>
+    <nav class="footer-links" aria-label="Footer links">
+      <a id="foot-repo" href="https://github.com/nanidev/OpenBoiler" target="_blank" rel="noopener">GitHub</a>
+      <a href="#top">Back to top ↑</a>
+    </nav>
+  </div>
+</footer>
+</main>
+
+<script src="./app.js"></script>
+</body>
+</html>

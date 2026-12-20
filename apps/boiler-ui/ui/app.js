@@ -1,0 +1,1678 @@
+// OpenBoiler UI — vanilla JS over Tauri v2 IPC. All verification and
+// install logic lives in boiler-core; this file only renders state.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const state = {
+  view: "catalog",        // catalog | library | downloads | sources | settings
+  mode: "shelf",          // shelf | dense
+  query: "",
+  sources: [],
+  snapshots: [],          // verified CatalogSnapshot[] (+ imported fixtures)
+  installed: [],
+  library: [],            // LibraryGame[] with health/profile/prefix/compat
+  rows: [],               // unified LibraryRow[] (installed + local imports, with meta)
+  filters: { showHidden: false, favoritesOnly: false, tag: "" },
+  settings: null,
+  selectedGame: null,     // catalog game being viewed in detail
+  queue: new Map(),       // gameId -> { bytesDone, bytesTotal } (live progress events)
+  jobs: [],               // persistent TransferJob[] from the backend queue
+  banners: [],            // dismissible status banners
+  seedProvenance: null,   // bundled seed catalog provenance rows
+  queueDismissed: false,  // user closed the mini transfer drawer; reopens on new activity
+  cancelling: new Set(),  // gameIds with a Cancel in flight (row shows "Cancelling…", clicks ignored)
+  pausing: new Set(),     // gameIds with a Pause in flight (row shows "Pausing…", clicks ignored)
+  pendingInstalls: new Set(), // gameIds whose install_game call is still starting (pre-queue.json window)
+  pointerHeld: false,     // true while any mouse/touch button is pressed (see click-clobber guard)
+  isWindows: false,       // host OS gate for Windows-only affordances (firewall UX)
+};
+
+// Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
+// every progress event and poll tick. A re-render landing between mousedown and
+// mouseup destroys the pressed button, so the browser never fires `click` — which
+// made Pause/Cancel look dead during active transfers. While any pointer button
+// is held we defer row re-renders and flush them once the press completes.
+let downloadsRenderPending = false;
+document.addEventListener("pointerdown", () => { state.pointerHeld = true; }, true);
+document.addEventListener("pointerup", () => {
+  state.pointerHeld = false;
+  if (downloadsRenderPending) { downloadsRenderPending = false; renderDownloads(); }
+}, true);
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function formatBytes(n) {
+  if (n == null) return "?";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = n, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+function formatSpeed(bps) {
+  if (!bps || bps <= 0) return "";
+  return `${formatBytes(bps)}/s`;
+}
+
+// ETA/speed are only meaningful while a transfer is actively downloading; every
+// other state (paused/verifying/extracting/done/error/cancelled) must never show
+// stale "0 B · ETA 9662h" leftovers from the last live sample.
+function jobIsDownloading(job) {
+  return job.state === "active" || job.state === "downloading";
+}
+
+function formatEta(seconds, downloading = true) {
+  if (!downloading || seconds == null || !isFinite(seconds)) return "";
+  seconds = Math.max(0, Math.round(seconds));
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+function allGames() {
+  return state.snapshots.flatMap((snap) =>
+    snap.games.map((g) => ({ ...g, source_id: g.source_id ?? snap.source.source_id }))
+  );
+}
+
+function filteredGames() {
+  const q = state.query.trim().toLowerCase();
+  if (!q) return allGames();
+  return allGames().filter((g) =>
+    [g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
+      .join(" ").toLowerCase().includes(q)
+  );
+}
+
+function isInstalled(gameId) {
+  return state.installed.some((r) => r.game_id === gameId);
+}
+
+// Placeholder/demo sources (example.org URLs) are labeled, never silently trusted.
+function isDemoSource(url) {
+  return /example\.(org|com|net)/i.test(String(url || ""));
+}
+
+// Bundled offline seed catalog: real FOSS games with provenance, no remote signature yet.
+function isBundledSeedSource(sourceId) {
+  return sourceId === "bundled-oss";
+}
+
+// Verification badges: signed catalogs vs bundled seed vs unverified fixtures.
+function signatureBadge(g) {
+  if (g.signature_verified) return '<span class="pill green" title="Ed25519 signature verified">&#x2713; signed</span>';
+  if (isBundledSeedSource(g.source_id)) return '<span class="pill amber" title="Bundled offline seed catalog — provenance shown, no remote signature yet">seed &middot; bundled</span>';
+  if (isDemoSource(g.source_id)) return '<span class="pill amber" title="Unverified local fixture / demo data">demo &middot; unverified</span>';
+  return '<span class="pill red" title="Signature not verified">&#x26a0; unsigned</span>';
+}
+
+// Availability badge: deliberately separate from signature trust. A signed
+// manifest can still point at dead links, so reachability is reported on its
+// own and never implied by the "signed" pill.
+function availabilityBadge(g) {
+  if (!g.supported_target) return "";
+  const status = g.availability_status || "unknown";
+  const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
+  if (status === "verified") return `<span class="pill green"${note}>&#x2713; link verified</span>`;
+  if (status === "dead") return `<span class="pill red"${note}>&#x26a0; link dead</span>`;
+  if (status === "unverified") return `<span class="pill amber"${note}>link unverified</span>`;
+  return `<span class="pill"${note}>availability unknown</span>`;
+}
+
+// ---------- status banners (replace raw error toasts) ----------
+
+let bannerSeq = 0;
+
+function pushBanner(banner) {
+  const id = `banner-${++bannerSeq}`;
+  state.banners.push({ id, ...banner });
+  renderBanners();
+}
+
+function dismissBanner(id) {
+  state.banners = state.banners.filter((b) => b.id !== id);
+  renderBanners();
+}
+
+function clearBanners(kind) {
+  state.banners = kind ? state.banners.filter((b) => b.kind !== kind) : [];
+  renderBanners();
+}
+
+function renderBanners() {
+  const box = $("banners");
+  if (!box) return;
+  box.innerHTML = state.banners.map((b) => `
+    <div class="banner ${b.kind || ""}" data-banner="${b.id}">
+      <div class="grow">
+        <strong>${escapeHtml(b.title)}</strong>
+        ${b.body ? `<div class="meta">${escapeHtml(b.body)}</div>` : ""}
+        ${b.remediation ? `<div class="meta banner-remediation">${escapeHtml(b.remediation)}</div>` : ""}
+      </div>
+      ${b.action_label ? `<button class="btn secondary" data-banner-action="${b.id}">${escapeHtml(b.action_label)}</button>` : ""}
+      <span class="close-x" data-banner-dismiss="${b.id}" title="Dismiss">&#x2715;</span>
+    </div>`).join("");
+
+  box.querySelectorAll("[data-banner-dismiss]").forEach((el) =>
+    el.addEventListener("click", () => dismissBanner(el.dataset.bannerDismiss)));
+  box.querySelectorAll("[data-banner-action]").forEach((el) =>
+    el.addEventListener("click", async () => {
+      const banner = state.banners.find((b) => b.id === el.dataset.bannerAction);
+      if (banner && banner.on_action) {
+        try { await banner.on_action(); } catch (e) { toast(String(e), "error"); }
+      }
+    }));
+}
+
+// ---------- deterministic cover art (offline-safe) ----------
+
+// Stable 32-bit hash of the game id so fallback art is deterministic per game
+// and never changes between renders/restarts (no network, no canvas needed).
+function hashCode(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Inline SVG cover: gradient + geometric motif derived from the id hash, with
+// the game's initials. Works fully offline and under CSP 'self' (no scripts).
+function fallbackCoverSvg(game) {
+  const h = hashCode(`${game.id}@${game.title}`);
+  const hue1 = h % 360;
+  const hue2 = (hue1 + 40 + (h >> 8) % 60) % 360;
+  const variant = (h >> 4) % 4;
+  const initials = escapeHtml(
+    String(game.title || game.id).split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?"
+  );
+  // All motifs stay inside a padded safe area (x:24..256, y:14..106) so they
+  // never clip against the card edges even when the SVG is scaled up.
+  const motifs = [
+    `<circle cx="196" cy="60" r="38" fill="hsla(${hue2},70%,65%,0.35)"/>`,
+    `<rect x="152" y="26" width="68" height="68" rx="14" fill="hsla(${hue2},70%,65%,0.3)" transform="rotate(18 186 60)"/>`,
+    `<polygon points="196,22 236,92 156,92" fill="hsla(${hue2},70%,65%,0.32)"/>`,
+    `<path d="M150 88 Q196 24 242 88 Z" fill="hsla(${hue2},70%,65%,0.3)"/>`,
+  ];
+  return `<svg class="art-fallback" viewBox="0 0 280 120" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeHtml(game.title)} cover art">
+    <defs><linearGradient id="g${h}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="hsl(${hue1},55%,26%)"/>
+      <stop offset="1" stop-color="hsl(${hue2},60%,14%)"/>
+    </linearGradient></defs>
+    <rect width="280" height="120" fill="url(#g${h})"/>
+    ${motifs[variant]}
+    <text x="76" y="74" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" font-size="38" font-weight="800" fill="hsla(${hue1},80%,85%,0.9)">${initials}</text>
+  </svg>`;
+}
+
+// Bundled seed catalog games ship local 640x360 cover artwork in ui/covers/
+// (official open-source art, composed offline). CSP is 'self'-only so these
+// local files are the reliable path; remote cover_url still works for
+// third-party feeds that provide one.
+const LOCAL_COVER_IDS = new Set([
+  "teeworlds", "minetest", "super-tux-kart", "xonotic", "openttd",
+  "warzone-2100", "shattered-pixel-dungeon", "endless-sky",
+]);
+
+// Artwork slot: local bundled cover first, then a real cover URL when a
+// manifest provides one, and the deterministic local SVG otherwise.
+function cardArtwork(g) {
+  if (LOCAL_COVER_IDS.has(g.id)) {
+    // Same layering as the remote branch: SVG fallback underneath, local PNG
+    // on top (removed on load error so a missing file degrades to the SVG).
+    return `${fallbackCoverSvg(g)}<img src="covers/${escapeHtml(g.id)}.png" alt="" loading="lazy" onerror="this.remove()" />`;
+  }
+  const coverUrl = g.cover_url || g.image || g.artwork_url || null;
+  if (coverUrl && /^https:\/\//i.test(coverUrl)) {
+    // Fallback sits underneath (absolute); the img layers on top and removes
+    // itself on load error so art degrades gracefully when offline.
+    return `${fallbackCoverSvg(g)}<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" onerror="this.remove()" />`;
+  }
+  return fallbackCoverSvg(g);
+}
+
+function gameStatusPill(gameId) {
+  if (isInstalled(gameId)) return '<span class="pill green">&#x2713; installed</span>';
+  const job = state.jobs.find((j) => j.game_id === gameId && ["active", "queued", "paused"].includes(j.state));
+  if (job) {
+    const label = job.state === "paused" ? "paused" : job.state === "queued" ? "queued" : "downloading";
+    return `<span class="pill amber">&#x21e9; ${label}</span>`;
+  }
+  if (state.queue.has(gameId)) return '<span class="pill">starting…</span>';
+  return "";
+}
+
+// ---------- rendering ----------
+
+function renderCatalog() {
+  const games = filteredGames();
+  const grid = $("catalog-grid");
+  $("empty-state").classList.toggle("hidden", games.length > 0);
+  grid.classList.toggle("grid", state.mode === "shelf");
+  grid.classList.toggle("dense", state.mode !== "shelf");
+  // Balance odd counts (e.g. 5 cards): cap card width and center the last row
+  // so a half-empty shelf never leaves one stretched card or an empty void.
+  const cols = Math.max(1, Math.ceil(Math.sqrt(games.length)));
+  grid.style.gridTemplateColumns = state.mode === "shelf" && games.length > 0
+    ? `repeat(${cols}, minmax(230px, 300px))`
+    : "";
+  grid.style.justifyContent = state.mode === "shelf" && games.length > 0 ? "center" : "";
+
+  if (state.mode === "shelf") {
+    grid.innerHTML = games.map((g) => `
+      <article class="card" data-game="${escapeHtml(g.id)}">
+        <div class="card-art">
+          ${cardArtwork(g)}
+          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
+          <div class="card-status">${gameStatusPill(g.id)}</div>
+        </div>
+        <div class="card-body">
+          <h3>${escapeHtml(g.title)}</h3>
+          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}</div>
+          <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+          <div class="card-actions">
+            ${isInstalled(g.id)
+              ? '<span class="pill green">&#x2713; installed</span>'
+              : `<button class="btn" data-install="${escapeHtml(g.id)}" ${g.supported_target ? "" : "disabled title=\"No target for this host\""}>Install</button>`}
+            <button class="btn secondary" data-details="${escapeHtml(g.id)}">Details</button>
+            ${g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>'}
+          </div>
+        </div>
+      </article>`).join("");
+  } else {
+    grid.innerHTML = games.map((g) => `
+      <div class="row" data-game="${escapeHtml(g.id)}">
+        <div class="dense-art">${fallbackCoverSvg(g)}</div>
+        <div class="grow">
+          <h3>${escapeHtml(g.title)}</h3>
+          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)} · ${(g.tags || []).join(", ")}</div>
+        </div>
+        ${gameStatusPill(g.id)}
+        ${g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>'}
+        ${signatureBadge(g)}
+        ${availabilityBadge(g)}
+        <button class="btn" data-install="${escapeHtml(g.id)}">${isInstalled(g.id) ? "Installed" : "Install"}</button>
+      </div>`).join("");
+  }
+
+  grid.querySelectorAll("[data-game]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      if (ev.target.closest("button")) return; // buttons handled below
+      openDetail(el.dataset.game);
+    });
+  });
+  grid.querySelectorAll("[data-install]").forEach((btn) => {
+    btn.addEventListener("click", () => startInstall(btn.dataset.install));
+  });
+}
+
+function compatSummary(record) {
+  const c = record.compat || {};
+  const parts = [];
+  if (c.umu_game_id) parts.push(`umu:${escapeHtml(c.umu_game_id)}`);
+  if (c.store) parts.push(`store:${escapeHtml(c.store)}`);
+  if (c.proton_pref) parts.push(`proton:${escapeHtml(c.proton_pref)}`);
+  if (c.dxvk != null) parts.push(`dxvk:${c.dxvk ? "on" : "off"}`);
+  if (c.vkd3d != null) parts.push(`vkd3d:${c.vkd3d ? "on" : "off"}`);
+  return parts.length ? parts.join(" · ") : "none declared";
+}
+
+function metaFor(gameId) {
+  const row = state.rows.find((r) => r.game_id === gameId);
+  return (row && row.meta) || { favorite: false, hidden: false, tags: [], play_seconds: 0 };
+}
+
+function formatPlaytime(seconds) {
+  if (!seconds) return "never played";
+  const h = seconds / 3600;
+  return h >= 1 ? `${h.toFixed(1)} h played` : `${Math.round(seconds / 60)} min played`;
+}
+
+function passesFilters(gameId) {
+  const meta = metaFor(gameId);
+  const f = state.filters;
+  if (meta.hidden && !f.showHidden) return false;
+  if (f.favoritesOnly && !meta.favorite) return false;
+  if (f.tag && !meta.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
+  return true;
+}
+
+function renderTagFilterOptions() {
+  const sel = $("lib-tag-filter");
+  if (!sel) return;
+  const tags = [...new Set(state.rows.flatMap((r) => r.meta.tags || []))].sort();
+  const current = sel.value;
+  sel.innerHTML = '<option value="">All tags</option>' +
+    tags.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+  if (tags.includes(current)) sel.value = current;
+}
+
+// Launch an installed game with the one-time Windows Firewall first-launch
+// tip: shown once per catalog install (persisted via mark_first_launched so it
+// never repeats), then the launch proceeds normally.
+async function launchInstalledGame(gameId) {
+  const entry = state.library.find((l) => l.record && l.record.game_id === gameId);
+  if (state.isWindows && entry && !entry.record.first_launched) {
+    pushBanner({
+      kind: "firewall-tip",
+      title: `First launch tip: ${gameId}`,
+      body: `Windows Firewall may ask about network access for ${entry.record.exec} (not OpenBoiler). Single-player and joining online servers still work if you cancel or lack admin rights; only hosting a server requires allowing inbound access.`,
+    });
+    try { await invoke("mark_first_launched", { gameId }); } catch (_) { /* tip may repeat next launch */ }
+  }
+  try { await invoke("launch_game", { gameId }); toast(`Launching ${gameId}`, "success"); }
+  catch (e) { toast(String(e), "error"); }
+}
+
+function libraryActions(gameId, extraButtons) {
+  const meta = metaFor(gameId);
+  return `
+      <button class="btn secondary" data-fav="${escapeHtml(gameId)}" title="Toggle favorite">${meta.favorite ? "&#9733;" : "&#9734;"}</button>
+      <button class="btn secondary" data-hide="${escapeHtml(gameId)}" title="Toggle hidden">${meta.hidden ? "Unhide" : "Hide"}</button>
+      ${extraButtons}
+      <button class="btn secondary" data-configure="${escapeHtml(gameId)}" title="Details / configure">Configure</button>
+      <button class="btn secondary" data-desktop="${escapeHtml(gameId)}" title="Generate .desktop shortcut">Shortcut</button>`;
+}
+
+function renderLibrary() {
+  const list = $("library-list");
+  renderTagFilterOptions();
+  const installedVisible = state.library.filter(({ record }) => passesFilters(record.game_id));
+  const localRows = state.rows.filter((r) => r.entry_kind === "local" && passesFilters(r.game_id));
+  $("library-empty").classList.toggle("hidden", installedVisible.length + localRows.length > 0);
+  list.innerHTML = [
+    ...installedVisible.map(({ record: r, health, profile, wine_prefix }) => {
+      const meta = metaFor(r.game_id);
+      return `
+    <div class="row">
+      <div class="grow">
+        <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span>
+          <span class="pill" title="Runner profile">runner: ${escapeHtml(profile)}</span>
+          ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
+        </h3>
+        <div class="meta">source: ${escapeHtml(r.source_id)} · exec: ${escapeHtml(r.exec)} · blake3: ${escapeHtml((r.blake3 || "").slice(0, 16))}… · compat: ${compatSummary(r)}</div>
+        <div class="meta">${formatPlaytime(meta.play_seconds)}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}</div>
+        ${wine_prefix ? `<div class="meta">prefix: ${escapeHtml(wine_prefix)}</div>` : ""}
+        ${(health.issues || []).length ? `<div class="meta" style="color:var(--warn,#e0a030)">${health.issues.map(escapeHtml).join("<br/>")}</div>` : ""}
+      </div>
+      <button class="btn secondary" data-verify="${escapeHtml(r.game_id)}">Verify</button>
+      <button class="btn secondary" data-dryrun="${escapeHtml(r.game_id)}" title="Show launch plan without spawning">Dry run</button>
+      ${libraryActions(r.game_id, `
+      <button class="btn secondary" data-snapexport="${escapeHtml(r.game_id)}" title="Export save snapshot zip">Snapshot</button>
+      <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
+      <button class="btn danger" data-uninstall="${escapeHtml(r.game_id)}">Uninstall</button>`)}
+    </div>`;
+    }),
+    ...localRows.map((r) => `
+    <div class="row">
+      <div class="grow">
+        <h3>${escapeHtml(r.game_id)} ${r.meta.favorite ? "&#9733;" : ""} <span class="pill amber" title="Locally imported">local · ${escapeHtml(r.kind)}</span></h3>
+        <div class="meta">${escapeHtml(r.title)} · exec: ${escapeHtml(r.exec_path)}</div>
+        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}</div>
+      </div>
+      ${libraryActions(r.game_id, `
+      <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
+      <button class="btn danger" data-remove-local="${escapeHtml(r.game_id)}">Remove</button>`)}
+    </div>`),
+  ].join("");
+
+  list.querySelectorAll("[data-verify]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      const ok = await invoke("verify_installed", { gameId: b.dataset.verify });
+      toast(ok ? `${b.dataset.verify}: integrity OK` : `${b.dataset.verify}: FAILED (exec missing or digest mismatch)`, ok ? "success" : "error");
+    } catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-launch]").forEach((b) => b.addEventListener("click", () => launchInstalledGame(b.dataset.launch)));
+  list.querySelectorAll("[data-uninstall]").forEach((b) => b.addEventListener("click", async () => {
+    try { await invoke("uninstall_game", { gameId: b.dataset.uninstall }); toast(`Uninstalled ${b.dataset.uninstall}`, "success"); await refreshInstalled(); renderAll(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-dryrun]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      const plan = await invoke("launch_dry_run", { gameId: b.dataset.dryrun });
+      toast(`${b.dataset.dryrun} dry-run [${plan.profile}] ${plan.program} ${plan.args.join(" ")} · preflight: ${plan.preflight.status}`, "success");
+      console.info("launch plan", plan);
+    } catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-fav]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.fav;
+    try { await invoke("set_favorite", { gameId: id, favorite: !metaFor(id).favorite }); await refreshInstalled(); renderAll(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-hide]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.hide;
+    try { await invoke("set_hidden", { gameId: id, hidden: !metaFor(id).hidden }); await refreshInstalled(); renderAll(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-configure]").forEach((b) => b.addEventListener("click", () => openConfigure(b.dataset.configure)));
+  list.querySelectorAll("[data-desktop]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      const info = await invoke("generate_desktop_entry", { gameId: b.dataset.desktop, destDir: null });
+      toast(`Shortcut written to ${info.path} · deep link ${info.deep_link}`, "success");
+    } catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-snapexport]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.snapexport;
+    // Native save dialog instead of window.prompt.
+    let dest = null;
+    try { dest = await invoke("pick_path", { mode: "file", title: `Export save snapshot for ${id}` }); }
+    catch (_) { dest = null; }
+    if (!dest) return;
+    try {
+      const files = await invoke("export_save_snapshot", { gameId: id, destZip: dest });
+      toast(`Snapshot exported: ${files.length} save file(s)`, "success");
+    } catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-remove-local]").forEach((b) => b.addEventListener("click", async () => {
+    try { await invoke("remove_local_game", { gameId: b.dataset.removeLocal }); await refreshInstalled(); renderAll(); toast("Local entry removed", "success"); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+}
+
+// ---------- Downloads / Transfers view ----------
+
+function jobStateBadge(job) {
+  switch (job.state) {
+    case "active": return '<span class="pill green">active</span>';
+    case "queued": return '<span class="pill">queued</span>';
+    case "paused": return '<span class="pill amber">paused</span>';
+    case "done": return `<span class="pill green">&#x2713; done${job.digest_verified ? " · digest verified" : ""}</span>`;
+    case "error": return '<span class="pill red">&#x26a0; error</span>';
+    default: return '<span class="pill">cancelled</span>';
+  }
+}
+
+function jobEtaSeconds(job) {
+  if (!job.bytes_per_sec || job.bytes_per_sec <= 0 || !job.total_bytes) return null;
+  const remaining = Math.max(0, job.total_bytes - job.done_bytes);
+  return remaining / job.bytes_per_sec;
+}
+
+function renderDownloads() {
+  const list = $("downloads-list");
+  if (!list) return;
+  // Never swap rows out from under a held pointer press: the deferred re-render
+  // flushes on pointerup (see the click-clobber guard above).
+  if (state.pointerHeld) { downloadsRenderPending = true; return; }
+  // Fallback merge: a direct install may still be fetching its manifest before
+  // queue.json gets an entry, so any game visibly downloading in the drawer but
+  // missing from the persisted queue is synthesized as an "active" row. This
+  // guarantees Downloads / Transfers never shows "No transfers" mid-download.
+  const jobIds = new Set(state.jobs.map((j) => j.game_id));
+  const pendingJobs = [...state.queue.entries()]
+    .filter(([id]) => !jobIds.has(id))
+    .map(([id, live]) => ({
+      game_id: id,
+      source_id: "catalog",
+      state: "active",
+      transport: "https",
+      total_bytes: live.bytesTotal || 0,
+      done_bytes: live.bytesDone || 0,
+      bytes_per_sec: 0,
+      updated_unix: Date.now() / 1000,
+      digest_verified: false,
+    }));
+  const jobs = pendingJobs.concat(state.jobs).sort((a, b) => (b.updated_unix || 0) - (a.updated_unix || 0));
+  $("downloads-empty").classList.toggle("hidden", jobs.length > 0);
+
+  const active = jobs.filter((j) => j.state === "active" || j.state === "queued");
+  const done = jobs.filter((j) => j.state === "done");
+  const failed = jobs.filter((j) => ["error", "cancelled"].includes(j.state));
+  $("queue-summary").textContent = jobs.length === 0
+    ? "No transfers yet."
+    : `${active.length} active/queued · ${done.length} completed · ${failed.length} failed`;
+
+  list.innerHTML = jobs.map((rawJob) => {
+    // Single source of truth for live telemetry: merge the newest progress-event
+    // values (the drawer's state) into the persisted queue row so the Downloads /
+    // Transfers rows and the mini drawer always show identical bytes/percentage.
+    const live = state.queue.get(rawJob.game_id);
+    const job = live && rawJob.state === "active"
+      ? { ...rawJob, done_bytes: live.bytesDone ?? rawJob.done_bytes, total_bytes: live.bytesTotal || rawJob.total_bytes }
+      : rawJob;
+    // A live verifying/extracting phase means the byte stream already ended, so
+    // speed/ETA must not render even though the job is still "active".
+    const postDownloadPhase = !!(live && ["verifying", "extracting"].includes(live.phase));
+    const cancelling = state.cancelling.has(rawJob.game_id);
+    const pct = job.total_bytes > 0 ? Math.min(100, (job.done_bytes / job.total_bytes) * 100) : null;
+    // Speed/ETA only while actively downloading: paused/done/error rows show a
+    // clean byte counter instead of stale telemetry.
+    const downloading = jobIsDownloading(job) && !postDownloadPhase;
+    const speed = downloading ? formatSpeed(job.bytes_per_sec) : "";
+    const eta = downloading ? formatEta(jobEtaSeconds(job)) : "";
+    // Per-mirror failure reasons so one dead link never hides alternatives.
+    const mirrorErrors = Array.isArray(job.mirror_errors) && job.mirror_errors.length > 0
+      ? `<details class="meta mirror-errors"><summary>${job.mirror_errors.length} mirror${job.mirror_errors.length === 1 ? "" : "s"} failed</summary>
+          <ul>${job.mirror_errors.map((m) => `<li><code>${escapeHtml(m.url)}</code><div>${escapeHtml(m.reason)}</div></li>`).join("")}</ul>
+        </details>`
+      : "";
+    const pausing = state.pausing.has(rawJob.game_id);
+    const retryable = ["error", "cancelled"].includes(job.state);
+    // Live post-download phases (from the progress event stream) override the
+    // byte readout so large archives never look frozen at 100% / ETA 0s.
+    const phaseLabel = job.state === "active" && postDownloadPhase
+      ? (live.phase === "verifying" ? "Verifying integrity&hellip;" : "Extracting files&hellip;")
+      : null;
+    return `
+    <div class="row">
+      <div class="grow">
+        <h3>${escapeHtml(job.game_id)} ${jobStateBadge(job)}
+          <span class="pill" title="Transport mode">${job.transport === "torrent" ? "BitTorrent" : "HTTPS mirror"}</span>
+        </h3>
+        <div class="meta">${phaseLabel ?? `${formatBytes(job.done_bytes)} / ${job.total_bytes > 0 ? formatBytes(job.total_bytes) : "?"}${speed ? ` · ${speed}` : ""}${eta ? ` · ETA ${eta}` : ""}`} · source: ${escapeHtml(job.source_id)}</div>
+        ${job.error ? `<div class="meta" style="color:var(--red,#e5534b)">${escapeHtml(job.error)}</div>` : ""}
+        ${mirrorErrors}
+        ${phaseLabel ? `
+        <div class="progress-track"><div class="progress-fill indeterminate" style="width:100%"></div></div>`
+        : (job.state === "active" || job.state === "queued") && pct != null ? `
+        <div class="progress-track"><div class="progress-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ""}
+      </div>
+      ${(job.state === "active" || job.state === "queued") && !cancelling && !pausing ? `<button class="btn secondary" data-queue-pause="${escapeHtml(job.game_id)}">Pause</button>` : ""}
+      ${pausing ? `<button class="btn secondary" disabled>Pausing&hellip;</button>` : ""}
+      ${cancelling ? `<button class="btn secondary" disabled>Cancelling&hellip;</button>` : ""}
+      ${job.state === "paused" ? `<button class="btn secondary" data-queue-resume="${escapeHtml(job.game_id)}">Resume</button>` : ""}
+      ${retryable && !cancelling ? `<button class="btn" data-queue-retry="${escapeHtml(job.game_id)}" title="Re-queue this transfer">&#x21bb; Retry</button>` : ""}
+      ${!["done", "cancelled"].includes(job.state) ? `<button class="btn danger" data-queue-cancel="${escapeHtml(job.game_id)}"${cancelling ? " disabled" : ""}>Cancel</button>` : ""}
+    </div>`;
+  }).join("");
+
+  list.querySelectorAll("[data-queue-pause]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.queuePause;
+    if (state.pausing.has(id)) return; // ignore double-clicks while the worker suspends
+    state.pausing.add(id);
+    renderDownloads(); // immediately show "Pausing…" so the click always feels acknowledged
+    try {
+      state.jobs = await invoke("queue_pause", { gameId: id });
+      syncDrawerWithJobs();
+      refreshQueueUi();
+    } catch (e) { toast(`Pause failed for ${id}: ${e}`, "error"); }
+    finally { state.pausing.delete(id); renderDownloads(); }
+  }));
+  list.querySelectorAll("[data-queue-resume]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.queueResume;
+    // A fresh transfer for this game supersedes any leftover cancelling state.
+    state.cancelling.delete(id);
+    try { state.jobs = await invoke("queue_resume", { gameId: id }); syncDrawerWithJobs(); refreshQueueUi(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-queue-retry]").forEach((b) => b.addEventListener("click", async () => {
+    try { state.jobs = await invoke("queue_retry", { gameId: b.dataset.queueRetry }); renderDownloads(); updateQueueBadge(); refreshQueue(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  list.querySelectorAll("[data-queue-cancel]").forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.queueCancel;
+    if (state.cancelling.has(id)) return; // ignore double-clicks while the worker aborts
+    state.cancelling.add(id);
+    renderDownloads(); // immediately show "Cancelling…" with buttons disabled
+    try {
+      state.jobs = await invoke("queue_cancel", { gameId: id });
+      // Immediate feedback without waiting for the next poll or a manual Refresh:
+      // drop the drawer entry now and clear the cancelling flag when the backend
+      // already reports a terminal (cancelled) state; otherwise syncDrawerWithJobs
+      // confirms it on the first poll tick once the worker aborts.
+      const job = state.jobs.find((j) => j.game_id === id);
+      if (!job || ["cancelled", "done", "error"].includes(job.state)) {
+        state.queue.delete(id);
+        renderQueue();
+        state.cancelling.delete(id);
+      }
+      syncDrawerWithJobs();
+      refreshQueueUi();
+    } catch (e) {
+      // Clear the in-flight flag so the row never sticks on "Cancelling…" after
+      // an IPC failure, and surface a clean error toast.
+      state.cancelling.delete(id);
+      toast(`Cancel failed for ${id}: ${e}`, "error");
+      renderDownloads();
+    }
+  }));
+}
+
+function updateQueueBadge() {
+  const active = state.jobs.filter((j) => j.state === "active" || j.state === "queued").length;
+  const badge = $("queue-badge");
+  const pill = $("queue-pill");
+  if (badge) {
+    badge.textContent = String(active);
+    badge.classList.toggle("hidden", active === 0);
+  }
+  if (pill) {
+    $("queue-pill-count").textContent = String(active);
+    pill.classList.toggle("hidden", active === 0);
+  }
+}
+
+let queuePollTimer = null;
+
+// Drop drawer entries whose job has left the active set (done/cancelled/paused
+// confirmed by the backend), so the mini drawer never outlives its transfer.
+function syncDrawerWithJobs() {
+  let changed = false;
+  for (const id of [...state.queue.keys()]) {
+    // Keep entries whose install is still starting: queue.json may not have an
+    // entry yet while the backend fetches/verifies the manifest.
+    if (state.pendingInstalls.has(id)) continue;
+    const job = state.jobs.find((j) => j.game_id === id);
+    if (!job || !["active", "queued"].includes(job.state)) { state.queue.delete(id); changed = true; }
+  }
+  // A cancel is confirmed once the backend reports a terminal (or paused) state.
+  for (const id of [...state.cancelling]) {
+    const job = state.jobs.find((j) => j.game_id === id);
+    if (!job || !["active", "queued"].includes(job.state)) state.cancelling.delete(id);
+  }
+  if (changed) renderQueue();
+}
+
+// Re-render the Downloads view and keep the poll timer alive exactly as long as
+// there is live work (active/queued jobs or an in-flight cancel). Called after
+// every queue mutation so UI updates never require a manual Refresh.
+function refreshQueueUi() {
+  updateQueueBadge();
+  if (state.view === "downloads") renderDownloads();
+  const hasActive = state.jobs.some((j) => j.state === "active" || j.state === "queued") || state.cancelling.size > 0;
+  if (hasActive && !queuePollTimer) {
+    queuePollTimer = setInterval(async () => {
+      try {
+        state.jobs = await invoke("queue_list") || [];
+        syncDrawerWithJobs();
+        updateQueueBadge();
+        if (state.view === "downloads") renderDownloads();
+        if (!state.jobs.some((j) => j.state === "active" || j.state === "queued") && state.cancelling.size === 0) {
+          clearInterval(queuePollTimer); queuePollTimer = null;
+        }
+      } catch (_) { /* transient */ }
+    }, 2500);
+  } else if (!hasActive && queuePollTimer) {
+    clearInterval(queuePollTimer); queuePollTimer = null;
+  }
+}
+
+async function refreshQueue() {
+  try { state.jobs = await invoke("queue_list") || []; }
+  catch { state.jobs = []; }
+  syncDrawerWithJobs();
+  refreshQueueUi();
+}
+
+// ---------- Sources view ----------
+
+function renderSources() {
+  $("sources-list").innerHTML = state.sources.map((s) => `
+    <div class="row">
+      <div class="grow">
+        <h3>${escapeHtml(s.name)} ${s.enabled ? '<span class="pill green">enabled</span>' : '<span class="pill amber">disabled</span>'} ${s.is_default ? '<span class="pill">default</span>' : ""} ${isBundledSeedSource(s.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — no network required">bundled seed</span>' : isDemoSource(s.manifest_url) ? '<span class="pill amber" title="Placeholder URL — demo/fixture data only">demo</span>' : ""}</h3>
+        <div class="meta">${escapeHtml(s.source_id)} · ${escapeHtml(s.manifest_url)}</div>
+        ${(s.extra_pubkey_ed25519 || []).length ? `<div class="meta">extra trusted keys: ${s.extra_pubkey_ed25519.length}</div>` : ""}
+        ${s.license ? `<div class="meta">license: ${escapeHtml(s.license)}${s.redistribution ? ` · redistribution: ${escapeHtml(s.redistribution)}` : ""}</div>` : ""}
+      </div>
+      <button class="btn secondary" data-toggle-source="${escapeHtml(s.source_id)}" data-enable="${!s.enabled}">${s.enabled ? "Disable" : "Enable"}</button>
+      ${s.is_default ? "" : `<button class="btn danger" data-delete-source="${escapeHtml(s.source_id)}">Delete</button>`}
+    </div>`).join("");
+
+  $("sources-list").querySelectorAll("[data-toggle-source]").forEach((b) => b.addEventListener("click", async () => {
+    try { state.sources = await invoke("set_source_enabled", { sourceId: b.dataset.toggleSource, enabled: b.dataset.enable === "true" }); renderSources(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  $("sources-list").querySelectorAll("[data-delete-source]").forEach((b) => b.addEventListener("click", async () => {
+    try { state.sources = await invoke("delete_source", { sourceId: b.dataset.deleteSource }); renderSources(); toast(`Deleted ${b.dataset.deleteSource}`, "success"); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+}
+
+function renderAll() {
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  $(`${state.view}-view`).classList.add("active");
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
+  if (state.view === "catalog") renderCatalog();
+  if (state.view === "library") renderLibrary();
+  if (state.view === "downloads") { renderDownloads(); refreshQueue(); }
+  if (state.view === "sources") renderSources();
+  if (state.view === "settings") renderSettings();
+}
+
+// ---------- detail drawer (catalog) ----------
+
+function openDetail(gameId) {
+  const g = allGames().find((x) => x.id === gameId);
+  if (!g) return;
+  state.selectedGame = g;
+  const targetRows = Object.entries(g.targets || {}).map(([key, t]) => `
+    <tr>
+      <td>${escapeHtml(key)}</td>
+      <td>${formatBytes(t.size)}</td>
+      <td class="digest">${escapeHtml(t.blake3 || "?")}</td>
+    </tr>`).join("");
+
+  // Bundled seed provenance (license/homepage/redistribution) when available.
+  const prov = state.seedProvenance && state.seedProvenance.find((p) => p.id === g.id);
+  const provRows = prov ? `
+    <table class="detail-table">
+      <tr><th>License</th><td>${escapeHtml(prov.license)}</td></tr>
+      <tr><th>Homepage</th><td><a href="${escapeHtml(prov.homepage)}" target="_blank" rel="noreferrer">${escapeHtml(prov.homepage)}</a></td></tr>
+      <tr><th>Source code</th><td><a href="${escapeHtml(prov.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(prov.source_url)}</a></td></tr>
+      <tr><th>Redistribution</th><td>${escapeHtml(prov.redistribution)}</td></tr>
+    </table>` : "";
+
+  $("detail-panel").innerHTML = `
+    <span class="close-x" id="detail-close">&#x2715;</span>
+    <h2>${escapeHtml(g.title)}</h2>
+    <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
+    <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+    <div style="display:flex;gap:8px;margin-bottom:6px">
+      ${g.signature_verified ? '<span class="pill green">&#x2713; Ed25519 signature verified</span>' : ""}
+      ${isBundledSeedSource(g.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — provenance shown, no remote signature yet">seed · bundled</span>' : ""}
+      <span class="pill" title="BLAKE3 digests enforced before extraction">BLAKE3 enforced</span>
+    </div>
+    ${provRows}
+    <table class="detail-table">
+      <tr><th>Target</th><th>Size</th><th>BLAKE3 digest</th></tr>
+      ${targetRows}
+    </table>
+    <div style="margin-top:16px;display:flex;gap:8px">
+      ${isInstalled(g.id)
+        ? '<button class="btn secondary" id="detail-launch">Launch</button>'
+        : `<button class="btn" id="detail-install" ${g.supported_target ? "" : "disabled"}>Install (${formatBytes((g.targets[g.supported_target] || {}).size)})</button>`}
+    </div>`;
+
+  $("detail-overlay").classList.remove("hidden");
+  $("detail-close").addEventListener("click", closeDetail);
+  const installBtn = $("detail-install");
+  if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); startInstall(g.id); });
+  const launchBtn = $("detail-launch");
+  if (launchBtn) launchBtn.addEventListener("click", () => launchInstalledGame(g.id));
+}
+
+function closeDetail() {
+  $("detail-overlay").classList.add("hidden");
+  state.selectedGame = null;
+}
+
+// ---------- configure drawer (installed + local games) ----------
+
+async function openConfigure(gameId) {
+  const row = state.rows.find((r) => r.game_id === gameId);
+  if (!row) return;
+  const meta = metaFor(gameId);
+  let overrides = {};
+  try {
+    const all = await invoke("get_runner_overrides");
+    overrides = (all && all[gameId]) || {};
+  } catch (_) { /* defaults */ }
+
+  const envPairs = Object.entries(overrides.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
+  const isLocal = row.entry_kind === "local";
+  let disk = null;
+  try { disk = await invoke("disk_usage", { gameId }); } catch (_) { /* optional */ }
+
+  $("detail-panel").innerHTML = `
+    <span class="close-x" id="configure-close">&#x2715;</span>
+    <h2>${escapeHtml(isLocal ? row.title : gameId)}</h2>
+    <div class="meta" style="color:var(--muted)">${escapeHtml(gameId)} · ${isLocal ? "local import" : "catalog install"}${row.kind ? ` · ${escapeHtml(row.kind)}` : ""}</div>
+
+    <h3 class="section-title">Launch</h3>
+    <form id="configure-form" class="settings-form">
+      <label>Executable / working dir override
+        <span class="path-field">
+          <input id="cfg-exec" type="text" value="${escapeHtml(row.exec_path || row.exec || "")}" ${isLocal ? "" : "readonly"} />
+          ${isLocal ? '<button class="btn secondary pick-btn" type="button" data-pick="file" data-target="cfg-exec" title="Browse">…</button>' : ""}
+        </span>
+      </label>
+      <label>Runner profile
+        <select id="cfg-profile">
+          <option value="">auto (planned default)</option>
+          <option value="native"${overrides.profile === "native" ? " selected" : ""}>Native</option>
+          <option value="umu"${overrides.profile === "umu" ? " selected" : ""}>Umu (umu-launcher)</option>
+          <option value="wine"${overrides.profile === "wine" ? " selected" : ""}>Wine</option>
+        </select>
+      </label>
+      <label>PROTONPATH (Proton/GE-Proton build dir)
+        <span class="path-field">
+          <input id="cfg-protonpath" type="text" value="${escapeHtml(overrides.protonpath || "")}" placeholder="(auto)" />
+          <button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="cfg-protonpath" title="Browse">…</button>
+        </span>
+      </label>
+      <label>Extra arguments (space-separated) <input id="cfg-args" type="text" value="${escapeHtml((overrides.extra_args || []).join(" "))}" /></label>
+      <label>Environment variables (KEY=VAL per line) <textarea id="cfg-env" rows="3">${escapeHtml(envPairs)}</textarea></label>
+      <div class="check-grid">
+        <label class="check-row"><input type="checkbox" id="cfg-gamescope" ${overrides.gamescope ? "checked" : ""} /><span>gamescope wrapper</span></label>
+        <label class="check-row"><input type="checkbox" id="cfg-mangohud" ${overrides.mangohud ? "checked" : ""} /><span>MangoHud overlay</span></label>
+        <label class="check-row"><input type="checkbox" id="cfg-wayland" ${overrides.wayland ? "checked" : ""} /><span>Native Wayland</span></label>
+        <label class="check-row"><input type="checkbox" id="cfg-hdr" ${overrides.hdr ? "checked" : ""} /><span>HDR hints</span></label>
+      </div>
+
+      <h3 class="section-title">Library metadata</h3>
+      <div class="check-grid">
+        <label class="check-row"><input type="checkbox" id="cfg-favorite" ${meta.favorite ? "checked" : ""} /><span>Favorite</span></label>
+        <label class="check-row"><input type="checkbox" id="cfg-hidden" ${meta.hidden ? "checked" : ""} /><span>Hidden</span></label>
+      </div>
+      <label>Tags (comma-separated) <input id="cfg-tags" type="text" value="${escapeHtml((meta.tags || []).join(", "))}" /></label>
+
+      <h3 class="section-title">Disk &amp; maintenance</h3>
+      <div class="meta" id="cfg-disk">${disk ? `game dir: ${formatBytes(disk.game_dir_bytes)} · prefix: ${formatBytes(disk.prefix_bytes)} · shader cache: ${formatBytes(disk.shader_cache_bytes)}` : "disk usage unavailable"}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;">
+        <button class="btn secondary" type="button" id="cfg-shader-clear">Clear shader cache</button>
+        <button class="btn secondary" type="button" id="cfg-prefix-backup">Backup prefix…</button>
+        <button class="btn secondary" type="button" id="cfg-snap-export">Export save snapshot…</button>
+        <button class="btn secondary" type="button" id="cfg-snap-import">Import save snapshot…</button>
+      </div>
+
+      ${state.isWindows && !isLocal ? `
+      <h3 class="section-title">Network / Firewall</h3>
+      <div class="meta">Hosting a multiplayer/LAN server needs an inbound Windows Firewall rule for this game's executable. Single-player and joining other servers work without it.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;">
+        <button class="btn secondary" type="button" id="cfg-firewall" title="Requests a Windows UAC prompt to add the firewall rule">Allow in Firewall (Admin)</button>
+      </div>` : ""}
+
+      <h3 class="section-title">Playtime &amp; shortcuts</h3>
+      <div class="meta">${formatPlaytime(meta.play_seconds)}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;">
+        <button class="btn secondary" type="button" id="cfg-play-15">+15 min playtime</button>
+        <button class="btn secondary" type="button" id="cfg-desktop">Generate .desktop shortcut</button>
+      </div>
+
+      <div class="row" style="margin-top:16px;gap:8px;">
+        <button class="btn" type="submit">Save configuration</button>
+        <button class="btn secondary" type="button" id="cfg-reset">Reset overrides</button>
+      </div>
+    </form>`;
+
+  $("detail-overlay").classList.remove("hidden");
+  $("configure-close").addEventListener("click", closeDetail);
+
+  const saveConfig = async () => {
+    // Runner overrides (snake_case fields match the Rust struct).
+    const env = {};
+    for (const line of $("cfg-env").value.split("\n")) {
+      const t = line.trim();
+      if (!t) continue;
+      const eq = t.indexOf("=");
+      if (eq > 0) env[t.slice(0, eq).trim()] = t.slice(eq + 1).trim();
+    }
+    const profileVal = $("cfg-profile").value;
+    await invoke("set_runner_overrides", { gameId, overrides: {
+      profile: profileVal || null,
+      protonpath: $("cfg-protonpath").value.trim() || null,
+      extra_args: $("cfg-args").value.split(/\s+/).filter(Boolean),
+      env,
+      gamescope: $("cfg-gamescope").checked,
+      mangohud: $("cfg-mangohud").checked,
+      wayland: $("cfg-wayland").checked,
+      hdr: $("cfg-hdr").checked,
+    } });
+
+    // Metadata diff.
+    if ($("cfg-favorite").checked !== meta.favorite) await invoke("set_favorite", { gameId, favorite: $("cfg-favorite").checked });
+    if ($("cfg-hidden").checked !== meta.hidden) await invoke("set_hidden", { gameId, hidden: $("cfg-hidden").checked });
+    const newTags = $("cfg-tags").value.split(",").map((s) => s.trim()).filter(Boolean);
+    for (const t of meta.tags || []) if (!newTags.includes(t)) { try { await invoke("remove_tag", { gameId, tag: t }); } catch (_) {} }
+    for (const t of newTags) if (!(meta.tags || []).includes(t)) { try { await invoke("add_tag", { gameId, tag: t }); } catch (_) {} }
+
+    // Local exec path edit needs a re-import to take effect.
+    if (isLocal && $("cfg-exec").value.trim() !== row.exec_path) {
+      toast("Exec path changed — remove and re-import the game to apply a new executable", "error");
+    }
+
+    await refreshInstalled();
+    renderAll();
+    closeDetail();
+    toast(`${gameId} configuration saved`, "success");
+  };
+
+  $("configure-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await saveConfig(); } catch (err) { toast(String(err), "error"); }
+  });
+  const fwBtn = $("cfg-firewall");
+  if (fwBtn) fwBtn.addEventListener("click", async () => {
+    try { toast(await invoke("allow_game_firewall", { gameId }), "success"); }
+    catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-reset").addEventListener("click", async () => {
+    try {
+      await invoke("set_runner_overrides", { gameId, overrides: null });
+      openConfigure(gameId);
+      toast(`${gameId} runner overrides reset`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-shader-clear").addEventListener("click", async () => {
+    try {
+      const freed = await invoke("clear_shader_cache", { gameId });
+      toast(`Shader cache cleared (${formatBytes(freed)} freed)`, "success");
+      openConfigure(gameId);
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-prefix-backup").addEventListener("click", async () => {
+    let dest = null;
+    try { dest = await invoke("pick_path", { mode: "folder", title: `Backup prefix for ${gameId}` }); } catch (_) {}
+    if (!dest) return;
+    try {
+      const out = await invoke("backup_prefix", { gameId, dest });
+      toast(`Prefix backup written to ${out}`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-snap-export").addEventListener("click", async () => {
+    let dest = null;
+    try { dest = await invoke("pick_path", { mode: "file", title: `Export save snapshot for ${gameId}` }); } catch (_) {}
+    if (!dest) return;
+    try {
+      const files = await invoke("export_save_snapshot", { gameId, destZip: dest });
+      toast(`Snapshot exported: ${files.length} save file(s)`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-snap-import").addEventListener("click", async () => {
+    let src = null;
+    try { src = await invoke("pick_path", { mode: "file", title: `Import save snapshot for ${gameId}` }); } catch (_) {}
+    if (!src) return;
+    try {
+      const files = await invoke("import_save_snapshot", { gameId, srcZip: src });
+      toast(`Snapshot imported: ${files.length} save file(s)`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-play-15").addEventListener("click", async () => {
+    try { await invoke("add_play_seconds", { gameId, seconds: 900 }); await refreshInstalled(); openConfigure(gameId); }
+    catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-desktop").addEventListener("click", async () => {
+    try {
+      const info = await invoke("generate_desktop_entry", { gameId, destDir: null });
+      toast(`Shortcut written to ${info.path} · deep link ${info.deep_link}`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+}
+
+// ---------- install + live progress drawer ----------
+
+async function startInstall(gameId) {
+  const g = allGames().find((x) => x.id === gameId);
+  if (!g || isInstalled(gameId)) return;
+  // A fresh install supersedes any leftover "Cancelling…" state for this game.
+  state.cancelling.delete(gameId);
+  state.pendingInstalls.add(gameId);
+  state.queue.set(gameId, { bytesDone: 0, bytesTotal: null, phase: "downloading" });
+  state.queueDismissed = false; // new activity re-opens the drawer
+  renderQueue();
+  refreshQueueUi(); // show the pending row in Downloads / Transfers right away
+  try {
+    await invoke("install_game", { sourceId: g.source_id, gameId });
+    toast(`${gameId} installed and verified`, "success");
+    setTimeout(() => { state.queue.delete(gameId); renderQueue(); }, 1500);
+    await refreshInstalled();
+    refreshQueue();
+    renderAll();
+  } catch (e) {
+    // The backend prefixes user Cancel/Pause aborts so they never surface as a
+    // red install-failure toast; the Downloads row/drawer reflect the real state.
+    const msg = String(e);
+    if (!msg.startsWith("cancelled:") && !msg.startsWith("paused:")) {
+      toast(`Install failed: ${e}`, "error");
+    }
+    refreshQueue();
+  } finally {
+    state.pendingInstalls.delete(gameId);
+    renderQueue();
+  }
+}
+
+function renderQueue() {
+  const drawer = $("queue-drawer");
+  // The mini drawer stays out of the way when empty or explicitly dismissed;
+  // it reappears automatically when a new transfer starts.
+  const visible = state.queue.size > 0 && !state.queueDismissed;
+  drawer.classList.toggle("hidden", !visible);
+  $("queue-items").innerHTML = [...state.queue.entries()].map(([id, p]) => {
+    const pct = p.bytesTotal ? Math.min(100, (p.bytesDone / p.bytesTotal) * 100) : null;
+    // Post-download phases replace the stuck "100.0%" readout with a clear label.
+    const phaseLabel = p.phase === "verifying" ? "Verifying integrity&hellip;"
+      : p.phase === "extracting" ? "Extracting files&hellip;"
+      : null;
+    return `
+      <div class="queue-item">
+        <div class="label"><span>${escapeHtml(id)}</span><span>${phaseLabel ?? (pct != null ? pct.toFixed(1) + "%" : formatBytes(p.bytesDone))}</span></div>
+        <div class="progress-track"><div class="progress-fill${phaseLabel ? " indeterminate" : ""}" style="width:${phaseLabel ? 100 : (pct ?? 4)}%"></div></div>
+      </div>`;
+  }).join("");
+}
+
+// ---------- toasts ----------
+
+function toast(message, kind = "") {
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  $("toasts").appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+// ---------- command palette ----------
+
+let paletteIndex = 0;
+let paletteItems = [];
+
+function paletteCommands() {
+  return [
+    { label: "Go to Catalog", kind: "view", run: () => switchView("catalog") },
+    { label: "Go to Library", kind: "view", run: () => switchView("library") },
+    { label: "Go to Downloads / Transfers", kind: "view", run: () => switchView("downloads") },
+    { label: "Go to Sources", kind: "view", run: () => switchView("sources") },
+    { label: "Go to Settings", kind: "view", run: () => switchView("settings") },
+    { label: "Refresh catalogs", kind: "action", run: refreshCatalogs },
+    { label: state.mode === "shelf" ? "Switch to dense list view" : "Switch to shelf view", kind: "action", run: toggleMode },
+  ];
+}
+
+function openPalette() {
+  $("palette-overlay").classList.remove("hidden");
+  const input = $("palette-input");
+  input.value = "";
+  paletteIndex = 0;
+  renderPalette("");
+  input.focus();
+}
+
+function closePalette() {
+  $("palette-overlay").classList.add("hidden");
+}
+
+function renderPalette(query) {
+  const q = query.trim().toLowerCase();
+  const cmds = paletteCommands().filter((c) => !q || c.label.toLowerCase().includes(q));
+  const games = filteredGames().slice(0, 12).map((g) => ({
+    label: `${g.title} (v${g.version})`, kind: "game", run: () => { switchView("catalog"); openDetail(g.id); },
+  }));
+  paletteItems = [...games, ...cmds];
+  paletteIndex = Math.min(paletteIndex, Math.max(0, paletteItems.length - 1));
+
+  $("palette-results").innerHTML = paletteItems.map((item, i) => `
+    <li class="${i === paletteIndex ? "selected" : ""}" data-i="${i}">
+      ${escapeHtml(item.label)}<span class="kind">${item.kind}</span>
+    </li>`).join("");
+
+  $("palette-results").querySelectorAll("li").forEach((li) => {
+    li.addEventListener("click", () => runPaletteItem(Number(li.dataset.i)));
+  });
+}
+
+function runPaletteItem(i) {
+  const item = paletteItems[i];
+  if (!item) return;
+  closePalette();
+  item.run();
+}
+
+// ---------- state loading ----------
+
+async function refreshCatalogs() {
+  toast("Refreshing catalogs…");
+  try {
+    const result = await invoke("refresh_all_catalogs");
+    // Per-source failures become dismissible banners with cause + remediation,
+    // not raw stacked error toasts.
+    state.snapshots = (result && result.snapshots) || [];
+    const errors = (result && result.errors) || [];
+    clearBanners("source-error");
+    for (const err of errors) {
+      pushBanner({
+        kind: "source-error",
+        title: `Source failed: ${err.source_id} (${err.cause})`,
+        body: err.message,
+        remediation: err.remediation,
+        action_label: "Retry all sources",
+        on_action: refreshCatalogs,
+      });
+    }
+    renderAll();
+    const n = allGames().length;
+    if (n > 0) toast(`Catalog refreshed: ${n} verified games`, "success");
+  } catch (e) {
+    pushBanner({ kind: "source-error", title: "Catalog refresh failed", body: String(e), remediation: "Check your connection, then retry." });
+  }
+}
+
+async function refreshInstalled() {
+  try { state.installed = await invoke("list_installed") || []; }
+  catch { state.installed = []; }
+  try { state.library = await invoke("library") || []; }
+  catch { state.library = []; }
+  try { state.rows = await invoke("list_library") || []; }
+  catch { state.rows = []; }
+}
+
+// ---------- settings view ----------
+
+async function renderSettings() {
+  if (!state.settings) {
+    try { state.settings = await invoke("get_settings"); } catch { state.settings = null; }
+  }
+  const s = state.settings || {};
+  $("set-games-root").value = s.games_root || "";
+  $("set-legacy-fallback").checked = s.legacy_ogl_fallback !== false;
+  $("set-theme").value = s.theme || "dark";
+  $("set-density").value = s.density || "comfortable";
+  renderTorrentSettings();
+  applyAppearance();
+  runSelfCheck();
+}
+
+async function renderTorrentSettings() {
+  try {
+    const [limits, clients] = await Promise.all([
+      invoke("get_torrent_limits"),
+      invoke("torrent_clients"),
+    ]);
+    $("tor-dl").value = limits.max_download_kbps ?? "";
+    $("tor-ul").value = limits.max_upload_kbps ?? "";
+    $("tor-pause-launch").checked = !!limits.pause_on_launch;
+    $("tor-ratio").value = limits.seed_ratio_stop ?? "";
+    $("torrent-clients-note").textContent = clients.length
+      ? "Detected clients: " + clients.join(", ")
+      : "No BitTorrent client detected (aria2c / transmission-remote / rqbit); installs fall back to HTTPS mirrors. Install one of these and restart OpenBoiler to enable torrent transport.";
+  } catch (_) { /* torrent feature unavailable */ }
+}
+
+function applyAppearance() {
+  const s = state.settings || {};
+  document.body.dataset.theme = s.theme || "dark";
+  document.body.dataset.density = s.density || "comfortable";
+}
+
+async function saveSettingsForm(patch) {
+  try {
+    state.settings = { ...(state.settings || {}), ...patch };
+    await invoke("save_settings", { settings: state.settings });
+    applyAppearance();
+    toast("Settings saved", "success");
+  } catch (e) { toast(String(e), "error"); }
+}
+
+async function runPreflight() {
+  const box = $("preflight-results");
+  box.innerHTML = '<div class="meta">Running…</div>';
+  try {
+    const checks = await invoke("runner_diagnostics");
+    box.innerHTML = checks.map((c) => `
+      <div class="row">
+        <div class="grow"><h3>${escapeHtml(c.profile)} · ${escapeHtml(c.program)}</h3>
+        <div class="meta">${c.resolved_path ? escapeHtml(c.resolved_path) : ""}</div></div>
+        ${c.available ? '<span class="pill green">&#x2713; available</span>' : '<span class="pill red">&#x26a0; missing / invalid</span>'}
+      </div>`).join("");
+  } catch (e) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(e))}</div>`; }
+}
+
+async function exportDiagnostics() {
+  try {
+    const bundle = await invoke("export_diagnostics");
+    const blob = new Blob([bundle], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "openboiler-diagnostics.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("Diagnostics exported (secrets redacted)", "success");
+  } catch (e) { toast(String(e), "error"); }
+}
+
+// Self-check: logo asset + the REAL CSP Tauri applies (queried from the app
+// config via the app_csp command, not a meta-tag guess).
+function runSelfCheck() {
+  const rows = [];
+  const logo = new Image();
+  const checkCsp = async () => {
+    let policy = null;
+    try { policy = await invoke("app_csp"); } catch (_) { /* older backend */ }
+    if (policy) {
+      const ok = /default-src\s+'self'/.test(policy);
+      rows.push(["CSP policy (from tauri.conf.json)", ok, policy]);
+    } else {
+      rows.push(["CSP policy", false, "app_csp command unavailable — cannot verify the active policy"]);
+    }
+    renderSelfCheck(rows);
+  };
+  logo.onload = () => { rows.push(["Brand icon asset", true, `icons/logo.png ${logo.width}x${logo.height}`]); checkCsp(); };
+  logo.onerror = () => { rows.push(["Brand icon asset", false, "icons/logo.png failed to load"]); checkCsp(); };
+  logo.src = "icons/logo.png?check=" + Date.now();
+}
+
+function renderSelfCheck(rows) {
+  $("selfcheck-results").innerHTML = rows.map(([name, ok, detail]) => `
+    <div class="row"><div class="grow"><h3>${escapeHtml(name)}</h3><div class="meta">${escapeHtml(detail || "")}</div></div>
+    ${ok ? '<span class="pill green">&#x2713; ok</span>' : '<span class="pill amber">&#x26a0; note</span>'}</div>`).join("");
+}
+
+function switchView(view) {
+  state.view = view;
+  renderAll();
+}
+
+function toggleMode() {
+  state.mode = state.mode === "shelf" ? "dense" : "shelf";
+  $("view-shelf").classList.toggle("active", state.mode === "shelf");
+  $("view-dense").classList.toggle("active", state.mode !== "shelf");
+  renderAll();
+}
+
+// ---------- native pickers (event delegation covers dynamic content) ----------
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-pick]");
+  if (!btn) return;
+  e.preventDefault();
+  const mode = btn.dataset.pick === "folder" ? "folder" : "file";
+  try {
+    const picked = await invoke("pick_path", { mode, title: btn.title || null });
+    if (picked && btn.dataset.target) $(btn.dataset.target).value = picked;
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// ---------- wiring ----------
+
+document.querySelectorAll(".nav-btn").forEach((b) =>
+  b.addEventListener("click", () => switchView(b.dataset.view)));
+$("view-shelf").addEventListener("click", () => { if (state.mode !== "shelf") toggleMode(); });
+$("view-dense").addEventListener("click", () => { if (state.mode !== "dense") toggleMode(); });
+$("refresh-btn").addEventListener("click", refreshCatalogs);
+$("search").addEventListener("input", (e) => { state.query = e.target.value; renderCatalog(); });
+$("queue-pill").addEventListener("click", () => switchView("downloads"));
+$("queue-clear-btn").addEventListener("click", async () => {
+  try { state.jobs = await invoke("queue_clear") || []; renderDownloads(); updateQueueBadge(); }
+  catch (e) { toast(String(e), "error"); }
+});
+
+$("source-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  // Third-party feed trust gate: show the warning and require explicit confirmation.
+  let warning = "Third-party feeds are UNTRUSTED until verified.";
+  try { warning = await invoke("third_party_feed_warning"); } catch (_) { /* keep default */ }
+  if (!window.confirm(warning + "\n\nAdd this untrusted source anyway?")) return;
+  const extra = $("src-extra-keys").value.split(",").map((s) => s.trim()).filter(Boolean);
+  try {
+    state.sources = await invoke("upsert_source", { source: {
+      sourceId: $("src-id").value.trim(),
+      name: $("src-name").value.trim(),
+      manifestUrl: $("src-url").value.trim(),
+      pubkeyEd25519: $("src-pubkey").value.trim(),
+      extraPubkeyEd25519: extra,
+    } });
+    e.target.reset();
+    $("src-preview-result").hidden = true;
+    renderSources();
+    toast("Source saved", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// Paste a boiler://add-source invite link or JSON/key-value snippet. This only
+// pre-fills the form fields — saving still requires review + trust confirmation.
+$("src-invite-btn").addEventListener("click", async () => {
+  const status = $("src-invite-status");
+  const input = $("src-invite").value.trim();
+  if (!input) { status.textContent = "Paste a boiler://add-source link or snippet first."; return; }
+  try {
+    const invite = await invoke("parse_feed_invite_command", { input });
+    if (invite.source_id) $("src-id").value = invite.source_id;
+    if (invite.name) $("src-name").value = invite.name;
+    $("src-url").value = invite.manifest_url || "";
+    $("src-pubkey").value = invite.pubkey_ed25519 || "";
+    status.textContent = "Fields filled — review them, then use Test & Preview before saving.";
+  } catch (err) {
+    status.textContent = String(err);
+  }
+});
+
+// Preflight check: fetch + Ed25519-verify the manifest without saving anything.
+$("src-preview-btn").addEventListener("click", async () => {
+  const status = $("src-preview-status");
+  const out = $("src-preview-result");
+  const url = $("src-url").value.trim();
+  const key = $("src-pubkey").value.trim();
+  if (!url || !key) { status.textContent = "Enter the manifest URL and public key first."; return; }
+  status.textContent = "Testing…";
+  out.hidden = true;
+  try {
+    const p = await invoke("preview_feed", { manifestUrl: url, pubkeyEd25519: key });
+    const lines = [
+      `\u2713 Signature verified (Ed25519)`,
+      `Feed: ${p.name || "(unnamed)"}${p.source_id ? `  [id: ${p.source_id}]` : ""}`,
+      `Games: ${p.total_games} total · ${p.games_for_host_os} support your OS (${p.host_os})`,
+    ];
+    if (p.games_for_host_os === 0) lines.push("\u26a0 No games target this OS — install will find nothing here.");
+    for (const w of p.trust_warnings || []) lines.push(`\u26a0 ${w}`);
+    out.textContent = lines.join("\n");
+    out.hidden = false;
+    status.textContent = "Preview OK";
+  } catch (err) {
+    status.textContent = "\u2717 Preview failed";
+    out.textContent = String(err);
+    out.hidden = false;
+  }
+});
+
+$("import-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pubkey = $("import-pubkey").value.trim();
+  try {
+    const snap = await invoke("import_catalog_file", { path: $("import-path").value.trim(), pubkeyB64: pubkey || null });
+    state.snapshots.push(snap);
+    switchView("catalog");
+    toast(snap.source.games.length + (snap.source.games.length === 1 ? " game" : " games") + (snap.games[0]?.signature_verified ? " imported & verified" : " imported as UNVERIFIED demo data"), snap.games[0]?.signature_verified ? "success" : "error");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// ---------- folder scan form ----------
+
+$("scan-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const box = $("scan-results");
+  box.innerHTML = '<div class="meta">Scanning…</div>';
+  try {
+    const dryRun = $("scan-dry-run").checked;
+    const candidates = await invoke("scan_folder", { path: $("scan-path").value.trim(), dryRun });
+    if (candidates.length === 0) {
+      box.innerHTML = '<div class="meta">No game executables found in that folder.</div>';
+      return;
+    }
+    box.innerHTML = candidates.map((c, i) => `
+      <div class="row">
+        <div class="grow">
+          <h3>${escapeHtml(c.derived_title)} ${c.duplicate ? `<span class="pill amber" title="${escapeHtml(c.duplicate_reason || "")}">duplicate</span>` : `<span class="pill">${escapeHtml(c.kind)}</span>`}</h3>
+          <div class="meta">id: ${escapeHtml(c.derived_id)} · ${escapeHtml(c.exec_path)}</div>
+        </div>
+        ${c.duplicate ? "" : `<button class="btn" data-scan-import="${i}" ${dryRun ? 'disabled title="Preview mode — uncheck to import"' : ""}>Import</button>`}
+      </div>`).join("");
+    box.querySelectorAll("[data-scan-import]").forEach((b) => b.addEventListener("click", async () => {
+      const c = candidates[Number(b.dataset.scanImport)];
+      try {
+        await invoke("import_scan_candidate", { execPath: c.exec_path });
+        toast(`Imported ${c.derived_id}`, "success");
+        await refreshInstalled();
+        renderAll();
+      } catch (err) { toast(String(err), "error"); }
+    }));
+  } catch (err) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`; }
+});
+
+// ---------- feed authoring wizard ----------
+
+$("feed-wizard-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = $("fw-status");
+  try {
+    const dir = $("fw-dir").value.trim();
+    const sourceId = $("fw-source-id").value.trim();
+    const name = $("fw-name").value.trim() || null;
+    const info = await invoke("scaffold_feed", { destDir: dir, sourceId, name });
+    status.textContent = `Scaffolded ${info.manifest_path} + README.md in ${dir}. Next: generate a key, then sign.`;
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("fw-keygen").addEventListener("click", async () => {
+  const status = $("fw-status");
+  try {
+    const dir = $("fw-dir").value.trim();
+    const seedPath = dir ? `${dir.replace(/[\\/]+$/, "")}/feed-private-seed.b64` : null;
+    const info = await invoke("generate_feed_key", { savePrivateTo: seedPath });
+    $("fw-pubkey").value = info.public_key_b64 || "";
+    status.textContent = `Ed25519 keypair generated. Public key shown above — publish it with your feed.${info.private_seed_path ? ` Private seed saved to ${info.private_seed_path} (never commit this file).` : ""}`;
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("fw-sign").addEventListener("click", async () => {
+  const status = $("fw-status");
+  try {
+    const dir = $("fw-dir").value.trim();
+    if (!dir) throw new Error("Scaffold the feed folder first.");
+    const manifestPath = `${dir.replace(/[\\/]+$/, "")}/repo-v1.json`;
+    const seedPath = `${dir.replace(/[\\/]+$/, "")}/feed-private-seed.b64`;
+    const info = await invoke("sign_feed_manifest", { manifestPath, privateKeyB64: null, privateSeedFile: seedPath });
+    status.textContent = `Signed and self-verified: ${info.signed_path}. Publish repo-v1.signed.json + your public key; consumers verify the Ed25519 signature before trusting any entry.`;
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// ---------- one-command release bundle + feed verification ----------
+
+function renderCheckList(el, checks) {
+  el.classList.remove("hidden");
+  el.textContent = "";
+  for (const c of checks || []) {
+    const line = document.createElement("div");
+    line.className = c.ok ? "check ok" : "check fail";
+    line.textContent = `${c.ok ? "\u2713" : "\u2717"} ${c.name}: ${c.detail}`;
+    el.appendChild(line);
+  }
+}
+
+$("fw-bundle-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const report = $("fw-report");
+  try {
+    const dir = $("fw-dir").value.trim();
+    const sourceId = $("fw-source-id").value.trim() || "my-feed";
+    const files = $("fwb-artifacts").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!files.length) throw new Error("Add at least one release file path.");
+    const baseUrl = $("fwb-base-url").value.trim();
+    const magnet = $("fwb-magnet").value.trim();
+    // Optional cover thumbnail: remote art must be https:// (matches the
+    // backend validation); empty falls back to deterministic SVG artwork.
+    const coverUrl = $("fwb-cover-url") ? $("fwb-cover-url").value.trim() : "";
+    if (coverUrl && !/^https:\/\//i.test(coverUrl)) {
+      throw new Error("Cover Thumbnail URL must start with https://");
+    }
+    const options = {
+      source_id: sourceId,
+      game_id: $("fwb-game-id").value.trim(),
+      title: $("fwb-title").value.trim(),
+      version: $("fwb-version").value.trim(),
+      name: $("fw-name").value.trim() || null,
+      artifacts: files.map((f) => ({ file_path: f })),
+      base_url: baseUrl || null,
+      cover_url: coverUrl || null,
+      magnet_uri: magnet || null,
+      out_dir: dir || null,
+    };
+    // Reuse the wizard key when step 2 already saved a seed beside the manifest.
+    if (dir) {
+      const seedPath = `${dir.replace(/[\\/]+$/, "")}/feed-private-seed.b64`;
+      options.private_seed_file = seedPath;
+    }
+    const info = await invoke("publish_feed_bundle", { options });
+    report.classList.remove("hidden");
+    renderCheckList(report, info.checks);
+    // Copyable one-click invite link (recipients paste it into Add Source;
+    // it only pre-fills the form — they still confirm third-party trust).
+    const manifestUrl = baseUrl ? `${baseUrl.replace(/\/+$/, "")}/repo-v1.json` : "https://REPLACE-WITH-HOST/repo-v1.json";
+    let shareLink = "";
+    try {
+      const q = new URLSearchParams({ url: manifestUrl, key: info.public_key_b64 });
+      if (options.name) q.set("name", options.name);
+      shareLink = `boiler://add-source?${q.toString()}`;
+    } catch (_) { /* non-fatal */ }
+    const summary = document.createElement("div");
+    summary.className = "meta";
+    summary.textContent =
+      `Bundle ready in ${info.out_dir} — publish manifest_path + checksums. ` +
+      (shareLink ? `\nShare link: ${shareLink}` : "") +
+      `\nPublic key (share this): ${info.public_key_b64}\nFingerprint: ${info.fingerprint}` +
+      (info.private_seed_path ? `\nPrivate seed saved to ${info.private_seed_path} — NEVER commit or share this file.` : "");
+    report.prepend(summary);
+    toast(info.all_ok !== false ? "Release bundle built and self-verified" : "Bundle built with warnings", info.all_ok !== false ? "success" : "error");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("vf-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const out = $("vf-results");
+  try {
+    const checks = await invoke("verify_feed_bundle", {
+      manifestPath: $("vf-path").value.trim(),
+      pubkeyB64: $("vf-pubkey").value.trim() || null,
+    });
+    renderCheckList(out, checks);
+    const allOk = (checks || []).every((c) => c.ok);
+    toast(allOk ? "Feed verified — safe to publish" : "Feed has failing checks", allOk ? "success" : "error");
+  } catch (err) {
+    out.classList.remove("hidden");
+    out.textContent = `\u2717 verify failed: ${err}`;
+    toast(String(err), "error");
+  }
+});
+
+// ---------- library add/scan drawer ----------
+
+$("add-scan-toggle").addEventListener("click", () => {
+  const drawer = $("add-scan-drawer");
+  const open = drawer.classList.toggle("hidden");
+  $("add-scan-toggle").setAttribute("aria-expanded", String(!open));
+});
+
+// Empty-library state shortcuts: jump to the Catalog, or open the scan drawer.
+$("library-empty-browse")?.addEventListener("click", () => switchView("catalog"));
+$("library-empty-scan")?.addEventListener("click", () => {
+  $("add-scan-drawer").classList.remove("hidden");
+  $("add-scan-toggle").setAttribute("aria-expanded", "true");
+});
+
+// ---------- settings collapsible sections (persisted) ----------
+
+for (const section of document.querySelectorAll(".settings-section")) {
+  const key = `ogl.settings.section.${section.dataset.settingsSection}`;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) section.open = saved === "1";
+  } catch { /* storage unavailable */ }
+  section.addEventListener("toggle", () => {
+    try { localStorage.setItem(key, section.open ? "1" : "0"); } catch { /* ignore */ }
+  });
+}
+
+$("detect-runners-btn").addEventListener("click", async () => {
+  const box = $("preflight-results");
+  try {
+    const runners = await invoke("detect_runners") || [];
+    box.innerHTML = runners.length
+      ? runners.map((r) => `<div class="row"><span class="pill">${escapeHtml(r.profile)}</span><span class="grow meta">${escapeHtml(r.name)} — ${escapeHtml(r.path)}</span></div>`).join("")
+      : '<div class="meta">No runners detected on this system.</div>';
+  } catch (err) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`; }
+});
+
+// ---------- queue mini-drawer dismissal ----------
+
+$("queue-drawer-close").addEventListener("click", () => {
+  state.queueDismissed = true;
+  renderQueue();
+});
+
+$("paths-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({ games_root: $("set-games-root").value.trim() || null, legacy_ogl_fallback: $("set-legacy-fallback").checked });
+});
+
+$("appearance-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({ theme: $("set-theme").value, density: $("set-density").value });
+});
+
+$("torrent-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
+  try {
+    await invoke("set_torrent_limits", { limits: {
+      max_download_kbps: num("tor-dl"),
+      max_upload_kbps: num("tor-ul"),
+      pause_on_launch: $("tor-pause-launch").checked,
+      seed_ratio_stop: num("tor-ratio"),
+    } });
+    toast("Torrent limits saved", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("run-preflight").addEventListener("click", runPreflight);
+$("export-diagnostics").addEventListener("click", exportDiagnostics);
+
+$("lib-show-hidden").addEventListener("change", (e) => { state.filters.showHidden = e.target.checked; renderLibrary(); });
+$("lib-favorites-only").addEventListener("change", (e) => { state.filters.favoritesOnly = e.target.checked; renderLibrary(); });
+$("lib-tag-filter").addEventListener("change", (e) => { state.filters.tag = e.target.value; renderLibrary(); });
+
+$("local-import-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await invoke("import_local_game", { input: {
+      gameId: $("li-id").value.trim(),
+      title: $("li-title").value.trim(),
+      execPath: $("li-exec").value.trim(),
+      kind: $("li-kind").value,
+      iconPath: $("li-icon").value.trim() || null,
+    } });
+    e.target.reset();
+    // reset() restores the first option; keep the host-appropriate default.
+    const kindSel = $("li-kind");
+    if (kindSel) kindSel.value = state.isWindows ? "native-exe" : "binary";
+    await refreshInstalled();
+    renderAll();
+    toast("Local game imported", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("palette-input").addEventListener("input", (e) => { paletteIndex = 0; renderPalette(e.target.value); });
+$("detail-overlay").addEventListener("click", (e) => { if (e.target.id === "detail-overlay") closeDetail(); });
+$("palette-overlay").addEventListener("click", (e) => { if (e.target.id === "palette-overlay") closePalette(); });
+
+document.addEventListener("keydown", (e) => {
+  const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
+
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openPalette();
+    return;
+  }
+  if (e.key === "Escape") { closePalette(); closeDetail(); return; }
+  if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); return; }
+
+  if (!$("palette-overlay").classList.contains("hidden")) {
+    if (e.key === "ArrowDown") { e.preventDefault(); paletteIndex = Math.min(paletteIndex + 1, paletteItems.length - 1); renderPalette($("palette-input").value); }
+    if (e.key === "ArrowUp") { e.preventDefault(); paletteIndex = Math.max(paletteIndex - 1, 0); renderPalette($("palette-input").value); }
+    if (e.key === "Enter") { e.preventDefault(); runPaletteItem(paletteIndex); }
+  }
+});
+
+// Canonical channel is boiler://download-progress; the backend also mirrors
+// progress on the legacy ogl://download-progress alias for compatibility.
+// Phases: "downloading" (byte transfer), "verifying" / "extracting"
+// (post-download work that used to look like a stalled 100% download).
+listen("boiler://download-progress", (event) => {
+  const p = event.payload;
+  if (!p || !["downloading", "verifying", "extracting"].includes(p.phase)) return;
+  // Ignore events for jobs the backend already reports terminal: a late event
+  // from an aborting worker must never resurrect a cancelled/done drawer entry.
+  const job = state.jobs.find((j) => j.game_id === p.game_id);
+  if (job && ["cancelled", "done", "error"].includes(job.state)) return;
+  state.queue.set(p.game_id, { bytesDone: p.bytes_done, bytesTotal: p.bytes_total, phase: p.phase });
+  // Mirror the live values into the in-memory queue rows so the Downloads /
+  // Transfers view and the drawer render identical numbers between polls.
+  if (job && job.state === "active") {
+    job.done_bytes = p.bytes_done;
+    if (p.bytes_total != null) job.total_bytes = p.bytes_total;
+  }
+  renderQueue();
+  updateQueueBadge();
+  if (state.view === "downloads") renderDownloads();
+});
+
+(async function init() {
+  try { state.isWindows = (await invoke("host_platform")) === "windows"; }
+  catch { state.isWindows = /Windows/i.test(navigator.userAgent); }
+  // Default the local-import runner to a native .exe on Windows hosts.
+  if (state.isWindows) { const k = $("li-kind"); if (k) k.value = "native-exe"; }
+  try { state.sources = await invoke("list_sources") || []; } catch { state.sources = []; }
+  try { state.settings = await invoke("get_settings"); applyAppearance(); } catch { /* defaults */ }
+  try { state.seedProvenance = await invoke("bundled_seed_provenance") || null; } catch { state.seedProvenance = null; }
+  await refreshInstalled();
+  renderAll();
+  refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
+  refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully
+})();

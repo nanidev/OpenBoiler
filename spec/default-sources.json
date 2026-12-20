@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "source_id": "bundled-oss",
+      "name": "Bundled FOSS Seed Catalog (offline)",
+      "manifest_url": "bundled://seed",
+      "pubkey_ed25519": "",
+      "enabled_by_default": true,
+      "license": "GPL-2.0-or-later / LGPL-2.1-or-later / Zlib (per-game; see upstream)",
+      "homepage": "https://github.com/openboiler",
+      "source_url": "https://github.com/openboiler/seed-catalog",
+      "redistribution": "All entries are redistributable open-source games with official upstream binaries; no commercial ROMs, no scraping of non-redistributable files.",
+      "trademark_status": "game names and logos belong to their respective projects"
+    }
+  ]
+}

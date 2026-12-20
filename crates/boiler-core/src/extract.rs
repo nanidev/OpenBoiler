@@ -1,0 +1,719 @@
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+use crate::error::{CoreError, Result};
+
+/// Validate that an archive entry path is safe to join under `root`:
+/// rejects absolute paths, Windows drive/root prefixes, and any `..` component.
+pub fn sanitize_entry_path(root: &Path, entry_path: &str) -> Result<PathBuf> {
+    if entry_path.is_empty() {
+        return Err(CoreError::PathTraversal(entry_path.to_owned()));
+    }
+    let candidate = Path::new(entry_path);
+    if candidate.is_absolute() {
+        return Err(CoreError::PathTraversal(entry_path.to_owned()));
+    }
+    for comp in candidate.components() {
+        match comp {
+            Component::Normal(_) | Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(CoreError::PathTraversal(entry_path.to_owned()))
+            }
+        }
+    }
+
+    // Belt-and-braces: the joined, normalized path must stay under `root`.
+    let root_abs = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let joined = root_abs.join(candidate);
+    let normalized = normalize(&joined);
+    if !normalized.starts_with(&root_abs) {
+        return Err(CoreError::PathTraversal(entry_path.to_owned()));
+    }
+    Ok(normalized)
+}
+
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Validate a symlink target stored inside an archive.
+///
+/// Real cross-platform universal archives (e.g. `xonotic-0.8.6.zip`) bundle
+/// macOS `.framework` symlinks like
+/// `Xonotic.app/Contents/Frameworks/SDL2.framework/Headers -> Versions/Current/Headers`.
+/// Those are benign *internal* links and must extract cleanly, while anything
+/// absolute (`/`, `C:\`) or that resolves outside the extraction root stays
+/// rejected exactly as before. Returns the sanitized target string when safe.
+pub fn validate_link_target(link_path: &str, target: &str) -> Result<String> {
+    if target.is_empty() {
+        return Err(CoreError::PathTraversal(format!(
+            "{link_path} (empty symlink target)"
+        )));
+    }
+    let candidate = Path::new(target);
+    // Absolute targets (POSIX `/`, Windows drive/root prefixes) are always rejected.
+    if candidate.is_absolute() {
+        return Err(CoreError::PathTraversal(format!(
+            "{link_path} -> {target} (absolute symlink target)"
+        )));
+    }
+    for comp in candidate.components() {
+        if matches!(comp, Component::Prefix(_) | Component::RootDir) {
+            return Err(CoreError::PathTraversal(format!(
+                "{link_path} -> {target} (absolute symlink target)"
+            )));
+        }
+    }
+
+    // Resolve the target lexically relative to the link's own directory and
+    // require the result to stay strictly inside the archive root: a `..` that
+    // pops past the first component (or an empty path) means the link escapes.
+    let link_dir = Path::new(link_path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let joined = link_dir.join(candidate);
+    let mut resolved: Vec<PathBuf> = Vec::new();
+    for comp in joined.components() {
+        match comp {
+            Component::Normal(part) => resolved.push(PathBuf::from(part)),
+            Component::ParentDir => {
+                if resolved.pop().is_none() {
+                    return Err(CoreError::PathTraversal(format!(
+                        "{link_path} -> {target} (symlink target escapes root)"
+                    )));
+                }
+            }
+            // Absolute/prefixed components were rejected above; anything else
+            // (CurDir/RootDir) is treated as an escape for safety.
+            other => {
+                let _ = other;
+                return Err(CoreError::PathTraversal(format!(
+                    "{link_path} -> {target} (symlink target escapes root)"
+                )));
+            }
+        }
+    }
+    if resolved.is_empty() {
+        return Err(CoreError::PathTraversal(format!(
+            "{link_path} -> {target} (symlink target escapes root)"
+        )));
+    }
+    Ok(target.to_owned())
+}
+
+/// Create a symlink for an archive entry whose target was already validated by
+/// [`validate_link_target`]. On Unix the relative link is created directly. On
+/// Windows, unprivileged symlink creation usually fails with
+/// `ERROR_PRIVILEGE_NOT_HELD` (1314) unless Developer Mode/Admin is enabled;
+/// for benign internal links we skip cleanly instead of failing the whole
+/// extraction (macOS `.framework` bundles are inert on Windows anyway).
+fn create_internal_symlink(out_path: &Path, target: &str) -> Result<()> {
+    #[cfg(unix)]
+    {
+        if out_path.symlink_metadata().is_ok() {
+            return Ok(()); // entry already present; nothing to do
+        }
+        std::os::unix::fs::symlink(target, out_path)?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        if out_path.symlink_metadata().is_ok() {
+            return Ok(());
+        }
+        match std::os::windows::fs::symlink_file(out_path, target) {
+            Ok(()) => Ok(()),
+            // 1314 = ERROR_PRIVILEGE_NOT_HELD (no Developer Mode/Admin): the
+            // host simply cannot create symlinks unprivileged. 2/3 = the link
+            // or its relative target cannot be resolved on this volume. These
+            // links are inert metadata on Windows anyway, so skip cleanly
+            // instead of failing a whole game extraction over one .framework
+            // symlink (the target was already validated as internal).
+            Err(e) if matches!(e.raw_os_error(), Some(1314) | Some(2) | Some(3)) => Ok(()),
+            Err(e) => Err(CoreError::Io(e)),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (out_path, target);
+        Ok(())
+    }
+}
+
+/// True when the archive hint names a ZIP-family container. `.jar` files are
+/// plain ZIP archives (Java just renamed them), so they must never fall through
+/// to the tar extractor.
+fn is_zip_hint(hint: &str) -> bool {
+    hint == "zip" || hint == "jar" || hint.ends_with(".zip") || hint.ends_with(".jar")
+}
+
+/// True when the file starts with a ZIP local-file/empty-archive/end-of-central-
+/// directory magic header (`PK\x03\x04`, `PK\x05\x06`, or `PK\x06\x06`). Used as
+/// a last-resort sniff so mislabeled archives still extract correctly.
+fn sniff_is_zip(archive_path: &Path) -> Result<bool> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(archive_path)?;
+    let mut magic = [0u8; 4];
+    match file.read_exact(&mut magic) {
+        Ok(()) => {}
+        // Shorter than a ZIP header: definitely not a ZIP container.
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(false),
+        Err(e) => return Err(CoreError::Io(e)),
+    }
+    Ok(magic[..2] == *b"PK" && matches!(magic[2..], [0x03, 0x04] | [0x05, 0x06] | [0x06, 0x07]))
+}
+
+/// Extract an archive file into `dest`, enforcing path boundaries and
+/// rejecting symlinks/hardlinks. Format is inferred from the `archive` hint
+/// (`zip`, `jar`, `tar`, `tar.gz`/`tgz`, `tar.zst`) with a filename-suffix and
+/// magic-byte fallback. `.jar` archives are ZIP containers, not tarballs.
+pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> Result<()> {
+    std::fs::create_dir_all(dest)?;
+    let hint = archive_hint.to_ascii_lowercase();
+    if is_zip_hint(&hint) || sniff_is_zip(archive_path)? {
+        extract_zip(archive_path, dest)
+    } else if hint.contains("zst") {
+        extract_tar_zst(archive_path, dest)
+    } else if hint.contains("gz") || hint == "tgz" {
+        let file = std::fs::File::open(archive_path)?;
+        let decoder = flate2::read::GzDecoder::new(file);
+        extract_tar_reader(decoder, dest)
+    } else if hint == "tar" || (!hint.is_empty() && hint != "auto") {
+        let file = std::fs::File::open(archive_path)?;
+        extract_tar_reader(file, dest)
+    } else {
+        // Fallback: sniff by filename suffix.
+        let name = archive_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if name.ends_with(".zip") {
+            extract_zip(archive_path, dest)
+        } else if name.ends_with(".tar.zst") || name.ends_with(".tzst") {
+            extract_tar_zst(archive_path, dest)
+        } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+            let file = std::fs::File::open(archive_path)?;
+            let decoder = flate2::read::GzDecoder::new(file);
+            extract_tar_reader(decoder, dest)
+        } else if name.ends_with(".tar") {
+            let file = std::fs::File::open(archive_path)?;
+            extract_tar_reader(file, dest)
+        } else {
+            Err(CoreError::Io(std::io::Error::other(format!(
+                "unsupported archive format: {}",
+                archive_path.display()
+            ))))
+        }
+    }
+}
+
+fn ensure_parent(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    Ok(())
+}
+
+fn extract_zip(archive_path: &Path, dest: &Path) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(archive_path)?)?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let raw_name = entry.name().to_owned();
+
+        // Symlink entries (unix mode bits or the zip crate's own check): safe
+        // internal targets are created as real links, anything absolute or
+        // escaping the root is still rejected.
+        #[cfg(unix)]
+        let mode_link = {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = entry.unix_mode().unwrap_or(0);
+            mode != 0 && (mode & 0o170000) == 0o120000
+        };
+        #[cfg(not(unix))]
+        let mode_link = false;
+        if mode_link || entry.is_symlink() {
+            let mut target = String::new();
+            entry.read_to_string(&mut target)?;
+            validate_link_target(&raw_name, target.trim())?;
+            let out_path = sanitize_entry_path(dest, &raw_name)?;
+            ensure_parent(&out_path)?;
+            create_internal_symlink(&out_path, target.trim())?;
+            continue;
+        }
+
+        let out_path = sanitize_entry_path(dest, &raw_name)?;
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out_path)?;
+            continue;
+        }
+        ensure_parent(&out_path)?;
+        let mut out = std::fs::File::create(&out_path)?;
+        std::io::copy(&mut entry, &mut out)?;
+
+        // Preserve the archive-declared unix mode (executable bit) so games
+        // shipped as .zip still run on Linux/macOS hosts. Symlinks were
+        // rejected above; setuid/sticky bits are masked off.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Some(mode) = entry.unix_mode() {
+                let mut perms = std::fs::metadata(&out_path)?.permissions();
+                perms.set_mode(mode & 0o777);
+                std::fs::set_permissions(&out_path, perms)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn extract_tar_zst(archive_path: &Path, dest: &Path) -> Result<()> {
+    let file = std::fs::File::open(archive_path)?;
+    let decoder = zstd::stream::read::Decoder::new(file)?;
+    extract_tar_reader(decoder, dest)
+}
+
+fn extract_tar_reader<R: Read>(reader: R, dest: &Path) -> Result<()> {
+    let mut tar = tar::Archive::new(reader);
+    for entry in tar.entries()? {
+        let mut entry = entry?;
+        let raw_name = entry.path()?.to_string_lossy().into_owned();
+
+        // Hardlinks can alias arbitrary files outside the entry set: always reject.
+        if entry.header().entry_type().is_hard_link() {
+            return Err(CoreError::PathTraversal(format!(
+                "{raw_name} (hard link in archive)"
+            )));
+        }
+
+        // Symlinks: safe internal targets (macOS .framework bundles) extract as
+        // real links; absolute or root-escaping targets stay rejected.
+        if entry.header().entry_type().is_symlink() {
+            let target = entry
+                .link_name()
+                .map_err(|e| CoreError::Archive(e.to_string()))?
+                .ok_or_else(|| {
+                    CoreError::PathTraversal(format!("{raw_name} (symlink without target)"))
+                })?
+                .to_string_lossy()
+                .into_owned();
+            validate_link_target(&raw_name, &target)?;
+            let out_path = sanitize_entry_path(dest, &raw_name)?;
+            ensure_parent(&out_path)?;
+            create_internal_symlink(&out_path, &target)?;
+            continue;
+        }
+
+        let out_path = sanitize_entry_path(dest, &raw_name)?;
+        if entry.header().entry_type().is_dir() {
+            std::fs::create_dir_all(&out_path)?;
+            continue;
+        }
+        ensure_parent(&out_path)?;
+        let mut out = std::fs::File::create(&out_path)?;
+        std::io::copy(&mut entry, &mut out)?;
+
+        // Preserve the executable bit on unix hosts.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Some(mode) = entry.header().mode() {
+                let mut perms = std::fs::metadata(&out_path)?.permissions();
+                perms.set_mode(mode & 0o777);
+                std::fs::set_permissions(&out_path, perms)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_traversal_and_absolute_paths() {
+        let root = std::env::temp_dir().join("boiler-extract-test");
+        std::fs::create_dir_all(&root).expect("tmp");
+
+        for bad in [
+            "../escape.txt",
+            "..\\escape.txt",
+            "a/../../escape.txt",
+            "/etc/passwd",
+            "C:\\Windows\\evil.dll",
+            "\\\\server\\share\\evil.dll",
+        ] {
+            assert!(
+                matches!(
+                    sanitize_entry_path(&root, bad),
+                    Err(CoreError::PathTraversal(_))
+                ),
+                "should reject: {bad}"
+            );
+        }
+
+        let ok = sanitize_entry_path(&root, "bin/game.exe").expect("safe path");
+        assert!(ok.starts_with(std::fs::canonicalize(&root).unwrap()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn extracts_zip_and_rejects_symlink_entries() {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-zip-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let archive_path = dir.join("game.zip");
+        let dest = dir.join("out");
+
+        // Build a valid zip with a nested file.
+        {
+            let file = std::fs::File::create(&archive_path).expect("create zip");
+            let mut zw = ZipWriter::new(file);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            zw.start_file("bin/game.exe", opts).expect("start file");
+            zw.write_all(b"MZ-fake-binary").expect("write");
+            zw.finish().expect("finish zip");
+        }
+
+        extract_archive(&archive_path, &dest, "zip").expect("extract zip");
+        let extracted = std::fs::read(dest.join("bin/game.exe")).expect("extracted file");
+        assert_eq!(extracted, b"MZ-fake-binary");
+
+        // A zip containing a traversal entry must be rejected at extraction.
+        let evil_path = dir.join("evil.zip");
+        {
+            let file = std::fs::File::create(&evil_path).expect("create evil zip");
+            let mut zw = ZipWriter::new(file);
+            zw.start_file("../evil.txt", SimpleFileOptions::default())
+                .expect("writer allows the name");
+            zw.write_all(b"pwned").expect("write");
+            zw.finish().expect("finish evil zip");
+        }
+        let evil_dest = dir.join("evil-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "zip"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extracts_zip_preserving_executable_bit() {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-zipmode-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let archive_path = dir.join("game.zip");
+        let dest = dir.join("out");
+
+        {
+            let file = std::fs::File::create(&archive_path).expect("create zip");
+            let mut zw = ZipWriter::new(file);
+            // A Linux/macOS game shipped as .zip: the launcher must stay +x.
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .unix_permissions(0o755);
+            zw.start_file("Xonotic/xonotic.sh", opts)
+                .expect("start file");
+            zw.write_all(b"#!/bin/sh\n").expect("write");
+            zw.finish().expect("finish zip");
+        }
+
+        extract_archive(&archive_path, &dest, "zip").expect("extract zip");
+
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dest.join("Xonotic/xonotic.sh"))
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn link_target_validation_allows_internal_and_rejects_escapes() {
+        // Benign macOS .framework-style internal relative symlink.
+        assert_eq!(
+            validate_link_target(
+                "Foo.app/Contents/Frameworks/Bar.framework/Headers",
+                "Versions/Current/Headers"
+            )
+            .expect("internal link"),
+            "Versions/Current/Headers"
+        );
+        // Internal links may use `..` as long as they stay inside the root.
+        assert!(validate_link_target("a/b/c/link", "../sibling").is_ok());
+        // "Foo/Bar" + "../../inside" resolves to "<root>/inside": still internal.
+        assert!(validate_link_target("Foo/Bar/link", "../../inside").is_ok());
+
+        for bad in ["/etc/passwd", "C:\\Windows\\evil.dll", "\\\\server\\share"] {
+            assert!(
+                matches!(
+                    validate_link_target("Foo/bar", bad),
+                    Err(CoreError::PathTraversal(_))
+                ),
+                "should reject absolute target: {bad}"
+            );
+        }
+        // Relative traversal past the extraction root stays rejected.
+        for bad in ["../../../escape", "../../../../out"] {
+            assert!(
+                matches!(
+                    validate_link_target("Foo/Bar/link", bad),
+                    Err(CoreError::PathTraversal(_))
+                ),
+                "should reject escaping target: {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn zip_with_internal_framework_symlink_extracts_cleanly() {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-internal-link-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let archive_path = dir.join("game.zip");
+        let dest = dir.join("out");
+
+        {
+            let file = std::fs::File::create(&archive_path).expect("create zip");
+            let mut zw = ZipWriter::new(file);
+            // A real file the framework link eventually points at.
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .unix_permissions(0o644);
+            zw.start_file(
+                "Foo.app/Contents/Frameworks/Bar.framework/Versions/A/lib",
+                opts,
+            )
+            .expect("start file");
+            zw.write_all(b"framework-bytes").expect("write");
+            // The benign internal symlink: Headers -> Versions/A. `add_symlink`
+            // stamps the S_IFLNK mode bits that `unix_permissions()` masks off.
+            zw.add_symlink(
+                "Foo.app/Contents/Frameworks/Bar.framework/Headers",
+                "Versions/A",
+                SimpleFileOptions::default(),
+            )
+            .expect("add symlink");
+            zw.finish().expect("finish zip");
+        }
+
+        // Extraction must succeed on every platform: unix creates the real
+        // relative link; Windows skips unprivileged links without failing.
+        extract_archive(&archive_path, &dest, "zip").expect("internal symlink extracts");
+        #[cfg(unix)]
+        let link = dest.join("Foo.app/Contents/Frameworks/Bar.framework/Headers");
+        #[cfg(unix)]
+        {
+            assert!(
+                link.symlink_metadata().is_ok(),
+                "symlink entry materialized"
+            );
+            let target = std::fs::read_link(&link).expect("read link");
+            assert_eq!(target, std::path::Path::new("Versions/A"));
+        }
+        #[cfg(windows)]
+        {
+            // The regular framework file next to the link always extracts; the
+            // link itself materializes only on privileged/Developer-Mode hosts.
+            let lib = dest.join("Foo.app/Contents/Frameworks/Bar.framework/Versions/A/lib");
+            assert_eq!(
+                std::fs::read(&lib).expect("framework file"),
+                b"framework-bytes"
+            );
+        }
+
+        // An escaping symlink in the same position must still be rejected.
+        let evil_path = dir.join("evil-link.zip");
+        {
+            let file = std::fs::File::create(&evil_path).expect("create evil zip");
+            let mut zw = ZipWriter::new(file);
+            zw.add_symlink(
+                "Foo/escape",
+                "../../../../evil",
+                SimpleFileOptions::default(),
+            )
+            .expect("add evil symlink");
+            zw.finish().expect("finish evil zip");
+        }
+        let evil_dest = dir.join("evil-link-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "zip"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tar_internal_symlink_extracts_and_escaping_is_rejected() {
+        use tar::{Builder, EntryType, Header};
+
+        let dir = std::env::temp_dir().join("boiler-extract-tar-link-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // Benign internal symlink.
+        let archive_path = dir.join("game.tar");
+        {
+            let file = std::fs::File::create(&archive_path).expect("create tar");
+            let mut builder = Builder::new(file);
+            let mut header = Header::new_gnu();
+            header
+                .set_path("Foo.app/Frameworks/Bar.framework/Headers")
+                .unwrap();
+            header.set_entry_type(EntryType::Symlink);
+            header.set_link_name("Versions/A").unwrap();
+            #[cfg(unix)]
+            header.set_mode(0o777);
+            header.set_size(0);
+            builder
+                .append_data(
+                    &mut header,
+                    "Foo.app/Frameworks/Bar.framework/Headers",
+                    &mut std::io::Cursor::new([]),
+                )
+                .expect("append symlink");
+            builder.finish().expect("finish tar");
+        }
+        let dest = dir.join("out");
+        extract_archive(&archive_path, &dest, "tar").expect("internal tar symlink extracts");
+
+        // Escaping symlink must be rejected.
+        let evil_path = dir.join("evil.tar");
+        {
+            let file = std::fs::File::create(&evil_path).expect("create evil tar");
+            let mut builder = Builder::new(file);
+            let mut header = Header::new_gnu();
+            header.set_path("Foo/escape").unwrap();
+            header.set_entry_type(EntryType::Symlink);
+            header.set_link_name("../../../../evil").unwrap();
+            #[cfg(unix)]
+            header.set_mode(0o777);
+            header.set_size(0);
+            builder
+                .append_data(&mut header, "Foo/escape", &mut std::io::Cursor::new([]))
+                .expect("append");
+            builder.finish().expect("finish evil tar");
+        }
+        let evil_dest = dir.join("evil-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "tar"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_tar_gz_with_exec_bit() {
+        use tar::{Builder, Header};
+
+        let dir = std::env::temp_dir().join("boiler-extract-targz-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let archive_path = dir.join("game.tar.gz");
+
+        {
+            let file = std::fs::File::create(&archive_path).expect("create tar.gz");
+            let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+            {
+                let mut builder = Builder::new(&mut gz);
+                let mut header = Header::new_gnu();
+                header.set_path("bin/game").expect("set path");
+                header.set_size(4);
+                #[cfg(unix)]
+                header.set_mode(0o755);
+                header.set_entry_type(tar::EntryType::Regular);
+                builder
+                    .append_data(&mut header, "bin/game", &mut std::io::Cursor::new([0u8; 4]))
+                    .expect("append");
+                builder.finish().expect("finish tar");
+            }
+            gz.finish().expect("finish gz");
+        }
+
+        let dest = dir.join("out");
+        extract_archive(&archive_path, &dest, "tar.gz").expect("extract tar.gz");
+        assert_eq!(
+            std::fs::read(dest.join("bin/game")).expect("file"),
+            [0u8; 4]
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dest.join("bin/game"))
+                .expect("meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn jar_archives_extract_as_zip() {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-jar-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let archive_path = dir.join("game.jar");
+
+        {
+            let file = std::fs::File::create(&archive_path).expect("create jar");
+            let mut zw = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .unix_permissions(0o644);
+            zw.start_file("com/example/Main.class", opts)
+                .expect("start file");
+            zw.write_all(b"\xCA\xFE\xBA\xBE-class-bytes")
+                .expect("write");
+            zw.finish().expect("finish jar");
+        }
+
+        // Explicit "jar" hint must route to the ZIP extractor, not tar.
+        let dest = dir.join("out-jar-hint");
+        extract_archive(&archive_path, &dest, "jar").expect("extract with jar hint");
+        assert_eq!(
+            std::fs::read(dest.join("com/example/Main.class")).expect("class file"),
+            b"\xCA\xFE\xBA\xBE-class-bytes"
+        );
+
+        // A mislabeled/empty hint still works via the PK magic-byte sniff.
+        let dest2 = dir.join("out-auto");
+        extract_archive(&archive_path, &dest2, "auto").expect("extract with auto hint");
+        assert_eq!(
+            std::fs::read(dest2.join("com/example/Main.class")).expect("class file"),
+            b"\xCA\xFE\xBA\xBE-class-bytes"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
