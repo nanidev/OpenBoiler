@@ -3018,31 +3018,31 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases/download/98.1/powder.toy.win.v98.1.zip",
+          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases",
           "size": 0,
           "blake3": "",
           "sha256": "",
-          "archive": "zip",
+          "archive": "exe",
           "exec": "",
           "args": [],
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Official portable Windows zip published on the GitHub release; digests were not computed in this session, so this target is listed for reference and manual installation."
+            "note": "Upstream deleted the old 98.1 portable zip; current GitHub releases ship a bare Windows executable rather than an archive OpenBoiler can extract, so this target points at the official releases page for manual installation."
           }
         },
         "linux-x86_64": {
-          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases/download/98.1/powder.toy.linux.v98.1.tar.gz",
+          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases",
           "size": 0,
           "blake3": "",
           "sha256": "",
-          "archive": "tar.gz",
+          "archive": "auto",
           "exec": "",
           "args": [],
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Official portable Linux tarball published on the GitHub release; digests were not computed in this session, so this target is listed for reference and manual installation."
+            "note": "Upstream deleted the old 98.1 portable tarball; current GitHub releases ship a bare Linux executable rather than an archive OpenBoiler can extract, so this target points at the official releases page for manual installation."
           }
         }
       }

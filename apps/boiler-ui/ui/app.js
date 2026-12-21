@@ -122,7 +122,7 @@ function availabilityBadge(g) {
   const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
   if (status === "verified") return `<span class="pill green"${note}>&#x2713; link verified</span>`;
   if (status === "dead") return `<span class="pill red"${note}>&#x26a0; link dead</span>`;
-  if (status === "unverified") return `<span class="pill amber"${note}>link unverified</span>`;
+  if (status === "unverified") return `<span class="pill amber"${note}>external installer</span>`;
   return `<span class="pill"${note}>availability unknown</span>`;
 }
 
