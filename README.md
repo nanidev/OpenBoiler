@@ -18,7 +18,7 @@
 
 | Catalog | Downloads |
 | --- | --- |
-| ![OpenBoiler catalog view with the bundled eight-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
+| ![OpenBoiler catalog view with the bundled twenty-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
 
 ---
 
@@ -30,7 +30,7 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 - **Verified catalogs only** — manifests must pass Ed25519 signature verification against a trusted key set before any game entry appears; tampered or untrusted feeds never show up.
 - **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
 - **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
-- **Eight games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Twenty games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
 - **Linux gaming built in** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and Gamescope/MangoHud toggles.
 
@@ -41,18 +41,29 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 
 ## Bundled out-of-the-box catalog
 
-Eight verified open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
+Twenty verified open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
 
 | Game | Genre | License |
 | --- | --- | --- |
 | [Teeworlds](https://teeworlds.com/) | 2D multiplayer FPS | Zlib |
-| [Minetest (VoxeLibre)](https://www.minetest.net/) | Voxel sandbox | LGPL-2.1-or-later |
+| [Luanti (formerly Minetest)](https://luanti.org) | Voxel sandbox | LGPL-2.1-or-later |
 | [Super Tux Kart](https://supertuxkart.net/) | Arcade racing | GPL-2.0-or-later |
 | [Xonotic](https://www.xonotic.org/) | Arena FPS | GPL-2.0-or-later |
 | [OpenTTD](https://www.openttd.org/) | Transport simulation | GPL-2.0-or-later |
 | [Warzone 2100](https://wz2100.net/) | Sci-fi RTS | GPL-3.0-or-later |
 | [Shattered Pixel Dungeon](https://shatteredpixel.com/shatteredpd/) | Roguelike RPG | GPL-3.0-or-later |
 | [Endless Sky](https://endless-sky.github.io/) | Open-universe space sim | GPL-3.0-or-later |
+| [Unciv](https://yairm210.github.io/Unciv/) | Turn-based 4X strategy (Civilization-inspired) | GPL-3.0-or-later |
+| [Cataclysm: Dark Days Ahead](https://cataclysmdda.org/) | Survival roguelike (tiles) | CC-BY-SA-3.0 |
+| [Flare](http://flarerpg.org/) | Isometric action RPG (Empyrean campaign) | GPL-3.0-or-later |
+| [0 A.D.](https://play0ad.com/) | Historical 3D RTS | GPL-2.0-or-later |
+| [Veloren](https://veloren.net/) | Multiplayer voxel action RPG | GPL-3.0-or-later |
+| [FreeCiv](https://www.freeciv.org/) | Turn-based 4X strategy (Civilization clone) | GPL-2.0-or-later |
+| [Pioneer](https://pioneerspacesim.net/) | Open-world space simulation | GPL-2.0-or-later |
+| [Widelands](https://wl.widelands.org/) | Colony & economy RTS | GPL-2.0-or-later |
+| [SuperTux](https://supertux.org/) | 2D platformer | GPL-3.0-or-later |
+| [OpenRA](https://openra.net/) | Classic RTS remade (Red Alert / Tiberian Dawn / Dune 2000) | GPL-3.0-or-later |
+| [OpenRA Modpacks](https://openra.net/) | OpenRA game-content modpacks (RPG, Algeria, The Twisted Dawn) | GPL-3.0-or-later |
 
 Every bundled entry carries license, homepage, source URL, and redistribution provenance; artifact digests are verified against the downloaded files.
 

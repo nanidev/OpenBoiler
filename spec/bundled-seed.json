@@ -7,7 +7,11 @@
       "id": "teeworlds",
       "title": "Teeworlds",
       "version": "0.7.5",
-      "tags": ["fps", "multiplayer", "2d"],
+      "tags": [
+        "fps",
+        "multiplayer",
+        "2d"
+      ],
       "provenance": {
         "license": "Zlib",
         "homepage": "https://teeworlds.com/",
@@ -47,41 +51,60 @@
     },
     {
       "id": "minetest",
-      "title": "Minetest (VoxeLibre)",
-      "version": "5.8.0",
-      "tags": ["sandbox", "voxel", "multiplayer"],
+      "title": "Luanti (formerly Minetest)",
+      "version": "5.18.1",
+      "tags": [
+        "sandbox",
+        "voxel",
+        "multiplayer"
+      ],
       "provenance": {
         "license": "LGPL-2.1-or-later",
-        "homepage": "https://www.minetest.net/",
-        "source_url": "https://github.com/minetest/minetest",
+        "homepage": "https://luanti.org",
+        "source_url": "https://github.com/luanti-org/luanti",
         "redistribution": "Redistributable: LGPL permits distribution of unmodified binaries with license text; official builds published upstream."
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/minetest/minetest/releases/download/5.8.0/minetest-5.8.0-win64.zip",
-          "size": 15889680,
-          "blake3": "4ae731ac5df75b53791edde74320643294ad2a1158cf943050acc153085ea4bf",
-          "sha256": "596006e135b87a7da241592a86f0c51879dcac845c048597ef692f303148bec3",
+          "url": "https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti-5.18.1-win64.zip",
+          "size": 17822232,
+          "blake3": "5a1e576284ed8ecc3d234dcdd2171d484823183ff2fbc9675af5ae6ebc1a71f0",
+          "sha256": "f83e985f3cad0ea69bc121086a15f2fdb726f282ff5e429fe998df91fa33d2fc",
           "archive": "zip",
-          "exec": "minetest-5.8.0-win64/bin/minetest.exe",
+          "exec": "luanti-5.18.1-win64/bin/luanti.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
+            "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Entry id stays \"minetest\" for backward compatibility with existing installs."
           }
         },
-        "linux-x86_64": {
-          "url": "https://binaries.minetest.net/minetest-5.8.0-linux.tar.gz",
-          "size": 0,
-          "blake3": "",
-          "archive": "tar.gz",
-          "exec": "minetest-5.8.0/bin/minetest",
+        "macos-aarch64": {
+          "url": "https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_arm64.zip",
+          "size": 13713436,
+          "blake3": "d1057d55968eaede64c1b4bf4c25f8b2b2b91e892b7b66e0281c0d2ac30e1fc9",
+          "sha256": "97d520040c8ac7079b7e085a129be15691c088e0396d00add248603a1891d673",
+          "archive": "zip",
+          "exec": "luanti.app/Contents/MacOS/luanti",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
-            "status": "unverified",
-            "note": "Upstream publishes no official Linux binary for 5.8.0 (the GitHub release carries Windows/macOS/Android only). This URL is an unverified community reference; install it only after verifying the digest out-of-band."
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_x86_64.zip",
+          "size": 14353828,
+          "blake3": "5df7bf28e3b45f5db648e66ba6e45bdc856473e68e1f4d1d84fe491775906ce6",
+          "sha256": "f27d22eb62971e3678e7aa114b8bde799e064e4b8fd39d1634ccdc7032197292",
+          "archive": "zip",
+          "exec": "luanti.app/Contents/MacOS/luanti",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
           }
         }
       }
@@ -89,8 +112,11 @@
     {
       "id": "super-tux-kart",
       "title": "Super Tux Kart",
-      "version": "1.4",
-      "tags": ["racing", "multiplayer"],
+      "version": "1.5",
+      "tags": [
+        "racing",
+        "multiplayer"
+      ],
       "provenance": {
         "license": "GPL-2.0-or-later",
         "homepage": "https://www.supertuxkart.net/",
@@ -99,31 +125,31 @@
       },
       "targets": {
         "linux-x86_64": {
-          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.4/SuperTuxKart-1.4-linux-x86_64.tar.xz",
-          "size": 655144880,
-          "blake3": "d8e40aaef791c88958784500981873b56ea54f2bb7e9d28527d9d889dace8f16",
-          "sha256": "8d86438fc5c3d89e8ffa3f90a2e47023bc6d6253877fdd94170ccf6de905b7c9",
-          "archive": "tar.xz",
-          "exec": "SuperTuxKart-1.4-linux-x86_64/bin/supertuxkart",
+          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-linux-x86_64.tar.gz",
+          "size": 735211939,
+          "blake3": "6237ff03b00b3b8d96bcec380d8fd90a01e26738c59f829820c0357561118fa1",
+          "sha256": "57090b6c2163eb691f20104ae9712204acbb4e8341059dee0a5ff5315efc401b",
+          "archive": "tar.gz",
+          "exec": "SuperTuxKart-1.5-linux-x86_64/bin/supertuxkart",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
+            "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Note: 1.5 ships the Linux archive as .tar.gz (1.4 used .tar.xz)."
           }
         },
         "windows-x86_64": {
-          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.4/SuperTuxKart-1.4-win.zip",
-          "size": 865959537,
-          "blake3": "5d2717750324e2a30ef89e36725d5b64a0bb0111ac782741dc8688a1c07ce831",
-          "sha256": "3f4638ab06c87c6ade221289513c7ad7f68eb860badc4b944d9b42f62d1adf12",
+          "url": "https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-win.zip",
+          "size": 922430727,
+          "blake3": "ea5830dc60aad988fa045259220a88e71a121c7bb3359fbee00e59c413114ad6",
+          "sha256": "9df7e2d67e8562127a3bb633030f1bd4ee77fa9e7f0ae110897473025af8acdc",
           "archive": "zip",
-          "exec": "SuperTuxKart-1.4-win/stk-code/build-x86_64/bin/supertuxkart.exe",
+          "exec": "SuperTuxKart-1.5-win/stk-code/build-x86_64/bin/supertuxkart.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
+            "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
           }
         }
       }
@@ -132,7 +158,11 @@
       "id": "xonotic",
       "title": "Xonotic",
       "version": "0.8.6",
-      "tags": ["fps", "multiplayer", "arena"],
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
       "provenance": {
         "license": "GPL-2.0-or-later",
         "homepage": "https://www.xonotic.org/",
@@ -185,8 +215,12 @@
     {
       "id": "openttd",
       "title": "OpenTTD",
-      "version": "14.1",
-      "tags": ["simulation", "strategy", "management"],
+      "version": "16.0",
+      "tags": [
+        "simulation",
+        "strategy",
+        "management"
+      ],
       "provenance": {
         "license": "GPL-2.0-or-later",
         "homepage": "https://www.openttd.org/",
@@ -195,31 +229,31 @@
       },
       "targets": {
         "linux-x86_64": {
-          "url": "https://cdn.openttd.org/openttd-releases/14.1/openttd-14.1-linux-generic-amd64.tar.xz",
-          "size": 21856724,
-          "blake3": "a7f583882323269dc5aa897af587310f21a3db098a37e0aeae719a114da9e811",
-          "sha256": "c7648c9aac11daeb7f1bdd7a07346865ae590c07af4a6d02a5ed01fb33eba067",
+          "url": "https://cdn.openttd.org/openttd-releases/16.0/openttd-16.0-linux-generic-amd64.tar.xz",
+          "size": 24123900,
+          "blake3": "f8d6dd61e0ea9ddbabf280e5ada1f956beabf3384829f822cc8907fb6a5e513d",
+          "sha256": "a9d5e76a4fd202b1674640cba185dc42cb4032865e8c21da5d1ec931bc629edb",
           "archive": "tar.xz",
-          "exec": "openttd-14.1-linux-generic-amd64/openttd",
+          "exec": "openttd-16.0-linux-generic-amd64/openttd",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
+            "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20 (official OpenTTD CDN; GitHub releases carry no binaries)."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. (official OpenTTD CDN; GitHub releases carry no binaries)."
           }
         },
         "windows-x86_64": {
-          "url": "https://cdn.openttd.org/openttd-releases/14.1/openttd-14.1-windows-win64.zip",
-          "size": 10162663,
-          "blake3": "626cb7986fdce25f841795c953a2f7b6e763f8f14f97b95a4be5ac810e623bbd",
-          "sha256": "3db67e93afbf6cb46db0c1f0ec364fb28abb12ee867202b2c86775cf6a9eebf0",
+          "url": "https://cdn.openttd.org/openttd-releases/16.0/openttd-16.0-windows-win64.zip",
+          "size": 11807788,
+          "blake3": "06d2283963d95bcabfb6c2b2a8c31efcc39f7beadf3451e2a93681c79a240038",
+          "sha256": "db4a41bb5f5c4fa331a4fa0fd3a35222d3c61465351955c67001d701b435038a",
           "archive": "zip",
-          "exec": "openttd-14.1-windows-win64/openttd.exe",
+          "exec": "openttd-16.0-windows-win64/openttd.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1766230000,
+            "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-20 (official OpenTTD CDN; GitHub releases carry no binaries)."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. (official OpenTTD CDN; GitHub releases carry no binaries)."
           }
         }
       }
@@ -228,7 +262,11 @@
       "id": "warzone-2100",
       "title": "Warzone 2100",
       "version": "4.7.0",
-      "tags": ["rts", "strategy", "sci-fi"],
+      "tags": [
+        "rts",
+        "strategy",
+        "sci-fi"
+      ],
       "provenance": {
         "license": "GPL-3.0-or-later",
         "homepage": "https://wz2100.net/",
@@ -256,7 +294,11 @@
       "id": "shattered-pixel-dungeon",
       "title": "Shattered Pixel Dungeon",
       "version": "4.0.4",
-      "tags": ["roguelike", "dungeon-crawler", "rpg"],
+      "tags": [
+        "roguelike",
+        "dungeon-crawler",
+        "rpg"
+      ],
       "provenance": {
         "license": "GPL-3.0-or-later",
         "homepage": "https://shatteredpixel.com/shatteredpd/",
@@ -312,7 +354,11 @@
       "id": "endless-sky",
       "title": "Endless Sky",
       "version": "0.11.4",
-      "tags": ["space-sim", "rpg", "open-universe"],
+      "tags": [
+        "space-sim",
+        "rpg",
+        "open-universe"
+      ],
       "provenance": {
         "license": "GPL-3.0-or-later",
         "homepage": "https://endless-sky.github.io/",
@@ -359,6 +405,538 @@
             "checked_unix": 1766230000,
             "status": "unverified",
             "note": "Upstream publishes macOS only as a .dmg disk image (no portable zip/tar archive); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "unciv",
+      "title": "Unciv",
+      "version": "5.0.8",
+      "tags": [
+        "strategy",
+        "4x",
+        "turn-based"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://yairm210.github.io/Unciv/",
+        "source_url": "https://github.com/yairm210/Unciv",
+        "redistribution": "Redistributable: GPL-3.0 permits distribution with source offer; official portable builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/yairm210/Unciv/releases/download/5.0.8/Unciv-Windows64.zip",
+          "size": 105202601,
+          "blake3": "9b83bb98b78149a38b0fb8ad0dc3a6100629e79100f3ab83268c9a192f4f8870",
+          "sha256": "ef0a06bf86f786e8f54666b4c776c9488a546df013bb94572cd3b4688245be18",
+          "archive": "zip",
+          "exec": "Unciv.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained: bundles its own JRE (jre/ at archive root)."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/yairm210/Unciv/releases/download/5.0.8/Unciv-Linux64.zip",
+          "size": 109089462,
+          "blake3": "a36af37dfa656f8a3b07cd2219672d932a9fc7ec4b7f86c95846dcb7868ca575",
+          "sha256": "01e6e12be4a9741abdb2796d3a4dc8ea2f7356996d86da7d9c6529feb3d0348b",
+          "archive": "zip",
+          "exec": "Unciv",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained: bundles its own JRE (jre/ at archive root)."
+          }
+        }
+      }
+    },
+    {
+      "id": "cataclysm-dda",
+      "title": "Cataclysm: Dark Days Ahead",
+      "version": "0.I-1",
+      "tags": [
+        "roguelike",
+        "survival",
+        "tiles"
+      ],
+      "provenance": {
+        "license": "CC-BY-SA-3.0 (content) / GPL-2.0-or-later (engine)",
+        "homepage": "https://cataclysmdda.org/",
+        "source_url": "https://github.com/CleverRaven/Cataclysm-DDA",
+        "redistribution": "Redistributable: official tiles builds published upstream; game content is CC-BY-SA-3.0 and the engine is GPL-2.0-or-later."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/CleverRaven/Cataclysm-DDA/releases/download/0.I-1/cdda-windows-with-graphics-x64-2026-09-19-2324.zip",
+          "size": 197868233,
+          "blake3": "5aa45f7c05ef8cf68998978408af4e8253f3c7bed564aecc542cf2797ad4861c",
+          "sha256": "c0a90bfc78e5319733abea1c10ea0c0bd7e7e05a842566e9d6da90c5486e01da",
+          "archive": "zip",
+          "exec": "cataclysm-tiles.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Tiles build with data/, gfx/ and lang/ at archive root."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/CleverRaven/Cataclysm-DDA/releases/download/0.I-1/cdda-linux-with-graphics-x64-2026-09-19-2324.tar.gz",
+          "size": 209677301,
+          "blake3": "faa9ad21c22c870c45eea8bc6d77fb45c2ef14a4bfa97ed8b2edb232cb4b6f19",
+          "sha256": "d727918c47118e6a3ffee4960e38791563f6de684176c44fdbbbaa4046a4129f",
+          "archive": "tar.gz",
+          "exec": "cataclysmdda-0.I/cataclysm-tiles",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Tiles build with data/, gfx/ and lang/ inside the wrapper folder."
+          }
+        }
+      }
+    },
+    {
+      "id": "flare",
+      "title": "Flare (Empyrean Campaign)",
+      "version": "1.15",
+      "tags": [
+        "rpg",
+        "action",
+        "isometric"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://flarerpg.org/",
+        "source_url": "https://github.com/flareteam/flare-game",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; the official Windows bundle ships freely redistributable assets."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/flareteam/flare-game/releases/download/v1.15/flare-win-v1.15.zip",
+          "size": 643027649,
+          "blake3": "de1bc5eb8f8d7da052fd40c4957d4940bcd0bac14faa1a3c723f98b8ec0daad3",
+          "sha256": "391d227570da543e0a0539e5e05abf43bf6e914dc4e56daafce3231dd5ee4dad",
+          "archive": "zip",
+          "exec": "flare.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Full self-contained bundle (engine, data/ and mods/ at archive root)."
+          }
+        }
+      }
+    },
+    {
+      "id": "0ad",
+      "title": "0 A.D.",
+      "version": "0.28.0",
+      "tags": [
+        "rts",
+        "strategy",
+        "historical"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://play0ad.com/",
+        "source_url": "https://github.com/wildfiregames/0ad",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://releases.wildfiregames.com/0ad-0.28.0-x86_64.AppImage",
+          "size": 1820944888,
+          "blake3": "6332d5a0992956f2776ed58af1cb9827f1e3a54a850d50d0da09a9a26e3ae4e1",
+          "sha256": "869dd85adcb4e02b7dc8f76853a20003b1c50e328fc43b3a12336f33570add18",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. Self-contained 0 A.D. AppImage (SHA-256 matches the upstream .sha256sum file)."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://releases.wildfiregames.com/0ad-0.28.0-win64.exe",
+          "size": 0,
+          "blake3": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a win64.exe installer (no portable zip); OpenBoiler's extractor does not install .exe setup files, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://releases.wildfiregames.com/0ad-0.28.0-macos-aarch64.dmg",
+          "size": 0,
+          "blake3": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes macOS only as a .dmg disk image (no portable zip/tar archive); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "veloren",
+      "title": "Veloren",
+      "version": "0.18.0",
+      "tags": [
+        "rpg",
+        "voxel",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://veloren.net/",
+        "source_url": "https://gitlab.com/veloren/veloren",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official CI artifact builds linked from veloren.net."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://gitlab.com/veloren/veloren/-/jobs/artifacts/v0.18.0/download?job=windows-x86_64",
+          "size": 464592174,
+          "blake3": "1c54699b46c0cf7ca1f9ac448289736dcf942e812a7ccab95aab5cb16a075148",
+          "sha256": "71f07893d842f871c63c726095a92afaeae77941af1d7186e54195032e335866",
+          "archive": "zip",
+          "exec": "veloren-voxygen.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Official GitLab CI artifact zip (linked from veloren.net/download-other); self-contained voxygen client."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://gitlab.com/veloren/veloren/-/jobs/artifacts/v0.18.0/download?job=linux-x86_64",
+          "size": 461839265,
+          "blake3": "20080521023ce167c0be2cdea81fa4a718302cdb6f682fcd120e65f119570867",
+          "sha256": "79f57cc77fb39b05d89b4245221befdc7888e4a980da99294a96b7313851aeb0",
+          "archive": "zip",
+          "exec": "veloren-voxygen",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Official GitLab CI artifact zip (linked from veloren.net/download-other); self-contained voxygen client."
+          }
+        }
+      }
+    },
+    {
+      "id": "freeciv",
+      "title": "FreeCiv",
+      "version": "3.2.7",
+      "tags": [
+        "strategy",
+        "4x",
+        "turn-based"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.freeciv.org/",
+        "source_url": "https://github.com/freeciv/freeciv",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://files.freeciv.org/packages/appimage/Freeciv-gtk4-3.2.7-x86_64.AppImage",
+          "size": 80992760,
+          "blake3": "346628686602a0f7481a51d98b72bd4afde1f1f308dd5f9b11c51821813f4024",
+          "sha256": "04718cab2425861bfed0348634f3963dd54244db0f9aa0ec37a5d1e7e9b6ff82",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. Official FreeCiv GTK4 AppImage from files.freeciv.org."
+          }
+        }
+      }
+    },
+    {
+      "id": "pioneer",
+      "title": "Pioneer",
+      "version": "20260907",
+      "tags": [
+        "space-sim",
+        "exploration",
+        "open-universe"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://pioneerspacesim.net/",
+        "source_url": "https://github.com/pioneerspacesim/pioneer",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/pioneerspacesim/pioneer/releases/download/20260907/pioneer-linux-x64-20260907.tar.gz",
+          "size": 779336260,
+          "blake3": "f5b3261190a05016ec45e899fc073f83f31d2ef29c0b06a1538e63e4a9a6fa9b",
+          "sha256": "c75348b337b563d260c4d6969bc139b80c43511f5b8005b2fe82afab5f24dac6",
+          "archive": "tar.gz",
+          "exec": "pioneer-linux-x64-20260907/pioneer",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained portable tarball."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/pioneerspacesim/pioneer/releases/download/20260907/pioneer-20260907-win.exe",
+          "size": 0,
+          "blake3": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer (no portable zip); OpenBoiler's extractor does not install .exe setup files, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "widelands",
+      "title": "Widelands",
+      "version": "1.3.1",
+      "tags": [
+        "rts",
+        "strategy",
+        "colony-sim"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://wl.widelands.org/",
+        "source_url": "https://github.com/widelands/widelands",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/widelands/widelands/releases/download/v1.3.1/Widelands-1.3.1-x86_64.AppImage",
+          "size": 475978232,
+          "blake3": "54206dad1f3a7a065a102c5004073837cf03a45884d0a808df27c2d54f84ce8a",
+          "sha256": "11efcfb05ea4ddfe4e9473324be44208a798c0421746adff119874d79545c7ee",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. Official Widelands AppImage from the GitHub release."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/widelands/widelands/releases/download/v1.3.1/Widelands-1.3.1-macOS12_arm64.dmg",
+          "size": 0,
+          "blake3": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes macOS only as a .dmg disk image (no portable zip/tar archive); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "supertux",
+      "title": "SuperTux",
+      "version": "0.7.0.1",
+      "tags": [
+        "platformer",
+        "2d",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://supertux.org/",
+        "source_url": "https://github.com/SuperTux/supertux",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official portable builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1-win64-portable.zip",
+          "size": 317316958,
+          "blake3": "d5f55defc2bd7b028ff1c4120cd1fd0083c9a7cf0c6eb954652522c976120390",
+          "sha256": "0c13027f052d8978715c81bb131c33364309eec94179a408388c5bf4ed995fc9",
+          "archive": "zip",
+          "exec": "SuperTux-portable/bin/supertux2.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Official win64 portable zip (self-contained bin/, data/ and lib/ folders)."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1.glibc2.43-x86_64.AppImage",
+          "size": 0,
+          "blake3": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Linux only as AppImage/Flatpak (no portable zip/tar archive); OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1-Darwin-arm64.dmg",
+          "size": 0,
+          "blake3": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes macOS only as a .dmg disk image (no portable zip/tar archive); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "openra",
+      "title": "OpenRA",
+      "version": "release-20250330",
+      "tags": [
+        "rts",
+        "strategy",
+        "remake"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://openra.net/",
+        "source_url": "https://github.com/OpenRA/OpenRA",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; the official portable zip ships freely redistributable game content."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/OpenRA/OpenRA/releases/download/release-20250330/OpenRA-release-20250330-x64-winportable.zip",
+          "size": 73079233,
+          "blake3": "899fe1e1fcd726ada7a2048ec9e863a7a6cdb6a83948fb20adcfc8de51ffabf1",
+          "sha256": "880d46098dbdafaabf26a1c2411f23d60abe0a5c78f5b9eaf23c1e45ce6cb6fc",
+          "archive": "zip",
+          "exec": "OpenRA.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained portable zip (Red Alert, Tiberian Dawn and Dune 2000 launchers at archive root)."
+          }
+        }
+      }
+    },
+    {
+      "id": "openra-modpacks",
+      "title": "OpenRA Modpacks",
+      "version": "release-20250330",
+      "tags": [
+        "rts",
+        "strategy",
+        "modpack"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://openra.net/",
+        "source_url": "https://github.com/OpenRA/OpenRA",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official per-mod AppImages published upstream."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/OpenRA/OpenRA/releases/download/release-20250330/OpenRA-Tiberian-Dawn-x86_64.AppImage",
+          "size": 55323128,
+          "blake3": "c3fe2dc8f93bfe1b3bdcfed0c70ef5ac9f57a7813b5d33869ca2a36f94a350b1",
+          "sha256": "b3d202d1bf701be5989c41c256d19bd2b1788694df01e343ade865cf1190706b",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. Official OpenRA Tiberian Dawn mod AppImage from the GitHub release."
+          }
+        }
+      }
+    },
+    {
+      "id": "dcss",
+      "title": "Dungeon Crawl Stone Soup (Tiles)",
+      "version": "0.35.0",
+      "tags": [
+        "roguelike",
+        "dungeon-crawler",
+        "tiles"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://crawl.develz.org/",
+        "source_url": "https://github.com/crawl/crawl",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official portable builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/crawl/crawl/releases/download/0.35.0/dcss-0.35.0-win32-tiles.zip",
+          "size": 27388378,
+          "blake3": "af7be7b1a6a833ad4217e8f22fdccff657273ad23066f86353a4e7de8215a3b1",
+          "sha256": "48972645ffefe69b3f891177c78d233eafb2b21ab66f24b96b80492d9f85fd96",
+          "archive": "zip",
+          "exec": "stone_soup-tiles-0.35/crawl.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Tiles build (self-contained crawl.exe with data/ inside the wrapper folder)."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/crawl/crawl/releases/download/0.35.0/dcss-0.35.0-macos-tiles-universal.zip",
+          "size": 39611639,
+          "blake3": "cc0df772daf9ff07c1dd02371888d26bcf9456b971b3db338e7a5d3c87aa99bc",
+          "sha256": "55f5d405f0e0981e265f17a274196243cb86346a158e81887d86ac02f8a71512",
+          "archive": "zip",
+          "exec": "Dungeon Crawl Stone Soup - Tiles.app/Contents/MacOS/Dungeon Crawl Stone Soup - Tiles",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Universal tiles .app bundle inside the zip."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/crawl/crawl/releases/download/0.35.0/dcss-0.35.0-linux-tiles.x86_64.AppImage",
+          "size": 37693944,
+          "blake3": "bac39956cda814df3c79ca3d3fdeb9eb35605afb56704119ca02bccdea7a6dbf",
+          "sha256": "cdceacdd41c3e074a210078f3068f7050846965ddc6c519fc8eeb2631967a849",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. Official DCSS tiles AppImage from the GitHub release."
           }
         }
       }

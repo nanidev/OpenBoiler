@@ -26,14 +26,14 @@
       <li>Verified catalogs only: manifests must pass Ed25519 signature verification before any game entry appears.</li>
       <li>Integrity by default: every download is digest-checked (BLAKE3 + SHA-256) before extraction, and installed games can be re-verified or repaired at any time.</li>
       <li>Safe installs: atomic install swaps with rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards.</li>
-      <li>Eight open-source games ship in a bundled offline seed catalog, available on first launch with zero network access.</li>
+      <li>Twenty open-source games ship in a bundled offline seed catalog, available on first launch with zero network access.</li>
       <li>Native speed: a Tauri v2 shell over a small Rust core, plus a headless CLI (boiler-cli).</li>
       <li>Linux gaming built in: Native / Umu / Wine launch plans with per-game overrides and Gamescope/MangoHud toggles.</li>
     </ul>
   </description>
   <screenshots>
     <screenshot type="default">
-      <caption>Catalog: bundled eight-game seed catalog with cover art and Ed25519 verification badges</caption>
+      <caption>Catalog: bundled twenty-game seed catalog with cover art and Ed25519 verification badges</caption>
       <image width="1282" height="832">https://raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/screenshot-catalog.png</image>
     </screenshot>
     <screenshot>
@@ -42,6 +42,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.2" date="2026-12-21">
+      <description>
+        <p>
+          Bundled seed catalog expanded from eight to twenty verified
+          open-source games, and the Minetest entry refreshed to Luanti
+          (formerly Minetest) 5.18.1 with updated upstream URLs and digests.
+        </p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-21">
       <description>
         <p>

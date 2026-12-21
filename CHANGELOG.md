@@ -2,6 +2,17 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-21
+
+### Added
+- **Bundled seed catalog expanded from eight to twenty verified games** — twelve new self-contained open-source titles join the offline first-launch catalog, each with real BLAKE3 + SHA-256 digests and exact byte sizes computed from freshly downloaded upstream artifacts: Unciv 5.0.8 (4X strategy), Cataclysm: Dark Days Ahead 0.I-1 tiles (survival roguelike), Flare v1.15 with the Empyrean campaign (isometric action RPG), 0 A.D. 0.28.0 (historical RTS, Linux AppImage), Veloren 0.18.0 (multiplayer voxel action RPG), FreeCiv 3.2.7 (turn-based 4X, Linux AppImage), Pioneer 20260907 (open-world space sim), Widelands 1.3.1 (colony & economy RTS, Linux AppImage), SuperTux 0.7.0.1 portable (2D platformer), OpenRA release-20250330 portable zip (classic RTS remake with Red Alert / Tiberian Dawn / Dune 2000), OpenRA Modpacks (per-mod Linux AppImage), and Dungeon Crawl Stone Soup (Tiles) 0.35.0 (roguelike). Targets without a standalone portable archive are listed honestly as `unverified` reference entries with install notes.
+
+### Changed
+- **Minetest entry refreshed to Luanti 5.18.1** — the bundled `"minetest"` id is kept for backward compatibility with existing installs, but the entry now presents as *Luanti (formerly Minetest)* with the official `https://luanti.org` homepage, updated Windows/macOS portable assets (`bin/luanti.exe`, universal `.app` bundles), and fresh digests.
+- **SuperTuxKart 1.4 → 1.5** — refreshed release URLs, sizes, and digests (note: the Linux archive is now `.tar.gz`).
+- **OpenTTD 14.1 → 16.0** — refreshed CDN URLs, sizes, and digests.
+- Existing entries re-audited against upstream: Teeworlds 0.7.5, Xonotic 0.8.6, Warzone 2100 4.7.0, Shattered Pixel Dungeon 4.0.4, and Endless Sky 0.11.4 are all still the latest stable portable releases — no changes needed.
+
 ## [1.2.1] - 2026-12-21
 
 ### Fixed
@@ -40,6 +51,7 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 - Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
 - Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
 
+[1.2.2]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.2
 [1.2.1]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.1
 [1.2.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0
 [1.1.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.1.0

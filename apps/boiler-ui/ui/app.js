@@ -218,8 +218,13 @@ function fallbackCoverSvg(game) {
 // local files are the reliable path; remote cover_url still works for
 // third-party feeds that provide one.
 const LOCAL_COVER_IDS = new Set([
+  // Original eight seed games.
   "teeworlds", "minetest", "super-tux-kart", "xonotic", "openttd",
   "warzone-2100", "shattered-pixel-dungeon", "endless-sky",
+  // v1.2.2 catalog expansion (covers/<id>.png loads when present on disk;
+  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
+  "unciv", "cataclysm-dda", "flare", "0ad", "veloren", "freeciv",
+  "pioneer", "widelands", "supertux", "openra", "openra-modpacks", "dcss",
 ]);
 
 // Artwork slot: local bundled cover first, then a real cover URL when a

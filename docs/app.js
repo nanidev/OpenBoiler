@@ -12,13 +12,25 @@ const RELEASES_URL = `${REPO_URL}/releases/latest`;
 // ============================================================================
 const SEED_GAMES = [
   { id: "teeworlds", title: "Teeworlds", version: "0.7.5", tags: ["fps", "multiplayer", "2d"], license: "Zlib", sizeBytes: 10255484 },
-  { id: "minetest", title: "Minetest (VoxeLibre)", version: "5.8.0", tags: ["sandbox", "voxel", "multiplayer"], license: "LGPL-2.1-or-later", sizeBytes: 15889680 },
-  { id: "super-tux-kart", title: "Super Tux Kart", version: "1.4", tags: ["racing", "multiplayer"], license: "GPL-2.0-or-later", sizeBytes: 865959537 },
+  { id: "minetest", title: "Luanti (formerly Minetest)", version: "5.18.1", tags: ["sandbox", "voxel", "multiplayer"], license: "LGPL-2.1-or-later", sizeBytes: 17822232 },
+  { id: "super-tux-kart", title: "Super Tux Kart", version: "1.5", tags: ["racing", "multiplayer"], license: "GPL-2.0-or-later", sizeBytes: 922430727 },
   { id: "xonotic", title: "Xonotic", version: "0.8.6", tags: ["fps", "multiplayer", "arena"], license: "GPL-2.0-or-later", sizeBytes: 1238439495 },
-  { id: "openttd", title: "OpenTTD", version: "14.1", tags: ["simulation", "strategy", "management"], license: "GPL-2.0-or-later", sizeBytes: 10162663 },
+  { id: "openttd", title: "OpenTTD", version: "16.0", tags: ["simulation", "strategy", "management"], license: "GPL-2.0-or-later", sizeBytes: 11807788 },
   { id: "warzone-2100", title: "Warzone 2100", version: "4.7.0", tags: ["rts", "strategy", "sci-fi"], license: "GPL-3.0-or-later", sizeBytes: 392936210 },
   { id: "shattered-pixel-dungeon", title: "Shattered Pixel Dungeon", version: "4.0.4", tags: ["roguelike", "dungeon-crawler", "rpg"], license: "GPL-3.0-or-later", sizeBytes: 108805052 },
   { id: "endless-sky", title: "Endless Sky", version: "0.11.4", tags: ["space-sim", "rpg", "open-universe"], license: "GPL-3.0-or-later", sizeBytes: 370965835 },
+  { id: "unciv", title: "Unciv", version: "5.0.8", tags: ["strategy", "4x", "turn-based"], license: "GPL-3.0-or-later", sizeBytes: 105202601 },
+  { id: "cataclysm-dda", title: "Cataclysm: Dark Days Ahead", version: "0.I-1", tags: ["roguelike", "survival", "tiles"], license: "CC-BY-SA-3.0 / GPL-2.0-or-later", sizeBytes: 197868233 },
+  { id: "flare", title: "Flare (Empyrean Campaign)", version: "1.15", tags: ["rpg", "action", "isometric"], license: "GPL-3.0-or-later", sizeBytes: 643027649 },
+  { id: "0ad", title: "0 A.D.", version: "0.28.0", tags: ["rts", "strategy", "historical"], license: "GPL-2.0-or-later", sizeBytes: 1820944888 },
+  { id: "veloren", title: "Veloren", version: "0.18.0", tags: ["rpg", "voxel", "multiplayer"], license: "GPL-3.0-or-later", sizeBytes: 464592174 },
+  { id: "freeciv", title: "FreeCiv", version: "3.2.7", tags: ["strategy", "4x", "turn-based"], license: "GPL-2.0-or-later", sizeBytes: 80992760 },
+  { id: "pioneer", title: "Pioneer", version: "20260907", tags: ["space-sim", "exploration", "open-universe"], license: "GPL-2.0-or-later", sizeBytes: 779336260 },
+  { id: "widelands", title: "Widelands", version: "1.3.1", tags: ["rts", "strategy", "colony-sim"], license: "GPL-2.0-or-later", sizeBytes: 475978232 },
+  { id: "supertux", title: "SuperTux", version: "0.7.0.1", tags: ["platformer", "2d", "single-player"], license: "GPL-3.0-or-later", sizeBytes: 317316958 },
+  { id: "openra", title: "OpenRA", version: "release-20250330", tags: ["rts", "strategy", "remake"], license: "GPL-3.0-or-later", sizeBytes: 73079233 },
+  { id: "openra-modpacks", title: "OpenRA Modpacks", version: "release-20250330", tags: ["rts", "strategy", "modpack"], license: "GPL-3.0-or-later", sizeBytes: 55323128 },
+  { id: "dcss", title: "Dungeon Crawl Stone Soup (Tiles)", version: "0.35.0", tags: ["roguelike", "dungeon-crawler", "tiles"], license: "GPL-2.0-or-later", sizeBytes: 27388378 },
 ];
 
 // Real schema shape from spec/repo-v1.json (placeholders kept as-is).

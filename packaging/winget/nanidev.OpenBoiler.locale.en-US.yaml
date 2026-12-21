@@ -19,7 +19,7 @@ PackageUrl: https://openboiler.net
 LicenseUrl: https://github.com/nanidev/OpenBoiler/blob/main/LICENSE-MIT
 Copyright: Copyright (c) 2026 nanidev
 ReleaseNotes: |-
-  Bundled offline seed catalog with eight open-source games, multi-mirror
+  Bundled offline seed catalog with twenty open-source games, multi-mirror
   downloads, persistent transfer queue, folder scanning and local imports,
   native OS file pickers, per-game Configure drawer, feed authoring and
   publishing tools, and optional BitTorrent transport.
