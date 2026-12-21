@@ -2,10 +2,10 @@
 
 Submission files for adding OpenBoiler to [Microsoft WinGet](https://github.com/microsoft/winget-pkgs).
 
-The v1.2.0 Windows installer is published on GitHub Releases:
+The v1.2.2 Windows installer is published on GitHub Releases:
 
-- **URL:** `https://github.com/nanidev/OpenBoiler/releases/download/v1.2.0/OpenBoiler_1.2.0_x64-setup.exe`
-- **SHA-256:** `AF529866DDBFBB91D2F5CEB6EC1715686B0DE5F11EA4D2C96118A53DAEB440EB` (from the release's `SHA256SUMS.txt`)
+- **URL:** `https://github.com/nanidev/OpenBoiler/releases/download/v1.2.2/OpenBoiler_1.2.2_x64-setup.exe`
+- **SHA-256:** `076B64FCBA1D572C97CCE36CB499FA622243A80C34AD769BE271625279F8F349` (from the release's `SHA256SUMS.txt`)
 
 ## 1. Install wingetcreate
 
@@ -18,7 +18,7 @@ winget install Microsoft.WingetCreate
 From an elevated PowerShell window:
 
 ```powershell
-wingetcreate new "https://github.com/nanidev/OpenBoiler/releases/download/v1.2.0/OpenBoiler_1.2.0_x64-setup.exe"
+wingetcreate update nanidev.OpenBoiler -v 1.2.2 -u "https://github.com/nanidev/OpenBoiler/releases/download/v1.2.2/OpenBoiler_1.2.2_x64-setup.exe" --submit
 ```
 
 When prompted, use:

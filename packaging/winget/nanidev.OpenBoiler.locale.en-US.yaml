@@ -1,5 +1,5 @@
 PackageIdentifier: nanidev.OpenBoiler
-PackageVersion: 1.2.0
+PackageVersion: 1.2.2
 PackageLocale: en-US
 Publisher: nanidev
 PackageName: OpenBoiler
@@ -23,6 +23,6 @@ ReleaseNotes: |-
   downloads, persistent transfer queue, folder scanning and local imports,
   native OS file pickers, per-game Configure drawer, feed authoring and
   publishing tools, and optional BitTorrent transport.
-ReleaseNotesUrl: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0
+ReleaseNotesUrl: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.2
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
