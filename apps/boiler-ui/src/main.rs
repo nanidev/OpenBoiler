@@ -56,6 +56,35 @@ async fn pick_path(
     .map_err(|e| e.to_string())?
 }
 
+/// Open a URL in the user's default system browser (Homepage / Source code
+/// links). Strictly validates the scheme: only `https://` is accepted, so a
+/// compromised or malicious catalog can never smuggle `file:`/`javascript:`/
+/// arbitrary executables through this command. Lightweight OS launch via
+/// std::process — no extra dependencies.
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.len() <= "https://".len() {
+        return Err(format!("refusing to open non-HTTPS URL: {url}"));
+    }
+    // Reject control characters/whitespace that could break argument parsing.
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("URL contains invalid whitespace or control characters".into());
+    }
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "start", "", &url])
+        .status();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(&url).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = std::process::Command::new("xdg-open").arg(&url).status();
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("browser launcher exited with {s}")),
+        Err(e) => Err(format!("failed to launch browser: {e}")),
+    }
+}
+
 /// Catalog entry enriched with host-support and verification status.
 #[derive(Clone, Serialize)]
 struct CatalogGame {
@@ -2008,6 +2037,7 @@ fn main() {
             set_torrent_limits,
             torrent_clients,
             pick_path,
+            open_external_url,
             app_csp,
             bundled_seed_provenance,
             queue_list,

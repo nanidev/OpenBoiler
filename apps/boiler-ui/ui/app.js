@@ -263,13 +263,9 @@ function renderCatalog() {
   $("empty-state").classList.toggle("hidden", games.length > 0);
   grid.classList.toggle("grid", state.mode === "shelf");
   grid.classList.toggle("dense", state.mode !== "shelf");
-  // Balance odd counts (e.g. 5 cards): cap card width and center the last row
-  // so a half-empty shelf never leaves one stretched card or an empty void.
-  const cols = Math.max(1, Math.ceil(Math.sqrt(games.length)));
-  grid.style.gridTemplateColumns = state.mode === "shelf" && games.length > 0
-    ? `repeat(${cols}, minmax(230px, 300px))`
-    : "";
-  grid.style.justifyContent = state.mode === "shelf" && games.length > 0 ? "center" : "";
+  // No inline column overrides: the responsive auto-fill grid in styles.css
+  // owns the layout. A fixed `repeat(N, minmax(230px, 300px))` track set here
+  // overflowed narrow panes and pushed cards under #sidebar.
 
   if (state.mode === "shelf") {
     grid.innerHTML = games.map((g) => `
@@ -1278,6 +1274,18 @@ document.addEventListener("click", async (e) => {
     const picked = await invoke("pick_path", { mode, title: btn.title || null });
     if (picked && btn.dataset.target) $(btn.dataset.target).value = picked;
   } catch (err) { toast(String(err), "error"); }
+});
+
+// External links (Homepage, Source code, feed URLs): the Tauri webview does not
+// open a system browser on its own, so route every https link through the
+// validated `open_external_url` command instead. Delegated so dynamically
+// rendered detail drawers and cards are covered too.
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest('a[href^="https://"]');
+  if (!a) return;
+  e.preventDefault();
+  try { await invoke("open_external_url", { url: a.href }); }
+  catch (err) { toast(String(err), "error"); }
 });
 
 // ---------- wiring ----------
