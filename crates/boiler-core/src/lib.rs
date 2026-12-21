@@ -143,10 +143,24 @@ pub struct TargetArtifact {
     /// when present. Absent in older manifests, so it stays optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    /// Archive format tag. One of `zip`, `jar`, `tar`, `tar.gz`/`tgz`,
+    /// `tar.zst`, `tar.xz`/`txz`, `tar.bz2`/`tbz2`, `7z`, or `binary` for a
+    /// single verified portable executable / AppImage that is copied into the
+    /// install directory as-is (no archive extraction).
     pub archive: String,
     pub exec: String,
     #[serde(default)]
     pub args: Vec<String>,
+
+    // -- Optional nested-archive support. --
+    /// Archive-relative path of an inner archive bundled inside this artifact
+    /// (e.g. `unvanquished_0.56.2/windows-amd64.zip`). After the outer archive
+    /// extracts into staging, the declared inner archive is unpacked into the
+    /// same staging root behind the identical path-boundary/symlink guards as
+    /// any other artifact. Optional and backward compatible: manifests without
+    /// it parse unchanged and flat archives behave exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner_archive: Option<String>,
 
     // -- Optional BitTorrent transport hints (transport only, never trust). --
     // Trust always comes from the Ed25519-signed manifest plus BLAKE3/SHA-256
@@ -209,6 +223,20 @@ impl ArtifactAvailability {
 }
 
 impl TargetArtifact {
+    /// True when the artifact is a single portable executable / AppImage that
+    /// must be copied into the install directory instead of archive-extracted.
+    pub fn is_binary(&self) -> bool {
+        self.archive.eq_ignore_ascii_case("binary")
+    }
+
+    /// Validate an `exec` path destined for a `"binary"` artifact: it must be
+    /// non-empty, relative, free of `..`/absolute/drive components, and stay
+    /// inside the install root (same boundary rules as archive entries).
+    pub fn validate_binary_exec(&self) -> crate::Result<std::path::PathBuf> {
+        let staging = std::path::Path::new(".");
+        extract::sanitize_entry_path(staging, &self.exec)
+    }
+
     /// True when any BitTorrent transport hint is present for this artifact.
     pub fn has_torrent_transport(&self) -> bool {
         self.torrent_url.is_some() || self.magnet_uri.is_some()

@@ -195,7 +195,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 5h-6l3-5z"/><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M9 14h6"/></svg></div>
       <h3>One-command signing &amp; packaging</h3>
-      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link.</p>
+      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link. Archive type is auto-detected from the file extension: <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.xz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code>, <code>.7z</code>, nested bundles via <code>inner_archive</code>, or a single portable executable/AppImage (<code>archive: "binary"</code>) — no repackaging needed.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div>

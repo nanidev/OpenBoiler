@@ -43,6 +43,32 @@
           "args": []
         }
       }
+    },
+    {
+      "id": "portable-demo",
+      "title": "Portable Demo",
+      "version": "2.0.0",
+      "tags": ["demo"],
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://mirror.example.org/portable-demo-2.0.0-x86_64.AppImage",
+          "size": 88000000,
+          "blake3": "<lowercase-hex-blake3-of-file>",
+          "sha256": "<optional-lowercase-hex-sha256-of-file>",
+          "archive": "binary",
+          "exec": "portable-demo-2.0.0-x86_64.AppImage",
+          "args": []
+        },
+        "windows-x86_64": {
+          "url": "https://mirror.example.org/portable-demo-2.0.0-win-bundle.zip",
+          "size": 91000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "zip",
+          "exec": "portable-demo.exe",
+          "inner_archive": "portable-demo_2.0.0/windows-amd64.zip",
+          "args": []
+        }
+      }
     }
   ]
 }

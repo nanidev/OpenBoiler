@@ -271,10 +271,24 @@ pub fn install_from_archive_with_phases(
     on_phase(fetch::InstallPhase::Verifying);
     crate::verify_artifact_digest(archive_path, artifact)?;
 
-    // 2. Extract into staging with strict path-boundary checks.
+    // 2. Extract into staging with strict path-boundary checks — or, for a
+    //    single-file `"binary"` artifact (portable .exe / ELF / AppImage), copy
+    //    the already-verified file straight into place at its declared `exec`
+    //    path after validating it carries no traversal/absolute components.
     on_phase(fetch::InstallPhase::Extracting);
     std::fs::create_dir_all(&staging)?;
-    let extract_result = extract::extract_archive(archive_path, &staging, &artifact.archive);
+    let extract_result = if artifact.is_binary() {
+        install_binary_artifact(archive_path, &staging, artifact)
+    } else {
+        extract::extract_archive(archive_path, &staging, &artifact.archive).and_then(|()| {
+            // Optional nested bundle: unpack a declared inner archive into the
+            // same staging root behind identical path-boundary guards.
+            match &artifact.inner_archive {
+                Some(inner) => extract::extract_inner_archive(&staging, inner),
+                None => Ok(()),
+            }
+        })
+    };
     if let Err(e) = extract_result {
         cleanup(&staging)?;
         cleanup_file(archive_path)?;
@@ -323,6 +337,34 @@ pub fn install_from_archive_with_phases(
         game_dir: final_dir,
         record,
     })
+}
+
+/// Install a single-file `"binary"` artifact (portable `.exe`, Linux ELF, or
+/// AppImage): the file has already passed BLAKE3/SHA-256 verification by the
+/// caller; here its declared `exec` path is validated against traversal and
+/// absolute-path escapes, then the verified bytes are copied into staging at
+/// that relative path. On unix the copy is made executable (0o755) so AppImages
+/// and ELF binaries launch immediately.
+fn install_binary_artifact(
+    archive_path: &Path,
+    staging: &Path,
+    artifact: &TargetArtifact,
+) -> Result<()> {
+    // Same boundary rules as archive entries: reject `..`, absolute paths, and
+    // Windows drive/root prefixes before touching the filesystem.
+    let rel = extract::sanitize_entry_path(staging, &artifact.exec)?;
+    if let Some(parent) = rel.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::copy(archive_path, &rel)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&rel)?.permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&rel, perms)?;
+    }
+    Ok(())
 }
 
 /// Move a replaced install into the revision store and prune old revisions so
@@ -669,6 +711,109 @@ fn cleanup_file(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Build a minimal manifest/game pair around one artifact.
+    fn binary_manifest(exec: &str, blake3: &str) -> (RepoManifest, GameEntry) {
+        let mut targets = std::collections::BTreeMap::new();
+        targets.insert(
+            "linux-x86_64".to_owned(),
+            TargetArtifact {
+                url: "https://mirror.invalid/game.AppImage".to_owned(),
+                size: 7,
+                blake3: blake3.to_owned(),
+                sha256: None,
+                archive: "binary".to_owned(),
+                exec: exec.to_owned(),
+                args: vec![],
+                inner_archive: None,
+                torrent_url: None,
+                magnet_uri: None,
+                infohash_v1: None,
+                infohash_v2: None,
+                web_seeds: vec![],
+                mirrors: Vec::new(),
+                availability: None,
+            },
+        );
+        let game = GameEntry {
+            id: "bin-game".to_owned(),
+            title: "Binary Game".to_owned(),
+            version: "1.0.0".to_owned(),
+            tags: vec![],
+            compat: None,
+            cover_url: None,
+            targets: targets.clone(),
+        };
+        let manifest = RepoManifest {
+            version: 1,
+            source_id: "bin-source".to_owned(),
+            name: "Binary Source".to_owned(),
+            games: vec![game.clone()],
+        };
+        (manifest, game)
+    }
+
+    #[test]
+    fn binary_artifact_installs_verified_file_at_exec_path() {
+        let dir = std::env::temp_dir().join("boiler-install-binary-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // A single-file portable executable: digest-verified, copied as-is.
+        let payload = b"MZ-portable";
+        let archive_path = dir.join("game.exe");
+        std::fs::write(&archive_path, payload).expect("write artifact");
+        let blake3 = crate::crypto::blake3_hex(payload);
+
+        let (manifest, game) = binary_manifest("Game.bin", &blake3);
+        let games_root = dir.join("games");
+        let result =
+            install_from_archive(&games_root, &manifest, &game, "linux-x86_64", &archive_path)
+                .expect("binary install");
+
+        let installed =
+            std::fs::read(games_root.join("bin-game").join("Game.bin")).expect("installed binary");
+        assert_eq!(installed, payload);
+        assert_eq!(result.record.exec, "Game.bin");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(games_root.join("bin-game").join("Game.bin"))
+                .expect("meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+
+        // A tampered artifact fails digest verification before any copy.
+        let (bad_manifest, bad_game) = binary_manifest("Game.bin", &"f".repeat(64));
+        let err = install_from_archive(
+            &dir.join("games2"),
+            &bad_manifest,
+            &bad_game,
+            "linux-x86_64",
+            &archive_path,
+        )
+        .expect_err("digest mismatch must fail");
+        let _ = err;
+
+        // Traversal/absolute exec paths are rejected by the same boundary rules.
+        // A failed install cleans up its staging copy of the artifact, so each
+        // iteration re-writes the payload before attempting the install.
+        for bad_exec in ["../evil.exe", "/etc/passwd"] {
+            std::fs::write(&archive_path, payload).expect("rewrite artifact");
+            let (m, g) = binary_manifest(bad_exec, &blake3);
+            let outcome =
+                install_from_archive(&dir.join("games3"), &m, &g, "linux-x86_64", &archive_path);
+            assert!(
+                matches!(outcome, Err(CoreError::PathTraversal(_))),
+                "bad exec {bad_exec:?} should be rejected, got {outcome:?}"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sanitize_component_rejects_traversal_and_separators() {

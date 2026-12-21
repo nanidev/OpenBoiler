@@ -229,8 +229,7 @@ const LOCAL_COVER_IDS = new Set([
   // the deterministic SVG fallback underneath keeps missing PNGs invisible).
   "sauerbraten", "assaultcube", "red-eclipse", "unvanquished", "thedarkmod",
   "librequake", "freedoom", "openarena", "warfork", "smokinguns",
-  // Zero-K is intentionally absent: no redistributable official cover art,
-  // so it renders with the deterministic SVG fallback like third-party feeds.
+  "zero-k",
   "megaglest", "beyond-all-reason", "wyrmsun", "globulation2",
   "wesnoth", "freecol", "triplea", "warmux", "crimson-fields", "ufoai",
   "unknown-horizons", "lincity-ng", "simutrans", "flightgear", "rigs-of-rods",

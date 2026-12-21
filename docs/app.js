@@ -149,9 +149,9 @@ function gameArtSvg(game) {
 // Bundled seed games ship official 16:9 cover PNGs in docs/assets/covers/
 // (same files as apps/boiler-ui/ui/covers/). The SVG fallback sits underneath
 // and the real cover layers on top, removing itself on load error so a missing
-// file degrades gracefully — same layering as the desktop app. Zero-K has no
-// redistributable official cover art, so it uses the deterministic SVG only.
-const GAMES_WITHOUT_BUNDLED_COVERS = new Set(["zero-k"]);
+// file degrades gracefully — same layering as the desktop app. All 72 bundled
+// games now ship local cover artwork.
+const GAMES_WITHOUT_BUNDLED_COVERS = new Set();
 const LOCAL_COVER_IDS = new Set(SEED_GAMES.filter((g) => !GAMES_WITHOUT_BUNDLED_COVERS.has(g.id)).map((g) => g.id));
 
 function gameArt(game) {

@@ -173,15 +173,35 @@ fn sniff_is_zip(archive_path: &Path) -> Result<bool> {
 
 /// Extract an archive file into `dest`, enforcing path boundaries and
 /// rejecting symlinks/hardlinks. Format is inferred from the `archive` hint
-/// (`zip`, `jar`, `tar`, `tar.gz`/`tgz`, `tar.zst`) with a filename-suffix and
-/// magic-byte fallback. `.jar` archives are ZIP containers, not tarballs.
+/// (`zip`, `jar`, `tar`, `tar.gz`/`tgz`, `tar.zst`, `tar.xz`/`txz`,
+/// `tar.bz2`/`tbz2`, `7z`) with a filename-suffix and magic-byte fallback.
+/// `.jar` archives are ZIP containers, not tarballs. `"binary"` artifacts are
+/// single portable executables/AppImages installed by [`crate::install`] and
+/// never reach this function; the explicit error below is defense in depth.
 pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> Result<()> {
     std::fs::create_dir_all(dest)?;
     let hint = archive_hint.to_ascii_lowercase();
+    if hint == "binary" {
+        return Err(CoreError::Archive(
+            "'binary' artifacts are single portable executables and must be \
+             installed directly, not archive-extracted"
+                .to_owned(),
+        ));
+    }
     if is_zip_hint(&hint) || sniff_is_zip(archive_path)? {
         extract_zip(archive_path, dest)
     } else if hint.contains("zst") {
         extract_tar_zst(archive_path, dest)
+    } else if hint == "7z" || hint.ends_with(".7z") {
+        extract_7z(archive_path, dest)
+    } else if hint.contains("xz") || hint == "txz" {
+        let file = std::fs::File::open(archive_path)?;
+        let decoder = xz2::read::XzDecoder::new(file);
+        extract_tar_reader(decoder, dest)
+    } else if hint.contains("bz2") || hint == "tbz2" {
+        let file = std::fs::File::open(archive_path)?;
+        let decoder = bzip2::read::BzDecoder::new(file);
+        extract_tar_reader(decoder, dest)
     } else if hint.contains("gz") || hint == "tgz" {
         let file = std::fs::File::open(archive_path)?;
         let decoder = flate2::read::GzDecoder::new(file);
@@ -196,10 +216,20 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if name.ends_with(".zip") {
+        if name.ends_with(".zip") || name.ends_with(".jar") {
             extract_zip(archive_path, dest)
         } else if name.ends_with(".tar.zst") || name.ends_with(".tzst") {
             extract_tar_zst(archive_path, dest)
+        } else if name.ends_with(".7z") {
+            extract_7z(archive_path, dest)
+        } else if name.ends_with(".tar.xz") || name.ends_with(".txz") {
+            let file = std::fs::File::open(archive_path)?;
+            let decoder = xz2::read::XzDecoder::new(file);
+            extract_tar_reader(decoder, dest)
+        } else if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
+            let file = std::fs::File::open(archive_path)?;
+            let decoder = bzip2::read::BzDecoder::new(file);
+            extract_tar_reader(decoder, dest)
         } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
             let file = std::fs::File::open(archive_path)?;
             let decoder = flate2::read::GzDecoder::new(file);
@@ -214,6 +244,69 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
             ))))
         }
     }
+}
+
+/// Extract a `.7z` container into `dest`. Pure-Rust decoder; every entry goes
+/// through the exact same [`sanitize_entry_path`] destination-root boundary
+/// check as zip/tar entries. The 7z format exposes no symlink/hardlink entry
+/// types, so nothing link-like can materialize here.
+fn extract_7z(archive_path: &Path, dest: &Path) -> Result<()> {
+    use sevenz_rust::SevenZReader;
+
+    let mut reader = SevenZReader::open(archive_path, sevenz_rust::Password::empty())
+        .map_err(|e| CoreError::Archive(format!("7z open failed: {e}")))?;
+    // The decoder callback speaks `sevenz_rust::Error`; guard failures are
+    // captured as the original `CoreError` (so zip-slip stays typed) and
+    // re-raised after iteration stops.
+    let mut failure: Option<CoreError> = None;
+    reader
+        .for_each_entries(|entry, mut data| {
+            if failure.is_some() {
+                return Ok(false); // stop at the first guard failure
+            }
+            let raw_name = entry.name().to_owned();
+            let outcome = (|| -> Result<()> {
+                let out_path = sanitize_entry_path(dest, &raw_name)?;
+                if entry.is_directory() || raw_name.ends_with('/') || raw_name.ends_with('\\') {
+                    std::fs::create_dir_all(&out_path)?;
+                    return Ok(());
+                }
+                ensure_parent(&out_path)?;
+                let mut out = std::fs::File::create(&out_path)?;
+                std::io::copy(&mut data, &mut out)?;
+                Ok(())
+            })();
+            if let Err(e) = outcome {
+                failure = Some(e);
+                return Ok(false);
+            }
+            Ok(true)
+        })
+        .map_err(|e| CoreError::Archive(format!("7z extraction failed: {e}")))?;
+    match failure {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// Unpack a declared inner archive (e.g. `unvanquished_0.56.2/windows-amd64.zip`
+/// inside the outer bundle) into the same staging root, behind the identical
+/// path-boundary/symlink guards as any top-level artifact. The declared path is
+/// resolved relative to the extraction root and must exist after the outer
+/// archive has been extracted.
+pub fn extract_inner_archive(staging: &Path, inner_rel: &str) -> Result<()> {
+    let inner = sanitize_entry_path(staging, inner_rel)?;
+    if !inner.is_file() {
+        return Err(CoreError::Archive(format!(
+            "declared inner archive not found after extraction: {inner_rel}"
+        )));
+    }
+    // The inner archive's own format hint comes from its file extension.
+    let hint = inner
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_else(|| "auto".to_owned());
+    extract_archive(&inner, staging, &hint)
 }
 
 fn ensure_parent(path: &Path) -> Result<()> {
@@ -681,6 +774,286 @@ mod tests {
             assert_eq!(mode & 0o777, 0o755);
         }
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_7z_and_rejects_traversal() {
+        use sevenz_rust::{SevenZArchiveEntry, SevenZWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-7z-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // Build a valid 7z with a nested file.
+        let archive_path = dir.join("game.7z");
+        {
+            let mut zw = SevenZWriter::create(&archive_path).expect("create 7z");
+            let mut entry = SevenZArchiveEntry::new();
+            entry.name = "bin/game.exe".to_owned();
+            entry.has_stream = true;
+            zw.push_archive_entry(
+                entry,
+                Some(std::io::Cursor::new(b"7z-fake-binary".as_slice())),
+            )
+            .expect("push file");
+            zw.finish().expect("finish 7z");
+        }
+
+        let dest = dir.join("out");
+        extract_archive(&archive_path, &dest, "7z").expect("extract 7z");
+        assert_eq!(
+            std::fs::read(dest.join("bin/game.exe")).expect("extracted file"),
+            b"7z-fake-binary"
+        );
+
+        // A 7z containing a traversal entry must be rejected at extraction.
+        let evil_path = dir.join("evil.7z");
+        {
+            let mut zw = SevenZWriter::create(&evil_path).expect("create evil 7z");
+            let mut entry = SevenZArchiveEntry::new();
+            entry.name = "../evil.txt".to_owned();
+            entry.has_stream = true;
+            zw.push_archive_entry(entry, Some(std::io::Cursor::new(b"pwned".as_slice())))
+                .expect("push evil file");
+            zw.finish().expect("finish evil 7z");
+        }
+        let evil_dest = dir.join("evil-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "7z"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_tar_xz_and_rejects_traversal() {
+        let dir = std::env::temp_dir().join("boiler-extract-tarxz-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // Build a plain tar in memory, then xz-encode it.
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let mut header = tar::Header::new_gnu();
+            header.set_path("bin/game").expect("set path");
+            header.set_size(4);
+            #[cfg(unix)]
+            header.set_mode(0o755);
+            header.set_entry_type(tar::EntryType::Regular);
+            builder
+                .append_data(&mut header, "bin/game", &mut std::io::Cursor::new([0u8; 4]))
+                .expect("append");
+            builder.finish().expect("finish tar");
+        }
+
+        let archive_path = dir.join("game.tar.xz");
+        {
+            let file = std::fs::File::create(&archive_path).expect("create tar.xz");
+            let mut enc = xz2::write::XzEncoder::new(file, 6);
+            std::io::Write::write_all(&mut enc, &tar_bytes).expect("xz encode");
+            enc.try_finish().expect("finish xz");
+        }
+
+        let dest = dir.join("out");
+        extract_archive(&archive_path, &dest, "tar.xz").expect("extract tar.xz");
+        assert_eq!(
+            std::fs::read(dest.join("bin/game")).expect("file"),
+            [0u8; 4]
+        );
+
+        // The `txz` alias routes to the same decoder.
+        let dest2 = dir.join("out-txz");
+        extract_archive(&archive_path, &dest2, "txz").expect("extract txz hint");
+        assert_eq!(
+            std::fs::read(dest2.join("bin/game")).expect("file"),
+            [0u8; 4]
+        );
+
+        // A symlink escaping the extraction root must be rejected. (The tar
+        // crate itself refuses `..` entry paths at build time, so the escape
+        // is carried by the link target -- the same guard real tarballs hit.)
+        let mut evil_tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut evil_tar);
+            let mut header = tar::Header::new_gnu();
+            header.set_path("Foo/escape").expect("set path");
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_link_name("../../../../evil").expect("link name");
+            #[cfg(unix)]
+            header.set_mode(0o777);
+            header.set_size(0);
+            builder
+                .append_data(&mut header, "Foo/escape", &mut std::io::Cursor::new([]))
+                .expect("append evil");
+            builder.finish().expect("finish evil tar");
+        }
+        let evil_path = dir.join("evil.tar.xz");
+        {
+            let file = std::fs::File::create(&evil_path).expect("create evil tar.xz");
+            let mut enc = xz2::write::XzEncoder::new(file, 6);
+            std::io::Write::write_all(&mut enc, &evil_tar).expect("xz encode");
+            enc.try_finish().expect("finish xz");
+        }
+        let evil_dest = dir.join("evil-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "tar.xz"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_tar_bz2_and_rejects_traversal() {
+        let dir = std::env::temp_dir().join("boiler-extract-tarbz2-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let mut header = tar::Header::new_gnu();
+            header.set_path("bin/game").expect("set path");
+            header.set_size(4);
+            #[cfg(unix)]
+            header.set_mode(0o755);
+            header.set_entry_type(tar::EntryType::Regular);
+            builder
+                .append_data(&mut header, "bin/game", &mut std::io::Cursor::new([1u8; 4]))
+                .expect("append");
+            builder.finish().expect("finish tar");
+        }
+
+        let archive_path = dir.join("game.tar.bz2");
+        {
+            let file = std::fs::File::create(&archive_path).expect("create tar.bz2");
+            let mut enc = bzip2::write::BzEncoder::new(file, bzip2::Compression::default());
+            std::io::Write::write_all(&mut enc, &tar_bytes).expect("bz2 encode");
+            enc.try_finish().expect("finish bz2");
+        }
+
+        let dest = dir.join("out");
+        extract_archive(&archive_path, &dest, "tar.bz2").expect("extract tar.bz2");
+        assert_eq!(
+            std::fs::read(dest.join("bin/game")).expect("file"),
+            [1u8; 4]
+        );
+
+        // The `tbz2` alias routes to the same decoder.
+        let dest2 = dir.join("out-tbz2");
+        extract_archive(&archive_path, &dest2, "tbz2").expect("extract tbz2 hint");
+        assert_eq!(
+            std::fs::read(dest2.join("bin/game")).expect("file"),
+            [1u8; 4]
+        );
+
+        // A symlink escaping the extraction root must be rejected (see the
+        // tar.xz test for why the escape rides on the link target).
+        let mut evil_tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut evil_tar);
+            let mut header = tar::Header::new_gnu();
+            header.set_path("Foo/escape").expect("set path");
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_link_name("../../../../evil").expect("link name");
+            #[cfg(unix)]
+            header.set_mode(0o777);
+            header.set_size(0);
+            builder
+                .append_data(&mut header, "Foo/escape", &mut std::io::Cursor::new([]))
+                .expect("append evil");
+            builder.finish().expect("finish evil tar");
+        }
+        let evil_path = dir.join("evil.tar.bz2");
+        {
+            let file = std::fs::File::create(&evil_path).expect("create evil tar.bz2");
+            let mut enc = bzip2::write::BzEncoder::new(file, bzip2::Compression::default());
+            std::io::Write::write_all(&mut enc, &evil_tar).expect("bz2 encode");
+            enc.try_finish().expect("finish bz2");
+        }
+        let evil_dest = dir.join("evil-out");
+        assert!(matches!(
+            extract_archive(&evil_path, &evil_dest, "tar.bz2"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inner_archive_unpacks_nested_zip_behind_same_guards() {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let dir = std::env::temp_dir().join("boiler-extract-inner-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // Build the inner zip first.
+        let inner_path = dir.join("inner.zip");
+        {
+            let file = std::fs::File::create(&inner_path).expect("create inner zip");
+            let mut zw = ZipWriter::new(file);
+            zw.start_file(
+                "engine/data.pak",
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+            )
+            .expect("start file");
+            zw.write_all(b"inner-payload").expect("write");
+            zw.finish().expect("finish inner zip");
+        }
+
+        // Wrap it in an outer zip, mimicking a universal bundle.
+        let outer_path = dir.join("outer.zip");
+        {
+            let file = std::fs::File::create(&outer_path).expect("create outer zip");
+            let mut zw = ZipWriter::new(file);
+            zw.start_file(
+                "bundle/inner.zip",
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+            )
+            .expect("start file");
+            zw.write_all(&std::fs::read(&inner_path).expect("inner bytes"))
+                .expect("write");
+            zw.finish().expect("finish outer zip");
+        }
+
+        // Extract the outer archive, then unpack the declared inner archive.
+        let staging = dir.join("staging");
+        extract_archive(&outer_path, &staging, "zip").expect("extract outer");
+        extract_inner_archive(&staging, "bundle/inner.zip").expect("extract inner");
+        assert_eq!(
+            std::fs::read(staging.join("engine/data.pak")).expect("inner file"),
+            b"inner-payload"
+        );
+
+        // A traversal path in the declared inner archive is rejected.
+        assert!(matches!(
+            extract_inner_archive(&staging, "../evil.zip"),
+            Err(CoreError::PathTraversal(_))
+        ));
+        // A missing declared inner archive fails cleanly.
+        assert!(extract_inner_archive(&staging, "bundle/nope.zip").is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn binary_hint_is_rejected_by_the_archive_extractor() {
+        // `"binary"` artifacts never reach extraction; the explicit error keeps
+        // misrouted calls from falling through to the tar decoder.
+        let dir = std::env::temp_dir().join("boiler-extract-binary-hint-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+        let fake_exe = dir.join("game.exe");
+        std::fs::write(&fake_exe, b"MZ-fake").expect("write exe");
+        assert!(matches!(
+            extract_archive(&fake_exe, &dir.join("out"), "binary"),
+            Err(CoreError::Archive(_))
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

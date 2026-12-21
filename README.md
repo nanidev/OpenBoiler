@@ -158,6 +158,20 @@ boiler-cli publish-bundle --source-id my-catalog --game my-game `
 boiler-cli verify-feed --manifest repo-v1.json
 ```
 
+**Supported packaging formats** — `publish-bundle` auto-detects the archive type from the file extension, so you can ship any of these without repackaging:
+
+| Format | `"archive"` value | Notes |
+| --- | --- | --- |
+| `.zip` | `zip` | Preserves unix exec bits; safe internal symlinks allowed. |
+| `.tar.gz` / `.tgz` | `tar.gz` | Full tar semantics incl. exec bits. |
+| `.tar.xz` / `.txz` | `tar.xz` (or `txz`) | Pure-Rust xz decoder. |
+| `.tar.bz2` / `.tbz2` | `tar.bz2` (or `tbz2`) | Pure-Rust bzip2 decoder. |
+| `.tar.zst` | `tar.zst` | Zstandard-compressed tar. |
+| `.7z` | `7z` | Pure-Rust 7-Zip reader. |
+| Single-file portable binary / AppImage | `binary` | A verified `.exe`, Linux ELF, or `.AppImage` installed as-is at its declared `exec` path (made executable automatically on Unix). No wrapping needed. |
+
+Archives may also declare an optional `"inner_archive"` (a path *inside* the outer archive) — OpenBoiler unpacks that nested bundle into the same staging root behind identical path-boundary guards, so upstream per-platform bundles (e.g. `unvanquished_0.56.2/windows-amd64.zip`) work out of the box. Every format enforces the same zip-slip / symlink-escape / absolute-path rejection rules.
+
 Recipients paste the `boiler://add-source?...` link into **Sources → Add Source**; it only pre-fills the form — they still verify the publisher key and confirm third-party trust before saving. See [Commercial, Proprietary & Paid Games](#commercial-proprietary--paid-games) for paid-game distribution patterns.
 
 ## Commercial, Proprietary & Paid Games

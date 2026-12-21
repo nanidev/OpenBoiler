@@ -40,6 +40,7 @@ fn build_manifest(archive_size: u64, blake3: String, sha256: String) -> RepoMani
             archive: "zip".to_owned(),
             exec: "Game.exe".to_owned(),
             args: vec!["--fullscreen".to_owned()],
+            inner_archive: None,
             torrent_url: None,
             magnet_uri: None,
             infohash_v1: None,

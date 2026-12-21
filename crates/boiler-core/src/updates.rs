@@ -85,6 +85,7 @@ mod tests {
                 archive: "tar.zst".into(),
                 exec: "e".into(),
                 args: vec![],
+                inner_archive: None,
                 torrent_url: None,
                 magnet_uri: None,
                 infohash_v1: None,

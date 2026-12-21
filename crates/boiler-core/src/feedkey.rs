@@ -214,16 +214,24 @@ impl BundleReport {
     }
 }
 
-/// Infer the archive format tag from a file name (`tar.zst`, `zip`, ...).
+/// Infer the archive format tag from a file name (`tar.zst`, `zip`, `7z`, ...).
+/// Single-file portable executables and AppImages map to `"binary"`: they are
+/// installed as-is (digest-verified copy) instead of being extracted.
 fn infer_archive_tag(file: &Path) -> String {
     let name = file
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    for tag in ["tar.zst", "tar.gz", "tgz", "tar.xz", "zip", "appimage"] {
+    for tag in [
+        "tar.zst", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "7z", "zip", "jar",
+    ] {
         if name.ends_with(&format!(".{tag}")) {
             return tag.to_owned();
         }
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".appimage") || lower.ends_with(".exe") {
+        return "binary".to_owned();
     }
     name.rsplit('.').next().unwrap_or("bin").to_owned()
 }
@@ -306,6 +314,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
                 archive: infer_archive_tag(&art.file_path),
                 exec,
                 args: Vec::new(),
+                inner_archive: None,
                 torrent_url: opts.torrent_url.clone(),
                 magnet_uri: opts.magnet_uri.clone(),
                 infohash_v1: None,
@@ -394,6 +403,16 @@ fn render_publish_doc(opts: &BundleOptions, pubkey: &str, fingerprint: &str) -> 
          - `checksums.txt` - BLAKE3/SHA-256 digests of every artifact.\n\
          - your artifact archives - upload them next to the manifest or anywhere\n\
            the URLs in the manifest point to.\n\n\
+          ## Supported packaging formats (no repackaging needed)\n\n\
+          Ship any standard archive and clients extract it safely: `.zip`,\n\
+          `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.zst`, `.tar.xz`/`.txz`,\n\
+          `.tar.bz2`/`.tbz2`, and `.7z`. A single verified portable executable\n\
+          (`.exe`, Linux ELF) or `.AppImage` can be published directly with\n\
+          `\"archive\": \"binary\"` - it is digest-verified and copied into the\n\
+          install directory as-is. Bundles that wrap an inner archive (e.g.\n\
+          a platform zip inside a universal bundle) may declare\n\
+          `\"inner_archive\": \"<path/inside/outer.zip>\"`; it unpacks behind the\n\
+          same path-boundary guards.\n\n\
          ## Publisher identity\n\n\
          Public key (base64, publish out-of-band so clients can pin it):\n\n\
          \t{pubkey}\n\n\
@@ -500,6 +519,25 @@ pub fn verify_feed_bundle(
                     )
                 },
             });
+
+            // Single-file binary artifacts are copied into the install root at
+            // their declared exec path: catch traversal/absolute escapes here
+            // so publishers find them before anything ships.
+            if target.is_binary() {
+                let exec_ok = target.validate_binary_exec().is_ok();
+                checks.push(FeedCheck {
+                    name: format!("binary-exec/{}", game.id),
+                    ok: exec_ok,
+                    detail: if exec_ok {
+                        target.exec.clone()
+                    } else {
+                        format!(
+                            "target '{key}' of '{}' declares an unsafe binary exec path: {}",
+                            game.id, target.exec
+                        )
+                    },
+                });
+            }
 
             // When the archive sits beside the manifest, re-digest and compare.
             let file_name = target.url.rsplit('/').next().unwrap_or_default().to_owned();
@@ -626,6 +664,7 @@ mod tests {
                         archive: "tar.zst".to_owned(),
                         exec: "bin/g".to_owned(),
                         args: vec![],
+                        inner_archive: None,
                         torrent_url: None,
                         magnet_uri: None,
                         infohash_v1: None,

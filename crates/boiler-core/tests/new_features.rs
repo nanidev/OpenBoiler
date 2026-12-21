@@ -40,6 +40,7 @@ fn artifact(torrent_url: Option<&str>, magnet: Option<&str>) -> TargetArtifact {
         archive: "zip".to_owned(),
         exec: "Game.exe".to_owned(),
         args: vec![],
+        inner_archive: None,
         torrent_url: torrent_url.map(|s| s.to_owned()),
         magnet_uri: magnet.map(|s| s.to_owned()),
         infohash_v1: None,

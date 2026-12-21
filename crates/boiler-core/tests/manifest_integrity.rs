@@ -14,6 +14,7 @@ fn sample_manifest() -> RepoManifest {
             archive: "zip".to_owned(),
             exec: "Game.exe".to_owned(),
             args: vec![],
+            inner_archive: None,
             torrent_url: None,
             magnet_uri: None,
             infohash_v1: None,
