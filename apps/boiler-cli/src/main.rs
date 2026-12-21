@@ -570,6 +570,7 @@ fn cmd_launch_dry_run(root: &Path, game_id: &str, json_only: bool) -> Result<()>
             env,
             wine_prefix,
             cwd,
+            runner_program: None,
         };
         return print_launch_plan(root, game_id, &plan, "local import", None, json_only);
     }

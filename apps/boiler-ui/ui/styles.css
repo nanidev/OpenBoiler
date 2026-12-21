@@ -685,3 +685,38 @@ input[type="radio"]:checked {
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: none; box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px rgba(59, 130, 246, 0.55); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
 body[data-theme="light"] input[type="checkbox"], body[data-theme="light"] input[type="radio"] { background-color: #ffffff; border-color: rgba(100, 116, 139, 0.4); }
+/* Catalog filter bar (playability pills + genre/sort selects + live count) */
+.filter-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+button.filter-pill {
+  all: unset;
+  cursor: pointer;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+button.filter-pill:hover { color: var(--text); border-color: var(--accent); }
+button.filter-pill.active { background: rgba(78, 168, 222, 0.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.compact-select {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+#filter-count { margin-left: auto; }
+
+/* External "Get Installer" link styled as a secondary button (opens via the
+   validated open_external_url gate, never an in-app download). */
+a.ext-link { text-decoration: none; color: var(--text); }
+a.ext-link:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Runners & Runtimes Quick Setup Guide rows (Settings + modal) */
+.guide-row { align-items: center; margin-bottom: 8px; }
+.guide-row h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#runner-guide .row { background: var(--panel-2); border: 1px solid var(--border); box-shadow: none; margin-bottom: 6px; padding: 8px 12px; }

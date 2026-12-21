@@ -99,6 +99,19 @@ struct CatalogGame {
     availability_status: String,
     /// Human-readable note about when/how the artifact was last checked.
     availability_note: Option<String>,
+    /// Playability label of the native host target ("1-click install",
+    /// "via Java", "external installer"); `None` when no native target exists.
+    playability: Option<String>,
+    /// Cross-platform fallback surfaced when the native target is missing or
+    /// unverified and a runner for it is detected on this host (e.g. a verified
+    /// `windows-x86_64` target on Linux with Wine/Umu → "via Wine/Proton").
+    fallback_target: Option<String>,
+    /// Playability label of the fallback target.
+    fallback_playability: Option<String>,
+    /// Download URL of the fallback artifact (for the external-link gate).
+    fallback_url: Option<String>,
+    /// Byte size of the fallback artifact.
+    fallback_size: Option<u64>,
 }
 
 /// A fetched + verified catalog for one source.
@@ -289,6 +302,45 @@ fn snapshot_from(
                     None => ("unknown".to_owned(), None),
                 })
                 .unwrap_or_else(|| ("unknown".to_owned(), None));
+            let playability = entry.targets.get(&target).map(|t| {
+                boiler_core::resolve_playability(t, &target, &target)
+                    .label()
+                    .to_owned()
+            });
+            // Cross-platform compatibility fallback: when the native target is
+            // missing or not digest-verified, surface a verified artifact for a
+            // *different* OS only when this host has a runner for it (Wine/Umu
+            // on Linux, WSL2 on Windows). Never fabricated — the fallback
+            // target must itself be `availability.status == "verified"`.
+            let native_ok = entry
+                .targets
+                .get(&target)
+                .is_some_and(boiler_core::artifact_is_verified);
+            let mut fallback_target = None;
+            let mut fallback_playability = None;
+            let mut fallback_url = None;
+            let mut fallback_size = None;
+            if !native_ok {
+                let candidate = if target.starts_with("linux") && runner::wine_available() {
+                    Some(("windows-x86_64", boiler_core::Playability::ViaWine))
+                } else if target.starts_with("windows") && runner::wsl_available() {
+                    Some(("linux-x86_64", boiler_core::Playability::ViaWsl))
+                } else {
+                    None
+                };
+                if let Some((key, playability_kind)) = candidate {
+                    if let Some(t) = entry
+                        .targets
+                        .get(key)
+                        .filter(|t| boiler_core::artifact_is_verified(t))
+                    {
+                        fallback_target = Some(key.to_owned());
+                        fallback_playability = Some(playability_kind.label().to_owned());
+                        fallback_url = Some(t.url.clone());
+                        fallback_size = Some(t.size);
+                    }
+                }
+            }
             CatalogGame {
                 entry,
                 source_id: source.source_id.clone(),
@@ -296,6 +348,11 @@ fn snapshot_from(
                 signature_verified,
                 availability_status,
                 availability_note,
+                playability,
+                fallback_target,
+                fallback_playability,
+                fallback_url,
+                fallback_size,
             }
         })
         .collect();
@@ -452,6 +509,10 @@ async fn install_game(
     state: tauri::State<'_, TransferRegistry>,
     source_id: String,
     game_id: String,
+    // Optional explicit target key for runner-fallback installs (e.g. a
+    // verified `windows-x86_64` build installed on Linux via Wine/Proton).
+    // `None` resolves the native host target as before.
+    target: Option<String>,
 ) -> Result<InstallRecord, String> {
     // Live cancellation handle shared with queue_pause/queue_cancel. Claiming
     // the id atomically rejects a second install for the same game while its
@@ -491,11 +552,30 @@ async fn install_game(
                 fail_early(format!("game '{game_id}' not found in verified manifest"))
             })?;
 
-        let target = host_target();
+        // Runner-fallback installs pass an explicit target key; everything else
+        // resolves the native host target. The verified-artifact guard below
+        // applies to whichever target is chosen.
+        let target = match target {
+            Some(t) if !t.trim().is_empty() => t,
+            _ => host_target(),
+        };
         if !game.targets.contains_key(&target) {
             return Err(fail_early(format!(
                 "no target '{target}' for game '{game_id}'"
             )));
+        }
+        // Hard guard: never enqueue an in-app download/digest check for a
+        // target that was never confirmed against a real artifact (empty or
+        // missing BLAKE3, availability != "verified"). The UI renders these as
+        // external "Get Installer" links; this is defense in depth so a stale
+        // renderer can never trigger `BLAKE3 digest mismatch: expected , got …`.
+        if let Some(t) = game.targets.get(&target) {
+            if !boiler_core::artifact_is_verified(t) {
+                return Err(fail_early(format!(
+                    "'{game_id}' has no digest-verified artifact for '{target}' — \
+                     use the official download page instead of in-app install"
+                )));
+            }
         }
 
         // Refresh the placeholder row with the real artifact size and transport.
@@ -1602,6 +1682,14 @@ fn detect_runners() -> Vec<runner::DetectedRunner> {
     runner::detect_runners()
 }
 
+/// Structured runner/runtime capability report for the Settings "Runners &
+/// Runtimes Quick Setup Guide" and catalog playability badges: live Detected /
+/// Not-Installed status per relevant runtime on this host OS.
+#[tauri::command]
+fn runner_capabilities() -> Vec<runner::RunnerCapability> {
+    runner::runner_capabilities()
+}
+
 #[tauri::command]
 fn disk_usage(game_id: String) -> Result<install::DiskUsage, String> {
     install::disk_usage_report(&effective_games_root(), &game_id).map_err(|e| e.to_string())
@@ -2016,6 +2104,7 @@ fn main() {
             get_runner_overrides,
             set_runner_overrides,
             detect_runners,
+            runner_capabilities,
             disk_usage,
             backup_prefix,
             clear_shader_cache,

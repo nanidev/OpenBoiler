@@ -84,6 +84,12 @@ pub struct LaunchPlan {
     /// field existed.
     #[serde(default)]
     pub cwd: Option<PathBuf>,
+    /// Name of an external program this plan depends on that must resolve on
+    /// PATH (or as a file) at pre-flight time - e.g. `"java"` for `.jar` game
+    /// launches. `None` means the planned program is self-contained. Optional
+    /// and additive: plans serialized before this field existed still parse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner_program: Option<String>,
 }
 
 impl LaunchPlan {
@@ -92,7 +98,21 @@ impl LaunchPlan {
     /// PATH, and any PROTONPATH override must point at an existing directory.
     pub fn preflight(&self) -> Result<()> {
         match self.profile {
-            RunnerProfile::Native => Ok(()),
+            RunnerProfile::Native => {
+                // Native plans are normally ready, except Java-backed `.jar`
+                // launches which depend on an external `java` runtime.
+                if let Some(prog) = &self.runner_program {
+                    let resolved =
+                        find_on_path(prog).is_some() || Path::new(&self.program).is_file();
+                    if !resolved {
+                        return Err(CoreError::RunnerMissing {
+                            profile: self.profile.to_string(),
+                            program: prog.clone(),
+                        });
+                    }
+                }
+                Ok(())
+            }
             RunnerProfile::Umu | RunnerProfile::Wine => {
                 if find_on_path(&self.program).is_none() {
                     return Err(CoreError::RunnerMissing {
@@ -184,6 +204,31 @@ pub fn plan_launch_with_overrides(
             let mut env = BTreeMap::new();
             let mut args = record.args.clone();
             apply_overrides(&mut env, &mut args, overrides, gamescope_args(overrides));
+            // `.jar` artifacts launch through the Java runtime: `java -jar ...`.
+            // The resolved interpreter (PATH or JAVA_HOME) becomes the program;
+            // when no JDK/JRE is installed we still plan `java` so pre-flight
+            // reports a typed RunnerMissing error instead of a spawn failure.
+            let is_jar = record.exec.to_ascii_lowercase().ends_with(".jar");
+            if is_jar {
+                let java = find_java();
+                let program = java
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "java".to_owned());
+                args.splice(
+                    0..0,
+                    ["-jar".to_owned(), exec_path.to_string_lossy().into_owned()],
+                );
+                return LaunchPlan {
+                    profile,
+                    program,
+                    args,
+                    env,
+                    wine_prefix: None,
+                    cwd: exec_path.parent().map(Path::to_path_buf),
+                    runner_program: Some("java".to_owned()),
+                };
+            }
             LaunchPlan {
                 profile,
                 program: exec_path.to_string_lossy().into_owned(),
@@ -194,6 +239,7 @@ pub fn plan_launch_with_overrides(
                 // lookups (e.g. SuperTuxKart's `../../../data`) resolve;
                 // fall back to the game install root when there is no parent.
                 cwd: exec_path.parent().map(Path::to_path_buf),
+                runner_program: None,
             }
         }
         RunnerProfile::Umu => {
@@ -216,6 +262,7 @@ pub fn plan_launch_with_overrides(
                 env,
                 wine_prefix: Some(isolated_prefix(games_root, &record.game_id)),
                 cwd: Some(games_root.join(&record.game_id)),
+                runner_program: None,
             }
         }
         RunnerProfile::Wine => {
@@ -233,6 +280,7 @@ pub fn plan_launch_with_overrides(
                 env,
                 wine_prefix: Some(isolated_prefix(games_root, &record.game_id)),
                 cwd: Some(games_root.join(&record.game_id)),
+                runner_program: None,
             }
         }
     }
@@ -526,6 +574,217 @@ pub fn runner_diagnostics() -> Vec<RunnerCheck> {
     }
 
     checks
+}
+
+/// Locate a Java runtime: `java`/`java.exe` on PATH first, then
+/// `$JAVA_HOME/bin/java(.exe)`. Used for `.jar`-based game launches and the
+/// runner capability report.
+pub fn find_java() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["java.exe", "java"]
+    } else {
+        &["java"]
+    };
+    for name in names {
+        if let Some(path) = find_on_path(name) {
+            return Some(path);
+        }
+    }
+    if let Ok(home) = std::env::var("JAVA_HOME") {
+        if !home.trim().is_empty() {
+            for name in names {
+                let candidate = Path::new(&home).join("bin").join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// One runner/runtime capability row for the Settings "Runners & Runtimes"
+/// guide and catalog playability badges. `detected` reflects a live probe of
+/// this host; `unlocks`/`get_url` are static guidance rendered by the UI.
+#[derive(Debug, Clone, Serialize)]
+pub struct RunnerCapability {
+    /// Stable machine key (e.g. `"wine"`, `"java"`, `"wsl"`).
+    pub id: String,
+    /// Human label shown in the guide.
+    pub name: String,
+    /// True when the runtime/runner was found on this host right now.
+    pub detected: bool,
+    /// Resolved binary path when detected.
+    pub resolved_path: Option<String>,
+    /// What installing this unlocks (one concise sentence).
+    pub unlocks: String,
+    /// Official download page (https), opened via the UI's external-link gate.
+    pub get_url: &'static str,
+}
+
+/// Probe every runner/runtime relevant to the current host OS and return a
+/// structured capability report for the Settings guide + catalog playability
+/// fallbacks. Pure detection: nothing is installed or executed beyond PATH
+/// lookups and `JAVA_HOME`/standard-location checks.
+pub fn runner_capabilities() -> Vec<RunnerCapability> {
+    // (id, name, candidate programs, unlocks, get_url)
+    #[cfg(target_os = "linux")]
+    let table: &[(&str, &str, &[&str], &str, &str)] = &[
+        (
+            "umu",
+            "Umu Launcher (umu-run)",
+            &["umu-run"],
+            "Runs Windows (.exe) games with an isolated Wine/Proton prefix - zero manual config.",
+            "https://github.com/Open-Wine-Components/umu-launcher",
+        ),
+        (
+            "wine",
+            "Wine",
+            &["wine", "wine64"],
+            "Runs Windows (.exe) games directly through the system Wine layer.",
+            "https://www.winehq.org",
+        ),
+        (
+            "java",
+            "Java Runtime (OpenJDK)",
+            &[],
+            "Launches .jar games (FreeCol, TripleA, ...) via `java -jar` automatically.",
+            "https://adoptium.net",
+        ),
+        (
+            "dosbox",
+            "DOSBox / DOSBox-X",
+            &["dosbox", "dosbox-x"],
+            "Runs classic DOS-era game builds.",
+            "https://dosbox-x.com",
+        ),
+        (
+            "scummvm",
+            "ScummVM",
+            &["scummvm"],
+            "Runs classic point-and-click adventure engine games.",
+            "https://www.scummvm.org",
+        ),
+        (
+            "gamescope",
+            "gamescope",
+            &["gamescope"],
+            "Micro-compositor wrapper for fullscreen/FPS-capped Linux gaming sessions.",
+            "https://github.com/ValveSoftware/gamescope",
+        ),
+        (
+            "mangohud",
+            "MangoHud",
+            &["mangohud"],
+            "In-game FPS/performance overlay (enabled per game in Configure).",
+            "https://github.com/mangohud/MangoHud",
+        ),
+    ];
+    #[cfg(target_os = "windows")]
+    let table: &[(&str, &str, &[&str], &str, &str)] = &[
+        ("wsl", "Windows Subsystem for Linux (WSL2)", &["wsl.exe"],
+         "Runs verified Linux (.tar.*/AppImage) game builds inside WSL2 when no native Windows build exists.",
+         "https://learn.microsoft.com/windows/wsl/install"),
+        ("sevenzip", "7-Zip", &[],
+         "Unpacks NSIS `.exe` installer containers (AssaultCube, Naev, ...) 1-click without running setup wizards.",
+         "https://www.7-zip.org"),
+        ("java", "Java Runtime (OpenJDK)", &[],
+         "Launches .jar games (FreeCol, TripleA, ...) via `java -jar` automatically.",
+         "https://adoptium.net"),
+        ("dosbox", "DOSBox / DOSBox-X", &["dosbox", "dosbox-x"],
+         "Runs classic DOS-era game builds.",
+         "https://dosbox-x.com"),
+        ("scummvm", "ScummVM", &["scummvm"],
+         "Runs classic point-and-click adventure engine games.",
+         "https://www.scummvm.org"),
+    ];
+    #[cfg(target_os = "macos")]
+    let table: &[(&str, &str, &[&str], &str, &str)] = &[
+        (
+            "wine",
+            "Wine / Whisky / CrossOver",
+            &["wine64", "wine", "whisky", "crossover"],
+            "Runs Windows (.exe) game builds through a Wine-compatible layer.",
+            "https://getwhisky.app",
+        ),
+        (
+            "java",
+            "Java Runtime (OpenJDK)",
+            &[],
+            "Launches .jar games (FreeCol, TripleA, ...) via `java -jar` automatically.",
+            "https://adoptium.net",
+        ),
+        (
+            "dosbox",
+            "DOSBox-X",
+            &["dosbox-x", "dosbox"],
+            "Runs classic DOS-era game builds.",
+            "https://dosbox-x.com",
+        ),
+        (
+            "scummvm",
+            "ScummVM",
+            &["scummvm"],
+            "Runs classic point-and-click adventure engine games.",
+            "https://www.scummvm.org",
+        ),
+    ];
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    let table: &[(&str, &str, &[&str], &str, &str)] = &[];
+
+    table
+        .iter()
+        .map(|(id, name, programs, unlocks, get_url)| {
+            let resolved = resolve_capability(id, programs);
+            RunnerCapability {
+                id: (*id).to_owned(),
+                name: (*name).to_owned(),
+                detected: resolved.is_some(),
+                resolved_path: resolved.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                unlocks: (*unlocks).to_owned(),
+                get_url,
+            }
+        })
+        .collect()
+}
+
+/// Resolve one capability row's binary: special-cased runtimes first (Java via
+/// PATH/JAVA_HOME, 7-Zip via standard locations, WSL via System32), then a
+/// plain PATH scan over the candidate program names.
+fn resolve_capability(id: &str, programs: &[&str]) -> Option<PathBuf> {
+    match id {
+        "java" => find_java(),
+        "sevenzip" => crate::extract::find_sevenz(),
+        "wsl" => {
+            if let Some(path) = find_on_path("wsl.exe") {
+                return Some(path);
+            }
+            let system32 = Path::new(r"C:\Windows\System32").join("wsl.exe");
+            system32.is_file().then_some(system32)
+        }
+        _ => programs.iter().find_map(|p| find_on_path(p)),
+    }
+}
+
+/// True when a Wine/Proton layer (umu-run or wine) is available on this host -
+/// the gate for "Playable via Wine/Proton" fallbacks of Windows targets.
+pub fn wine_available() -> bool {
+    cfg!(target_os = "linux")
+        && (find_on_path("umu-run").is_some()
+            || find_on_path("wine").is_some()
+            || find_on_path("wine64").is_some())
+}
+
+/// True when WSL2 (`wsl.exe`) is available on this Windows host - the gate for
+/// "Playable via WSL2" fallbacks of Linux targets.
+pub fn wsl_available() -> bool {
+    cfg!(target_os = "windows") && resolve_capability("wsl", &["wsl.exe"]).is_some()
+}
+
+/// True when a Java runtime is available (PATH or JAVA_HOME) - the gate for
+/// `.jar` game launches and Java-tagged playability.
+pub fn java_available() -> bool {
+    find_java().is_some()
 }
 
 #[cfg(test)]

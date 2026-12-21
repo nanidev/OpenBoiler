@@ -144,9 +144,11 @@ pub struct TargetArtifact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
     /// Archive format tag. One of `zip`, `jar`, `tar`, `tar.gz`/`tgz`,
-    /// `tar.zst`, `tar.xz`/`txz`, `tar.bz2`/`tbz2`, `7z`, or `binary` for a
-    /// single verified portable executable / AppImage that is copied into the
-    /// install directory as-is (no archive extraction).
+    /// `tar.zst`, `tar.xz`/`txz`, `tar.bz2`/`tbz2`, `7z`, `nsis` for an NSIS
+    /// `.exe` installer container that is unpacked with the external 7-Zip CLI
+    /// (never executed), or `binary` for a single verified portable executable
+    /// / AppImage that is copied into the install directory as-is (no archive
+    /// extraction).
     pub archive: String,
     pub exec: String,
     #[serde(default)]
@@ -274,6 +276,72 @@ pub fn host_target() -> String {
         ("macos", "x86_64") => "macos-x86_64".to_owned(),
         (os, arch) => format!("{os}-{arch}"),
     }
+}
+
+/// How a catalog artifact can be played on the current host. Drives the
+/// catalog filter pills and the Install vs "Get Installer" button decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Playability {
+    /// Native verified target for the host OS: one-click digest-verified install.
+    OneClick,
+    /// Windows target on a Linux host with Wine/Umu detected ("via Wine/Proton").
+    ViaWine,
+    /// Linux target surfaced on a Windows host with WSL2 available.
+    ViaWsl,
+    /// Verified `.jar` artifact that launches through the Java runtime.
+    Java,
+    /// Official download link never confirmed against a real artifact digest:
+    /// external installer only — in-app install/digest checks must never run.
+    External,
+}
+
+impl Playability {
+    /// True when an in-app digest-verified install is meaningful for this
+    /// playability (everything except [`Playability::External`]).
+    pub fn installable_in_app(&self) -> bool {
+        !matches!(self, Playability::External)
+    }
+
+    /// Short label rendered next to catalog badges ("via Wine/Proton", …).
+    pub fn label(&self) -> &'static str {
+        match self {
+            Playability::OneClick => "1-click install",
+            Playability::ViaWine => "via Wine/Proton",
+            Playability::ViaWsl => "Playable via WSL2",
+            Playability::Java => "via Java",
+            Playability::External => "external installer",
+        }
+    }
+}
+
+/// True when the artifact was confirmed live with matching digests and carries
+/// a real BLAKE3 digest (an empty digest can never pass verification).
+pub fn artifact_is_verified(artifact: &TargetArtifact) -> bool {
+    !artifact.blake3.is_empty()
+        && artifact
+            .availability
+            .as_ref()
+            .is_some_and(|a| a.status == "verified")
+}
+
+/// Resolve how `artifact` (declared for manifest target `target_key`) can be
+/// played on the host OS `host`. Unverified/empty-digest artifacts are always
+/// [`Playability::External`]; otherwise Wine/WSL fallbacks and Java `.jar`
+/// launches are detected live on this host.
+pub fn resolve_playability(artifact: &TargetArtifact, target_key: &str, host: &str) -> Playability {
+    if !artifact_is_verified(artifact) {
+        return Playability::External;
+    }
+    if host.starts_with("linux") && target_key.starts_with("windows") && runner::wine_available() {
+        return Playability::ViaWine;
+    }
+    if host.starts_with("windows") && target_key.starts_with("linux") && runner::wsl_available() {
+        return Playability::ViaWsl;
+    }
+    if artifact.exec.to_ascii_lowercase().ends_with(".jar") {
+        return Playability::Java;
+    }
+    Playability::OneClick
 }
 
 #[cfg(test)]

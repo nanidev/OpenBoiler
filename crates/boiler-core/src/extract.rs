@@ -174,7 +174,9 @@ fn sniff_is_zip(archive_path: &Path) -> Result<bool> {
 /// Extract an archive file into `dest`, enforcing path boundaries and
 /// rejecting symlinks/hardlinks. Format is inferred from the `archive` hint
 /// (`zip`, `jar`, `tar`, `tar.gz`/`tgz`, `tar.zst`, `tar.xz`/`txz`,
-/// `tar.bz2`/`tbz2`, `7z`) with a filename-suffix and magic-byte fallback.
+/// `tar.bz2`/`tbz2`, `7z`, `nsis`) with a filename-suffix and magic-byte
+/// fallback. The explicit `nsis` hint unpacks NSIS `.exe` installer containers
+/// with the external 7-Zip CLI (never by executing the installer).
 /// `.jar` archives are ZIP containers, not tarballs. `"binary"` artifacts are
 /// single portable executables/AppImages installed by [`crate::install`] and
 /// never reach this function; the explicit error below is defense in depth.
@@ -187,6 +189,9 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
              installed directly, not archive-extracted"
                 .to_owned(),
         ));
+    }
+    if hint == "nsis" {
+        return extract_nsis(archive_path, dest);
     }
     if is_zip_hint(&hint) || sniff_is_zip(archive_path)? {
         extract_zip(archive_path, dest)
@@ -244,6 +249,113 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
             ))))
         }
     }
+}
+
+/// Locate a usable 7-Zip command-line binary (`7z` / `7za` / `7zz`) for safely
+/// unpacking NSIS `.exe` installer containers. Checks PATH first, then the
+/// standard install locations per OS. Returns `None` when 7-Zip is not
+/// installed - callers surface that as "external installer" instead of failing
+/// silently or executing the installer wizard.
+pub fn find_sevenz() -> Option<PathBuf> {
+    for program in ["7z", "7za", "7zz"] {
+        if let Some(path) = crate::runner::find_on_path(program) {
+            return Some(path);
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(windows)]
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(base) = std::env::var(var) {
+            for program in ["7z.exe", "7za.exe"] {
+                candidates.push(PathBuf::from(&base).join("7-Zip").join(program));
+            }
+        }
+    }
+    #[cfg(unix)]
+    for dir in [
+        "/usr/bin",
+        "/usr/local/bin",
+        "/opt/homebrew/bin",
+        "/snap/bin",
+    ] {
+        for program in ["7z", "7za", "7zz"] {
+            candidates.push(Path::new(dir).join(program).to_path_buf());
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// True when the 7-Zip CLI is available for NSIS `.exe` unpacking. The catalog
+/// UI uses this to decide whether `"nsis"` targets stay one-click installable
+/// on this host or degrade to an external "Get Installer" link.
+pub fn sevenz_available() -> bool {
+    find_sevenz().is_some()
+}
+
+/// Remove any symlinks under `root` (recursively). 7-Zip can materialize
+/// symlink entries from exotic containers; game content never needs them and
+/// removing the links themselves (never following them) keeps the staging tree
+/// strictly inside the sandbox.
+fn strip_symlinks(root: &Path) -> std::io::Result<()> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else { continue };
+        if ft.is_symlink() {
+            std::fs::remove_file(&path)?;
+        } else if ft.is_dir() {
+            strip_symlinks(&path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Unpack an NSIS `.exe` installer container into `dest` **without executing
+/// it**: the verified installer bytes are treated purely as a data archive and
+/// opened with the external 7-Zip CLI (`7z x`), which understands NSIS's
+/// solid LZMA payload. This never runs third-party setup wizards - only a
+/// sandboxed unpack into the staging directory.
+///
+/// Post-conditions enforced here:
+/// - every symlink materialized by 7-Zip is removed (never followed);
+/// - `$PLUGINSDIR` (installer scaffolding, not game content) is deleted;
+/// - extraction failures surface as typed [`CoreError::Archive`] errors, and a
+///   missing 7-Zip CLI is reported explicitly so the UI can fall back to an
+///   external "Get Installer" link instead of a broken in-app install.
+fn extract_nsis(archive_path: &Path, dest: &Path) -> Result<()> {
+    let sevenz = find_sevenz().ok_or_else(|| {
+        CoreError::Archive(
+            "NSIS installer unpacking requires the 7-Zip command-line tool \
+         (install 7-Zip from https://www.7-zip.org, or download the game manually)"
+                .to_owned(),
+        )
+    })?;
+    let status = std::process::Command::new(&sevenz)
+        .args(["x", "-y", "-bso0", "-bsp0"])
+        .arg(format!("-o{}", dest.display()))
+        .arg(archive_path)
+        .status()
+        .map_err(|e| {
+            CoreError::Archive(format!("failed to run 7-Zip ({}): {e}", sevenz.display()))
+        })?;
+    if !status.success() {
+        return Err(CoreError::Archive(format!(
+            "7-Zip could not unpack NSIS installer {} (exit {status})",
+            archive_path.display()
+        )));
+    }
+    // Defense in depth: 7-Zip refuses `..` entries itself, but never trust an
+    // external tool with the sandbox boundary - drop symlinks and installer
+    // scaffolding before anything is installed from this tree.
+    strip_symlinks(dest)?;
+    let pluginsdir = dest.join("$PLUGINSDIR");
+    if pluginsdir.is_dir() {
+        std::fs::remove_dir_all(&pluginsdir)?;
+    }
+    Ok(())
 }
 
 /// Extract a `.7z` container into `dest`. Pure-Rust decoder; every entry goes

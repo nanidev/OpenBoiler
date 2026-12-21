@@ -709,7 +709,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer (no portable zip); OpenBoiler's extractor does not install .exe setup files, so this target is listed for reference and manual installation."
+            "note": "External installer: upstream publishes Windows only as a bare .exe setup wizard; the official GitHub release asset is offered instead."
           }
         }
       }
@@ -992,15 +992,15 @@
         "windows-x86_64": {
           "url": "https://github.com/assaultcube/AC/releases/download/v1.3.0.2/AssaultCube_v1.3.0.2_LockdownEdition.exe",
           "size": 48253246,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "blake3": "0361484ed8686ae31b48c0f47c46a10d3fc485d67d5576bb8b04800e193d5223",
+          "sha256": "77eff4497232562eeb1862f97d484777202e8ac42c411093a821234045ee61a5",
+          "archive": "nsis",
+          "exec": "bin_win32/ac_client.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "NSIS installer; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24. OpenBoiler extracts it with an external 7-Zip CLI into a sandboxed staging directory (no setup wizard is executed); install 7-Zip or use the official download page if extraction is unavailable."
           }
         },
         "linux-x86_64": {
@@ -1185,7 +1185,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. LibreQuake is a Quake 1 content mod; the self-contained launcher here is vkQuake \u2014 drop the LibreQuake lite pak into id1/ after install."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. LibreQuake is a Quake 1 content mod; the self-contained launcher here is vkQuake — drop the LibreQuake lite pak into id1/ after install."
           }
         }
       }
@@ -1217,7 +1217,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "verified",
-            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Freedoom is a Doom content mod; the self-contained launcher here is dsda-doom \u2014 point it at freedoom1/2.wad after install."
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Freedoom is a Doom content mod; the self-contained launcher here is dsda-doom — point it at freedoom1/2.wad after install."
           }
         },
         "macos-aarch64": {
@@ -1313,7 +1313,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/TeamForbiddenLLC/warfork-qfusion/releases",
+          "url": "https://github.com/ilovelamp1337/qfusion-warfork/releases",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1323,7 +1323,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream distributes Warfork primarily through Steam and its download page; the GitHub repository publishes source tags without portable release assets, so this target is listed for reference and manual installation."
+            "note": "External installer: Warfork's qfusion engine builds are community-hosted on GitHub releases; the official download page is offered instead."
           }
         }
       }
@@ -1507,7 +1507,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+            "note": "External installer: upstream publishes Windows only as a bare .exe setup wizard; the official GitHub release asset is offered instead."
           }
         },
         "linux-x86_64": {
@@ -1639,17 +1639,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/FreeCol/freecol/releases/download/v1.2.0/FreeCol-1.2.0-windows.exe",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "url": "https://github.com/FreeCol/freecol/releases/download/latest/freecol-git-20261221.zip",
+          "size": 213564791,
+          "blake3": "29660ae62e360953716abcbfaa03908205d49a21af6877eb98a289c4f5382bd4",
+          "sha256": "042261810d8e112c2529b7b9e08273b554587b4d6eb493a4ef444c9273326fa7",
+          "archive": "zip",
+          "exec": "freecol-git-20261221/FreeCol.jar",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. Java-based game requiring a runtime."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "Portable zip; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24; launches via java -jar (Java runtime required)."
           }
         }
       }
@@ -1671,17 +1671,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/triplea-game/triplea/releases/download/2026-12.16.15931/TripleA_2026-12.16.15931_windows-64bit.exe",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "url": "https://github.com/triplea-game/triplea/releases/download/2026-12.16.15931/game-headed.zip",
+          "size": 43705605,
+          "blake3": "4b630a2248c5c0a78f67830bef081bfd2ff9a9ad7d351f1d62ec120a4115e632",
+          "sha256": "54940fef16684cc048c7891fb3a8e071d190e8be3ea3fb28ee16fce1f5d9e9db",
+          "archive": "zip",
+          "exec": "bin/game-headed-2026-12.16.15931.jar",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "Portable game-headed zip; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24; launches via java -jar (Java runtime required)."
           }
         },
         "macos-aarch64": {
@@ -1841,7 +1841,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://unknown-horizons.org/get-involved/download/",
+          "url": "https://github.com/unknown-horizons/unknown-horizons/releases/download/2019.1/Unknown-Horizons-2019.1.214-Setup-VC15-x86.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1851,7 +1851,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream distributes Windows installers through its download page (SourceForge-hosted) which block automated probes; this target is listed for reference and manual installation."
+            "note": "External installer: upstream's Windows build is an Inno Setup .exe (not NSIS), so OpenBoiler cannot extract it in-app; the official GitHub release asset is offered instead."
           }
         }
       }
@@ -1919,17 +1919,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/aburch/simutrans/releases",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
+          "url": "https://github.com/aburch/simutrans/releases/download/Nightly/simuwin64-SDL2-nightly.zip",
+          "size": 6367741,
+          "blake3": "c362b1785f826eca381d97decd11c5df43a9015542621dce191a63251c868a08",
+          "sha256": "e56bd3170347150b5f5d3e00739ae30875ab645a74d80d922599dd1f461150f0",
           "archive": "zip",
-          "exec": "",
+          "exec": "simutrans/simutrans.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes nightly Windows installers (.exe) through its download page and GitHub releases without portable zip archives; this target is listed for reference and manual installation."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "Portable nightly zip; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24; exec path confirmed inside the archive."
           }
         }
       }
@@ -2011,7 +2011,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/RigsOfRods/rigs-of-rods/releases",
+          "url": "https://github.com/RigsOfRods/rigs-of-rods/releases/download/2026.01/rigs-of-rods-2026.01.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2021,7 +2021,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+            "note": "External installer: upstream publishes Windows only as a bare .exe setup wizard; the official GitHub release asset is offered instead."
           }
         }
       }
@@ -2288,15 +2288,15 @@
         "windows-x86_64": {
           "url": "https://github.com/mana/mana/releases/download/v0.8.0/Mana-0.8.0-win64.exe",
           "size": 23486989,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "blake3": "cf192991bfe249c95f53bfca0baddb03004a6a6574223d7159d23a9d1cf81b64",
+          "sha256": "75da206b915ec1e5b39890a9d62b85e79cd3084b32ce2224d19a4e209ed89edc",
+          "archive": "nsis",
+          "exec": "mana.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "NSIS installer; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24. OpenBoiler extracts it with an external 7-Zip CLI into a sandboxed staging directory (no setup wizard is executed); install 7-Zip or use the official download page if extraction is unavailable."
           }
         },
         "linux-x86_64": {
@@ -2466,7 +2466,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/OoliteProject/oolite/releases",
+          "url": "https://github.com/OoliteProject/oolite/releases/download/1.92.1.0/OoliteInstall-1.92.1-win.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2476,7 +2476,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+            "note": "External installer: upstream ships Windows only as a large OoliteInstall .exe whose container format could not be confirmed for sandboxed extraction; the official GitHub release asset is offered instead."
           }
         },
         "linux-x86_64": {
@@ -2512,17 +2512,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/vegastrike/Vega-Strike-Engine-Source/releases",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "url": "https://github.com/vegastrike/Vega-Strike-Engine-Source/releases/download/v0.9.1/Vega-Strike_v0.9.1_Windows_10.0.20348_AMD64.exe",
+          "size": 8123875,
+          "blake3": "421878c6c3146ad3cb66d9fa6ff65d921080e75b0479c46dc508b9621d62744c",
+          "sha256": "64333e4d44e704c17720f7df3cd1537c92bc0b8e2962312940cb3fda1040ae28",
+          "archive": "nsis",
+          "exec": "bin/vegastrike.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "NSIS installer; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24. OpenBoiler extracts it with an external 7-Zip CLI into a sandboxed staging directory (no setup wizard is executed); install 7-Zip or use the official download page if extraction is unavailable."
           }
         },
         "linux-x86_64": {
@@ -2636,7 +2636,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/stuntrally/stuntrally/releases",
+          "url": "https://github.com/stuntrally/stuntrally/releases/download/2.7/StuntRally-2.7-installer.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2646,7 +2646,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+            "note": "External installer: upstream publishes Windows only as a large interactive .exe installer; the official GitHub release asset is offered instead."
           }
         },
         "linux-x86_64": {
@@ -2958,7 +2958,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://sourceforge.net/projects/chromium-bsu/files/Chromium%20B.S.U.%20Win32%20binary/",
+          "url": "https://sourceforge.net/projects/chromium-bsu/files/Chromium%20B.S.U.%20Win32%20binary/chromium-win32-0.9.11.zip/download",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2968,7 +2968,7 @@
           "availability": {
             "checked_unix": 1797881108,
             "status": "unverified",
-            "note": "External installer: the only upstream Windows binary is the 2008 chromium-0.9.13.2.exe setup wizard; no portable archive exists."
+            "note": "External installer: upstream's only Windows builds are a 2008 interactive .exe and an old portable zip on SourceForge; digests could not be confirmed from this environment, so the official download page is offered instead."
           }
         }
       }
@@ -3164,17 +3164,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/stepmania/stepmania/releases/download/v5.1.0a2/StepMania-5.1.0-alpha2-win32.exe",
-          "size": 52808388,
-          "blake3": "",
-          "sha256": "",
-          "archive": "exe",
-          "exec": "",
+          "url": "https://github.com/stepmania/stepmania/releases/download/v5.0.12/StepMania-5.0.12-win32.exe",
+          "size": 51790237,
+          "blake3": "7ec46bf7798f581b2786b9925af7ca97d63c93c290f0420f89fefa903b70cf99",
+          "sha256": "b3a6c5f70cc35fa5a756e489b545d495309b2abdc5efaa7a78abbacdc2aa8f2c",
+          "archive": "nsis",
+          "exec": "Program/StepMania.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+            "checked_unix": 1797889860,
+            "status": "verified",
+            "note": "NSIS installer; BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-24. OpenBoiler extracts it with an external 7-Zip CLI into a sandboxed staging directory (no setup wizard is executed); install 7-Zip or use the official download page if extraction is unavailable."
           }
         },
         "linux-x86_64": {
@@ -3238,7 +3238,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/",
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-Combined-2.1.12-20261130_130648-Setup.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -3248,7 +3248,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. The Windows release asset name rotates per build; see the v2.1.12 release page."
+            "note": "External installer: upstream publishes Windows only as a bare .exe setup wizard; the official GitHub release asset is offered instead."
           }
         },
         "linux-x86_64": {

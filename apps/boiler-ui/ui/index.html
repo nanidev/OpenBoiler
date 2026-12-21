@@ -36,6 +36,20 @@
 	<div id="banners"></div>
 
 	<section id="catalog-view" class="view active">
+	  <!-- Catalog filter bar: playability pills, genre select, sort, live count. -->
+	  <div id="catalog-filters" class="filter-bar">
+		<div id="playability-pills" class="pill-group" role="group" aria-label="Playability filter"></div>
+		<select id="genre-filter" class="compact-select" aria-label="Genre / tag filter">
+		  <option value="">All Genres</option>
+		</select>
+		<select id="sort-select" class="compact-select" aria-label="Sort order">
+		  <option value="featured">Featured (Seed Order)</option>
+		  <option value="az">A &#8594; Z</option>
+		  <option value="size">Download Size (Smallest First)</option>
+		</select>
+		<span id="filter-count" class="pill" title="Games matching the current filters"></span>
+		<button id="runner-guide-btn" class="btn secondary" type="button" title="Runners &amp; Runtimes Quick Setup Guide">Runner Setup Guide</button>
+	  </div>
 	  <div id="catalog-grid" class="grid"></div>
 	  <div id="empty-state" class="empty hidden">
 		<h2>No catalog games yet</h2>
@@ -239,6 +253,9 @@
 			<button id="detect-runners-btn" class="btn secondary" type="button">Re-detect runners</button>
 		  </div>
 		  <div id="preflight-results" class="dense"></div>
+		  <!-- Runners & Runtimes Quick Setup Guide: live detection badges + what each unlocks. -->
+		  <h3 class="section-title">Runners &amp; Runtimes Quick Setup Guide</h3>
+		  <div id="runner-guide" class="dense"><div class="meta">Loading…</div></div>
 		</form>
 	  </details>
 

@@ -25,6 +25,8 @@ const state = {
   pendingInstalls: new Set(), // gameIds whose install_game call is still starting (pre-queue.json window)
   pointerHeld: false,     // true while any mouse/touch button is pressed (see click-clobber guard)
   isWindows: false,       // host OS gate for Windows-only affordances (firewall UX)
+  catalogFilter: { playability: "all", genre: "", sort: "featured" },
+  runnerCaps: null,       // RunnerCapability[] from the backend (Settings guide + badges)
 };
 
 // Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
@@ -82,13 +84,143 @@ function allGames() {
   );
 }
 
+// ---------- catalog playability & filters ----------
+
+function hostTargetKey() {
+  return state.snapshots[0]?.host_target || "";
+}
+
+// The artifact the in-app Install button would fetch for this game: the native
+// host target, or a detected runner fallback (Wine/Proton on Linux, WSL2 on
+// Windows) when the native target is missing/unverified.
+function effectiveTarget(g) {
+  const host = hostTargetKey();
+  const native = (g.targets || {})[host] || null;
+  if (native && g.availability_status === "verified" && native.blake3) {
+    return { key: host, artifact: native, viaRunner: false };
+  }
+  if (g.fallback_target && g.fallback_url) {
+    const fb = (g.targets || {})[g.fallback_target] || null;
+    return { key: g.fallback_target, artifact: fb, viaRunner: true };
+  }
+  return null;
+}
+
+// True when no digest-verified in-app install exists: the card must offer an
+// external "Get Installer" link instead of ever enqueueing a download that
+// would fail with `BLAKE3 digest mismatch: expected , got ...`.
+function isExternalOnly(g) {
+  return effectiveTarget(g) === null;
+}
+
+// Official download URL for the external-installer flow (native target first,
+// then any declared target, so the button always has a real https link).
+function externalUrlFor(g) {
+  const host = hostTargetKey();
+  const native = (g.targets || {})[host];
+  if (native && /^https:\/\//i.test(native.url)) return native.url;
+  for (const t of Object.values(g.targets || {})) {
+    if (t && /^https:\/\//i.test(t.url)) return t.url;
+  }
+  return null;
+}
+
+// Genre buckets for the catalog genre dropdown: a game matches when any of its
+// tags contains one of the bucket keywords.
+const GENRE_KEYWORDS = {
+  "FPS": ["fps", "shooter", "arena", "deathmatch"],
+  "RTS": ["rts", "real-time strategy", "realtime strategy"],
+  "Strategy": ["strategy", "turn-based", "tbs", "4x", "wargame", "tower defense"],
+  "RPG / Roguelike": ["rpg", "roguelike", "roguelite", "role-playing"],
+  "Simulation": ["simulation", "sim", "tycoon", "city", "farming", "vehicle", "flight", "life"],
+  "Space": ["space", "sci-fi", "scifi", "astronomy", "orbit", "star"],
+  "Racing": ["racing", "race", "rally", "driving", "kart"],
+  "Platformer": ["platformer", "platform", "mario"],
+  "Sandbox / Puzzle": ["sandbox", "puzzle", "blocks", "physics", "minesweeper", "sokoban"],
+};
+
+function gameMatchesGenre(g, genre) {
+  if (!genre) return true;
+  const keywords = GENRE_KEYWORDS[genre] || [];
+  const tags = (g.tags || []).join(" ").toLowerCase();
+  return keywords.some((k) => tags.includes(k));
+}
+
+// Playability bucket for a game under the current filter semantics:
+// "oneclick" | "playable" (native verified incl. runner fallbacks) |
+// "external" (official link only). "installed" is orthogonal.
+function playabilityBucket(g) {
+  if (isInstalled(g.id)) return "installed";
+  const host = hostTargetKey();
+  const native = (g.targets || {})[host];
+  if (native && g.availability_status === "verified" && native.blake3) return "oneclick";
+  if (g.fallback_target && g.fallback_url) return "playable";
+  return "external";
+}
+
 function filteredGames() {
   const q = state.query.trim().toLowerCase();
-  if (!q) return allGames();
-  return allGames().filter((g) =>
-    [g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
-      .join(" ").toLowerCase().includes(q)
-  );
+  const f = state.catalogFilter;
+  let games = allGames().filter((g) => {
+    if (q && ![g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
+      .join(" ").toLowerCase().includes(q)) return false;
+    if (!gameMatchesGenre(g, f.genre)) return false;
+    const bucket = playabilityBucket(g);
+    switch (f.playability) {
+      case "oneclick": return bucket === "oneclick";
+      case "playable": return bucket === "oneclick" || bucket === "playable";
+      case "external": return bucket === "external";
+      case "installed": return bucket === "installed";
+      default: return true;
+    }
+  });
+  if (f.sort === "az") {
+    games = [...games].sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  } else if (f.sort === "size") {
+    const sizeOf = (g) => {
+      const t = effectiveTarget(g);
+      return t && t.artifact ? (t.artifact.size || Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+    };
+    games = [...games].sort((a, b) => sizeOf(a) - sizeOf(b));
+  }
+  return games;
+}
+
+// Live counts for the playability pills (computed over the query+genre-filtered
+// set so pill numbers stay consistent with what the user is looking at).
+function renderPlayabilityPills() {
+  const box = $("playability-pills");
+  if (!box) return;
+  const f = state.catalogFilter;
+  const q = state.query.trim().toLowerCase();
+  const base = allGames().filter((g) => {
+    if (q && ![g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
+      .join(" ").toLowerCase().includes(q)) return false;
+    return gameMatchesGenre(g, f.genre);
+  });
+  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0 };
+  for (const g of base) {
+    const b = playabilityBucket(g);
+    if (b === "oneclick") { counts.oneclick++; counts.playable++; }
+    else if (b === "playable") counts.playable++;
+    else if (b === "external") counts.external++;
+    else if (b === "installed") counts.installed++;
+  }
+  const pills = [
+    ["all", `All (${counts.all})`],
+    ["oneclick", `1-Click Install (${counts.oneclick})`],
+    ["playable", `Playable incl. Runners (${counts.playable})`],
+    ["external", `External Installer (${counts.external})`],
+    ["installed", `Installed (${counts.installed})`],
+  ];
+  box.innerHTML = pills.map(([key, label]) =>
+    `<button class="pill filter-pill${f.playability === key ? " active" : ""}" data-playfilter="${key}">${label}</button>`
+  ).join("");
+  box.querySelectorAll("[data-playfilter]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.catalogFilter.playability = btn.dataset.playfilter;
+      renderCatalog();
+    }));
 }
 
 function isInstalled(gameId) {
@@ -271,8 +403,46 @@ function gameStatusPill(gameId) {
 
 // ---------- rendering ----------
 
+// Primary card action: digest-verified in-app Install, or an external
+// "Get Installer" link for unverified/empty-digest targets (never enqueue a
+// download that would trip `BLAKE3 digest mismatch: expected , got ...`).
+function primaryInstallButton(g) {
+  if (isInstalled(g.id)) return '<span class="pill green">&#x2713; installed</span>';
+  const eff = effectiveTarget(g);
+  if (!eff) {
+    const url = externalUrlFor(g);
+    const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
+    return url
+      ? `<a class="btn secondary ext-link" href="${escapeHtml(url)}"${note}>Get Installer &#8599;</a>`
+      : '<button class="btn" disabled title="No download link available">Install</button>';
+  }
+  const via = eff.viaRunner && g.fallback_playability
+    ? ` title="${escapeHtml(g.fallback_playability)}: ${escapeHtml(eff.key)} build installed and launched through the detected runner"`
+    : "";
+  return `<button class="btn" data-install="${escapeHtml(g.id)}"${via}>Install</button>`;
+}
+
+// Small badge describing how this game plays on the current host.
+function playabilityPill(g) {
+  if (g.playability === "external installer") return '<span class="pill amber">external installer</span>';
+  if (g.playability === "via Java") return '<span class="pill" title="Launches via java -jar (Java runtime required)">via Java</span>';
+  if (g.fallback_playability) {
+    const label = g.fallback_playability === "via Wine/Proton" ? "Wine/Proton" : "WSL2";
+    return `<span class="pill green" title="${escapeHtml(g.fallback_playability)} (${escapeHtml(g.fallback_target || "")})">&#x2713; ${escapeHtml(label)}</span>`;
+  }
+  if (g.playability === "1-click install") return '<span class="pill green">supported</span>';
+  return g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>';
+}
+
 function renderCatalog() {
   const games = filteredGames();
+  renderPlayabilityPills();
+  const total = allGames().length;
+  const countEl = $("filter-count");
+  if (countEl) {
+    countEl.textContent = `Showing ${games.length} of ${total} games`;
+    countEl.classList.toggle("hidden", total === 0);
+  }
   const grid = $("catalog-grid");
   $("empty-state").classList.toggle("hidden", games.length > 0);
   grid.classList.toggle("grid", state.mode === "shelf");
@@ -294,11 +464,9 @@ function renderCatalog() {
           <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
           <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
           <div class="card-actions">
-            ${isInstalled(g.id)
-              ? '<span class="pill green">&#x2713; installed</span>'
-              : `<button class="btn" data-install="${escapeHtml(g.id)}" ${g.supported_target ? "" : "disabled title=\"No target for this host\""}>Install</button>`}
+            ${primaryInstallButton(g)}
             <button class="btn secondary" data-details="${escapeHtml(g.id)}">Details</button>
-            ${g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>'}
+            ${playabilityPill(g)}
           </div>
         </div>
       </article>`).join("");
@@ -311,16 +479,17 @@ function renderCatalog() {
           <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)} · ${(g.tags || []).join(", ")}</div>
         </div>
         ${gameStatusPill(g.id)}
-        ${g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>'}
+        ${playabilityPill(g)}
         ${signatureBadge(g)}
         ${availabilityBadge(g)}
-        <button class="btn" data-install="${escapeHtml(g.id)}">${isInstalled(g.id) ? "Installed" : "Install"}</button>
+        ${primaryInstallButton(g)}
       </div>`).join("");
   }
 
   grid.querySelectorAll("[data-game]").forEach((el) => {
     el.addEventListener("click", (ev) => {
-      if (ev.target.closest("button")) return; // buttons handled below
+      // Buttons and external links inside the card handle themselves.
+      if (ev.target.closest("button, a")) return;
       openDetail(el.dataset.game);
     });
   });
@@ -763,12 +932,23 @@ function openDetail(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   if (!g) return;
   state.selectedGame = g;
-  const targetRows = Object.entries(g.targets || {}).map(([key, t]) => `
-    <tr>
-      <td>${escapeHtml(key)}</td>
+  const host = hostTargetKey();
+  const targetRows = Object.entries(g.targets || {}).map(([key, t]) => {
+    // Never advertise a BLAKE3 digest we do not have: unverified/empty-digest
+    // targets show an explicit marker instead of "?" or "Install (0 B)".
+    const digestCell = t.blake3
+      ? escapeHtml(t.blake3)
+      : '<span class="pill amber">no digest - external download</span>';
+    const note = key === host && t.availability?.note
+      ? ` <span class="meta">${escapeHtml(t.availability.note)}</span>`
+      : "";
+    return `
+    <tr${key === host ? ' style="background:rgba(255,255,255,0.04)"' : ""}>
+      <td>${escapeHtml(key)}${key === host ? " (this OS)" : ""}</td>
       <td>${formatBytes(t.size)}</td>
-      <td class="digest">${escapeHtml(t.blake3 || "?")}</td>
-    </tr>`).join("");
+      <td class="digest">${digestCell}${note}</td>
+    </tr>`;
+  }).join("");
 
   // Bundled seed provenance (license/homepage/redistribution) when available.
   const prov = state.seedProvenance && state.seedProvenance.find((p) => p.id === g.id);
@@ -795,10 +975,11 @@ function openDetail(gameId) {
       <tr><th>Target</th><th>Size</th><th>BLAKE3 digest</th></tr>
       ${targetRows}
     </table>
-    <div style="margin-top:16px;display:flex;gap:8px">
+    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
       ${isInstalled(g.id)
         ? '<button class="btn secondary" id="detail-launch">Launch</button>'
-        : `<button class="btn" id="detail-install" ${g.supported_target ? "" : "disabled"}>Install (${formatBytes((g.targets[g.supported_target] || {}).size)})</button>`}
+        : primaryInstallButton(g)}
+      <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
     </div>`;
 
   $("detail-overlay").classList.remove("hidden");
@@ -807,6 +988,40 @@ function openDetail(gameId) {
   if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); startInstall(g.id); });
   const launchBtn = $("detail-launch");
   if (launchBtn) launchBtn.addEventListener("click", () => launchInstalledGame(g.id));
+  $("detail-runner-guide").addEventListener("click", openRunnerGuideModal);
+}
+
+// "Runners & Runtimes Quick Setup Guide" modal: live Detected / Not Installed
+// badges plus what each runtime unlocks and where to get it (official HTTPS
+// links routed through the validated open_external_url gate).
+async function openRunnerGuideModal() {
+  let caps = state.runnerCaps;
+  if (!caps) {
+    try { caps = await invoke("runner_capabilities") || []; } catch { caps = []; }
+    state.runnerCaps = caps;
+  }
+  $("detail-panel").innerHTML = `
+    <span class="close-x" id="guide-close">&#x2715;</span>
+    <h2>Runners &amp; Runtimes Quick Setup Guide</h2>
+    <div class="meta">OpenBoiler uses these automatically once installed — zero manual configuration. Detected status is probed live on this machine.</div>
+    <div style="margin-top:12px">${renderRunnerGuideRows(caps)}</div>`;
+  $("detail-overlay").classList.remove("hidden");
+  $("guide-close").addEventListener("click", closeDetail);
+}
+
+function renderRunnerGuideRows(caps) {
+  if (!caps.length) return '<div class="meta">No runner capabilities reported by the backend.</div>';
+  return caps.map((c) => `
+    <div class="row guide-row">
+      <div class="grow">
+        <h3>${escapeHtml(c.name)} ${c.detected
+          ? '<span class="pill green">&#x2713; Detected</span>'
+          : '<span class="pill amber">Not Installed</span>'}</h3>
+        <div class="meta">${escapeHtml(c.unlocks)}</div>
+        ${c.resolved_path ? `<div class="meta digest">${escapeHtml(c.resolved_path)}</div>` : ""}
+      </div>
+      ${c.detected ? "" : `<a class="btn secondary ext-link" href="${escapeHtml(c.get_url)}">Get it &#8599;</a>`}
+    </div>`).join("");
 }
 
 function closeDetail() {
@@ -1012,6 +1227,20 @@ async function openConfigure(gameId) {
 async function startInstall(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   if (!g || isInstalled(gameId)) return;
+  // Hard UI guard: unverified / empty-digest targets never enqueue an in-app
+  // download (that would fail with "BLAKE3 digest mismatch: expected , got").
+  const eff = effectiveTarget(g);
+  if (!eff) {
+    const url = externalUrlFor(g);
+    pushBanner({
+      kind: "external-installer",
+      title: `${g.title}: official download required`,
+      body: g.availability_note || "This game has no digest-verified in-app artifact for your OS.",
+      action_label: url ? "Open Download Page" : null,
+      on_action: url ? async () => { await invoke("open_external_url", { url }); } : null,
+    });
+    return;
+  }
   // A fresh install supersedes any leftover "Cancelling…" state for this game.
   state.cancelling.delete(gameId);
   state.pendingInstalls.add(gameId);
@@ -1020,7 +1249,10 @@ async function startInstall(gameId) {
   renderQueue();
   refreshQueueUi(); // show the pending row in Downloads / Transfers right away
   try {
-    await invoke("install_game", { sourceId: g.source_id, gameId });
+    // Runner-fallback installs (e.g. a verified Windows build on Linux via
+    // Wine/Proton) pass the fallback target key explicitly; native installs
+    // leave it null so the backend resolves the host target itself.
+    await invoke("install_game", { sourceId: g.source_id, gameId, target: eff.viaRunner ? eff.key : null });
     toast(`${gameId} installed and verified`, "success");
     setTimeout(() => { state.queue.delete(gameId); renderQueue(); }, 1500);
     await refreshInstalled();
@@ -1178,6 +1410,23 @@ async function renderSettings() {
   renderTorrentSettings();
   applyAppearance();
   runSelfCheck();
+  renderRunnerGuideSection();
+}
+
+// Settings -> Paths & Runners: live "Runners & Runtimes Quick Setup Guide".
+async function renderRunnerGuideSection() {
+  const box = $("runner-guide");
+  if (!box) return;
+  let caps = state.runnerCaps;
+  if (!caps) {
+    try { caps = await invoke("runner_capabilities") || []; } catch { caps = null; }
+    if (caps) state.runnerCaps = caps;
+  }
+  if (!caps) { box.innerHTML = '<div class="meta">Runner detection unavailable.</div>'; return; }
+  const detected = caps.filter((c) => c.detected).length;
+  box.innerHTML = `
+    <div class="meta" style="margin-bottom:8px">${detected} of ${caps.length} runners/runtimes detected on this machine. OpenBoiler uses them automatically once installed — no manual configuration needed.</div>
+    ${renderRunnerGuideRows(caps)}`;
 }
 
 async function renderTorrentSettings() {
@@ -1624,6 +1873,27 @@ $("torrent-form").addEventListener("submit", async (e) => {
 
 $("run-preflight").addEventListener("click", runPreflight);
 $("export-diagnostics").addEventListener("click", exportDiagnostics);
+
+// ---------- catalog filter bar wiring ----------
+
+// Populate the genre dropdown from the shared keyword map so pills and the
+// select can never drift apart.
+for (const genre of Object.keys(GENRE_KEYWORDS)) {
+  const opt = document.createElement("option");
+  opt.value = genre;
+  opt.textContent = genre;
+  $("genre-filter").appendChild(opt);
+}
+
+$("genre-filter").addEventListener("change", (e) => {
+  state.catalogFilter.genre = e.target.value || "";
+  renderCatalog();
+});
+$("sort-select").addEventListener("change", (e) => {
+  state.catalogFilter.sort = e.target.value;
+  renderCatalog();
+});
+$("runner-guide-btn").addEventListener("click", openRunnerGuideModal);
 
 $("lib-show-hidden").addEventListener("change", (e) => { state.filters.showHidden = e.target.checked; renderLibrary(); });
 $("lib-favorites-only").addEventListener("change", (e) => { state.filters.favoritesOnly = e.target.checked; renderLibrary(); });
