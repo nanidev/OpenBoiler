@@ -89,6 +89,14 @@ fn seed_urls_are_live_and_sizes_match() {
                 continue;
             }
             for url in art.candidate_urls() {
+                // Soft-404 guard first: some hosts answer HTTP 200 with an HTML
+                // error page ("Whoops, we can't find that page", "Page not
+                // found") instead of the artifact. Treat those as dead links so
+                // a rotting download page never passes as live.
+                if let Err(e) = probe_not_soft_404(url) {
+                    failures.push(format!("{} {}: {url} soft-404: {e}", game.id, target));
+                    continue;
+                }
                 match probe_head_size(url) {
                     Ok(Some(size)) => {
                         if art.size > 0 && size != art.size {
@@ -175,6 +183,56 @@ fn seed_digests_match_downloaded_artifacts() {
         }
         eprintln!("ok {} {}: digests match", game.id, target);
     }
+}
+
+/// Fetch the first bytes of a URL and reject soft-404 HTML error pages that
+/// arrive with HTTP 200 (SourceForge-style "Whoops, we can't find that page",
+/// generic "Page not found" markers). Only HTML content-type responses are
+/// inspected; binary artifacts pass through untouched.
+fn probe_not_soft_404(url: &str) -> Result<(), String> {
+    let config: ureq::config::Config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build();
+    let agent = ureq::Agent::from(config);
+    let resp = agent
+        .get(url)
+        .header(
+            "User-Agent",
+            concat!("boiler-core/", env!("CARGO_PKG_VERSION")),
+        )
+        .call()
+        .map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    if status >= 400 {
+        return Err(format!("HTTP {status}"));
+    }
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !content_type.contains("text/html") {
+        return Ok(()); // binary artifact: nothing to inspect
+    }
+    let mut body = Vec::new();
+    std::io::Read::by_ref(&mut resp.into_body().into_reader())
+        .take(16 * 1024)
+        .read_to_end(&mut body)
+        .map_err(|e| e.to_string())?;
+    let head = String::from_utf8_lossy(&body).to_ascii_lowercase();
+    for marker in [
+        "whoops, we can't find that page",
+        "page not found",
+        "404 not found",
+    ] {
+        if head.contains(marker) {
+            return Err(format!(
+                "HTML error page served as HTTP {status} ({marker:?})"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// HEAD the URL and return its declared Content-Length, or `Ok(None)` when the

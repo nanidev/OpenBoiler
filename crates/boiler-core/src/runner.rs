@@ -775,10 +775,40 @@ pub fn wine_available() -> bool {
             || find_on_path("wine64").is_some())
 }
 
-/// True when WSL2 (`wsl.exe`) is available on this Windows host - the gate for
-/// "Playable via WSL2" fallbacks of Linux targets.
+/// True when a usable WSL2 environment exists on this Windows host: `wsl.exe`
+/// present AND at least one distro actually installed. The bare executable
+/// ships with the Windows optional feature even when no distro was ever set
+/// up, so its presence alone must never unlock Linux-target fallbacks (that
+/// would offer a 1-click install that can only fail).
 pub fn wsl_available() -> bool {
-    cfg!(target_os = "windows") && resolve_capability("wsl", &["wsl.exe"]).is_some()
+    cfg!(target_os = "windows")
+        && resolve_capability("wsl", &["wsl.exe"])
+            .as_deref()
+            .is_some_and(wsl_has_distro)
+}
+
+/// Probe `wsl.exe -l -q` for at least one installed distro. The listing is
+/// UTF-16LE, so decode both encodings and look for any non-empty line; a
+/// missing/failed probe or an empty list means "no distro".
+fn wsl_has_distro(wsl: &std::path::Path) -> bool {
+    let Ok(out) = std::process::Command::new(wsl).args(["-l", "-q"]).output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let utf16: Vec<u16> = out
+        .stdout
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let text = String::from_utf16_lossy(&utf16);
+    let utf8 = String::from_utf8_lossy(&out.stdout);
+    text.lines()
+        .chain(utf8.lines())
+        .any(|l| !l.trim().is_empty())
 }
 
 /// True when a Java runtime is available (PATH or JAVA_HOME) - the gate for

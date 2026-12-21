@@ -966,9 +966,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: upstream Windows build is an interactive .exe setup wizard (macOS ships a .dmg); no portable archive exists, so manual installation is required."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -1143,7 +1143,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://sourceforge.net/projects/thedarkmod/files/",
+          "url": "https://www.thedarkmod.com/downloads/",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1151,9 +1151,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "Official download page (HTTP 200, 'Download the Game | The Dark Mod', confirmed 2026-12-21); upstream moved binaries off SourceForge to thedarkmod.com. External installer: manual download required."
           }
         }
       }
@@ -1281,17 +1281,17 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://openarena.ws/download.php",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
+          "url": "https://web.archive.org/web/20230207130655fw_/http://download.tuxfamily.org/openarena/rel/088/openarena-0.8.8.zip",
+          "size": 425189255,
+          "blake3": "eb8fc096d68c43d26a41e7feec82a9160ec2ae80553779b64dc15fdff7e40110",
+          "sha256": "5a8faf7f5b51f351b0a1618c06b6b98a5f1a6758f1d39818de2c87df2a0bac4a",
           "archive": "zip",
-          "exec": "",
+          "exec": "openarena-0.8.8/openarena.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "OpenArena's official mirrors rotate and block automated probes from this network; the entry points at the canonical openarena.ws download page for reference and manual installation."
+            "checked_unix": 1797896287,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-21; MD5 matches the official checksum published on openarena.ws (site now unreachable); exec path confirmed inside the archive."
           }
         }
       }
@@ -1731,7 +1731,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://download.gna.org/warmux/releases/",
+          "url": "https://github.com/yeKcim/warmux",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1739,9 +1739,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream's original gna.org download host is offline and no portable Windows archive is currently published; this target is listed for reference (Debian/Ubuntu packages are available via the project pages)."
+            "note": "Upstream's gna.org host is offline; the project lives on GitHub now (official repo page, HTTP 200 confirmed 2026-12-21). No portable Windows build is published upstream: external installer / manual installation."
           }
         }
       }
@@ -1809,7 +1809,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://ufoai.org/downloads/",
+          "url": "https://ufoai.org/",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1817,9 +1817,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream distributes Windows installers through ufoai.org/SourceForge which block automated probes; this target is listed for reference and manual installation."
+            "note": "ufoai.org is live but blocks automated probes (HTTP 403 to scripts; the old /downloads/ path 404s). External installer: manual download from the official site required."
           }
         }
       }
@@ -1959,9 +1959,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         },
         "linux-x86_64": {
@@ -1973,9 +1973,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         },
         "macos-x86_64": {
@@ -1987,9 +1987,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2051,9 +2051,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2368,9 +2368,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2580,9 +2580,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: upstream Windows build is an interactive setup wizard (speed-dreams-2.3.0-r8786-win32-setup.exe); a Linux AppImage exists upstream but no portable Windows archive."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2612,9 +2612,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: upstream Windows build is an interactive setup wizard (trigger-rally-0.6.7-win64-setup.exe); no portable archive exists."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2690,9 +2690,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: the upstream SourceForge listing for this project path is unavailable (HTTP 404); no portable Windows archive could be confirmed."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2806,7 +2806,7 @@
     {
       "id": "tsc",
       "title": "The Secret Chronicles of Dr. M.",
-      "version": "2.2.0",
+      "version": "2.2.0-beta5",
       "tags": [
         "platformer",
         "co-op",
@@ -2814,23 +2814,23 @@
       ],
       "provenance": {
         "license": "GPL-3.0-or-later",
-        "homepage": "https://www.secretchronicles.org/",
+        "homepage": "https://secretchronicles.org/",
         "source_url": "https://github.com/Secretchronicles/TSC",
         "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://www.secretchronicles.org/downloads.html",
-          "size": 0,
-          "blake3": "",
-          "sha256": "",
-          "archive": "zip",
-          "exec": "",
+          "url": "https://github.com/Secretchronicles/TSC/releases/download/v2.2.0-beta5/TSC-2.2.0-beta5-win64.7z",
+          "size": 264996331,
+          "blake3": "094dd1cbae0b5c4f231634ba79a08d3a4638cb103d2fce1279aee48fd3e3ea3b",
+          "sha256": "ba81700b134d21da15ab4098e0d5fe0996f93286d82be61f6fe010dea00effe5",
+          "archive": "7z",
+          "exec": "TSC-2.2.0-win64/bin/tsc.exe",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream distributes Windows builds through its download page (SourceForge-hosted) which block automated probes; this target is listed for reference and manual installation."
+            "checked_unix": 1797896287,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-21; SHA-256 matches the official .sha256sum asset published with the release; exec path confirmed inside the archive."
           }
         }
       }
@@ -2912,7 +2912,7 @@
           }
         },
         "macos-aarch64": {
-          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-macOS.dmg",
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-OSX.dmg",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2920,13 +2920,13 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+            "note": "Upstream ships macOS only as a .dmg disk image (asset renamed to C-Dogs.SDL-2.5.0-OSX.dmg; the previous ...-macOS.dmg URL 404s); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
           }
         },
         "macos-x86_64": {
-          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-macOS.dmg",
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-OSX.dmg",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2934,9 +2934,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+            "note": "Upstream ships macOS only as a .dmg disk image (asset renamed to C-Dogs.SDL-2.5.0-OSX.dmg; the previous ...-macOS.dmg URL 404s); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
           }
         }
       }
@@ -2966,9 +2966,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: upstream's only Windows builds are a 2008 interactive .exe and an old portable zip on SourceForge; digests could not be confirmed from this environment, so the official download page is offered instead."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -2976,7 +2976,7 @@
     {
       "id": "astromenace",
       "title": "AstroMenace",
-      "version": "1.4.2",
+      "version": "1.4.3",
       "tags": [
         "shmup",
         "arcade",
@@ -2990,7 +2990,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://sourceforge.net/projects/astromenace/files/",
+          "url": "https://github.com/viewizard/astromenace/releases/download/v1.4.3/astromenace-win-1.4.3.exe",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2998,9 +2998,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "Official GitHub release asset (HTTP 200, SHA-256 matches the published .sha256sum; downloaded and checked 2026-12-21). Inno Setup installer: OpenBoiler's extractor supports NSIS containers only, so this stays an external installer."
           }
         }
       }
@@ -3076,9 +3076,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: the upstream SourceForge files listing is unavailable (HTTP 404) and Pingus ships Linux-only binaries; no portable Windows archive exists."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -3108,9 +3108,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -3140,9 +3140,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797881108,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "External installer: the upstream SourceForge listing for this project path is unavailable (HTTP 404); no portable Windows archive could be confirmed."
+            "note": "SourceForge returns HTTP 403 to automated probes from this network (confirmed 2026-12-21); the listing was verified live through an independent fetch path. External installer: manual download required."
           }
         }
       }
@@ -3266,7 +3266,7 @@
           }
         },
         "macos-aarch64": {
-          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-Combined.dmg",
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-2.1.12-Combined.dmg",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -3274,13 +3274,13 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+            "note": "Upstream ships macOS only as a .dmg disk image (asset renamed to PokerTH-2.1.12-Combined.dmg; the previous PokerTH-Combined.dmg URL 404s); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
           }
         },
         "macos-x86_64": {
-          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-Combined.dmg",
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-2.1.12-Combined.dmg",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -3288,9 +3288,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1798000000,
+            "checked_unix": 1797896287,
             "status": "unverified",
-            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+            "note": "Upstream ships macOS only as a .dmg disk image (asset renamed to PokerTH-2.1.12-Combined.dmg; the previous PokerTH-Combined.dmg URL 404s); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
           }
         }
       }

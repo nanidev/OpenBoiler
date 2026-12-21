@@ -685,8 +685,16 @@ input[type="radio"]:checked {
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: none; box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px rgba(59, 130, 246, 0.55); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
 body[data-theme="light"] input[type="checkbox"], body[data-theme="light"] input[type="radio"] { background-color: #ffffff; border-color: rgba(100, 116, 139, 0.4); }
-/* Catalog filter bar (playability pills + genre/sort selects + live count) */
+/* Catalog filter bar (playability pills + genre/sort selects + live count).
+   Pinned to the top of the scrolling catalog view so it stays visible while
+   the game grid scrolls underneath. */
 .filter-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+#catalog-filters {
+  position: sticky; top: -20px; z-index: 30;
+  padding: 8px 0 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
 .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
 button.filter-pill {
   all: unset;

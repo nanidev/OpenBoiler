@@ -422,9 +422,11 @@ function primaryInstallButton(g) {
   return `<button class="btn" data-install="${escapeHtml(g.id)}"${via}>Install</button>`;
 }
 
-// Small badge describing how this game plays on the current host.
+// Small badge describing how this game plays on the current host. The plain
+// "external installer" state is intentionally NOT rendered here: the amber
+// availabilityBadge() next to the signature pill already says it, and a second
+// copy below the buttons duplicated the label on every card.
 function playabilityPill(g) {
-  if (g.playability === "external installer") return '<span class="pill amber">external installer</span>';
   if (g.playability === "via Java") return '<span class="pill" title="Launches via java -jar (Java runtime required)">via Java</span>';
   if (g.fallback_playability) {
     const label = g.fallback_playability === "via Wine/Proton" ? "Wine/Proton" : "WSL2";
