@@ -26,14 +26,14 @@
       <li>Verified catalogs only: manifests must pass Ed25519 signature verification before any game entry appears.</li>
       <li>Integrity by default: every download is digest-checked (BLAKE3 + SHA-256) before extraction, and installed games can be re-verified or repaired at any time.</li>
       <li>Safe installs: atomic install swaps with rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards.</li>
-      <li>Twenty open-source games ship in a bundled offline seed catalog, available on first launch with zero network access.</li>
+      <li>72 open-source games ship in a bundled offline seed catalog, available on first launch with zero network access.</li>
       <li>Native speed: a Tauri v2 shell over a small Rust core, plus a headless CLI (boiler-cli).</li>
       <li>Linux gaming built in: Native / Umu / Wine launch plans with per-game overrides and Gamescope/MangoHud toggles.</li>
     </ul>
   </description>
   <screenshots>
     <screenshot type="default">
-      <caption>Catalog: bundled twenty-game seed catalog with cover art and Ed25519 verification badges</caption>
+      <caption>Catalog: bundled 72-game seed catalog with cover art and Ed25519 verification badges</caption>
       <image width="1282" height="832">https://raw.githubusercontent.com/nanidev/OpenBoiler/main/docs/assets/screenshot-catalog.png</image>
     </screenshot>
     <screenshot>

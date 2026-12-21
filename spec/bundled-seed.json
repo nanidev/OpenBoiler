@@ -940,6 +940,2356 @@
           }
         }
       }
+    },
+    {
+      "id": "sauerbraten",
+      "title": "Cube 2: Sauerbraten",
+      "version": "20210228",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
+      "provenance": {
+        "license": "Zlib",
+        "homepage": "https://sauerbraten.org/",
+        "source_url": "https://github.com/saucerman2022/Sauerbraten",
+        "redistribution": "Redistributable: Zlib license permits free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/sauerbraten/files/sauerbraten/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "assaultcube",
+      "title": "AssaultCube",
+      "version": "1.3.0.2",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
+      "provenance": {
+        "license": "Zlib",
+        "homepage": "https://assault.cuberite.org/",
+        "source_url": "https://github.com/assaultcube/AC",
+        "redistribution": "Redistributable: Zlib license permits free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/assaultcube/AC/releases/download/v1.3.0.2/AssaultCube_v1.3.0.2_LockdownEdition.exe",
+          "size": 48253246,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/assaultcube/AC/releases/download/v1.3.0.2/AssaultCube_v1.3.0.2_LockdownEdition_RC1.tar.bz2",
+          "size": 52071427,
+          "blake3": "9b2d6a75080536e0f85eb55c496b4ee9c4e9a2054be6608bbb7d0b75068e01ba",
+          "sha256": "9b3118e7929253f0114fa06cad8310faab646d177b4660406011152f34086b55",
+          "archive": "tar.bz2",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as a tar.bz2 archive; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no bzip2), so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/assaultcube/AC/releases/download/v1.3.0.2/AssaultCube_v1.3.0.2_LockdownEdition.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "red-eclipse",
+      "title": "Red Eclipse",
+      "version": "2.0.0",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
+      "provenance": {
+        "license": "Zlib",
+        "homepage": "https://redeclipse.net/",
+        "source_url": "https://github.com/redeclipse/base",
+        "redistribution": "Redistributable: Zlib license permits free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/redeclipse/base/releases/download/v2.0.0/redeclipse_2.0.0_win.zip",
+          "size": 967974793,
+          "blake3": "36514c591af11e159d3e5180ddb1469caf061221746ac7452a04ca5eebf9d5b4",
+          "sha256": "baf9477e68359e622c8fff315d93eab703169aea7ad0b31708e84caf899371dc",
+          "archive": "zip",
+          "exec": "redeclipse-2.0.0-win/bin/amd64/redeclipse.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/redeclipse/base/releases/download/v2.0.0/redeclipse_2.0.0_nix.tar.bz2",
+          "size": 948705751,
+          "blake3": "",
+          "sha256": "",
+          "archive": "tar.bz2",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as a tar.bz2 archive; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no bzip2), so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/redeclipse/base/releases/download/v2.0.0/redeclipse_2.0.0_mac.tar.bz2",
+          "size": 949465495,
+          "blake3": "",
+          "sha256": "",
+          "archive": "tar.bz2",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as a tar.bz2 archive; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no bzip2), so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "unvanquished",
+      "title": "Unvanquished",
+      "version": "0.56.2",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://unvanquished.net/",
+        "source_url": "https://github.com/Unvanquished/Unvanquished",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Unvanquished/Unvanquished/releases/download/v0.56.2/unvanquished_0.56.2.zip",
+          "size": 626828717,
+          "blake3": "9228ea479232e84081ed541c770a7184cdedb8c5fa20a74cf7f7508402f84057",
+          "sha256": "81a82712e774a9c11bbe4ad9e34fc6eca0ec92e69a72cb2a9f320fadf5db66ff",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The official zip nests per-platform engine zips (unvanquished_0.56.2/windows-amd64.zip) plus .dpk data packages instead of a flat portable layout; digests were computed from the downloaded artifact on 2026-12-22, but the nested layout needs manual extraction, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "thedarkmod",
+      "title": "The Dark Mod",
+      "version": "2.13",
+      "tags": [
+        "fps",
+        "stealth",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://www.thedarkmod.com/",
+        "source_url": "https://github.com/id-Software/thedarkmod",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/thedarkmod/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "librequake",
+      "title": "LibreQuake (with vkQuake engine)",
+      "version": "0.09-beta",
+      "tags": [
+        "fps",
+        "retro",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://lavenderdotpet.github.io/LibreQuake/",
+        "source_url": "https://github.com/lavenderdotpet/LibreQuake",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Novum/vkQuake/releases/download/1.38.0/vkQuake-1.38.0_windows_x64.zip",
+          "size": 7745822,
+          "blake3": "2886816b4739798d2556979ca48ecfeab7432858b6502b5a9e2c34ae11bda5da",
+          "sha256": "816d983d15ea61ceba1e2fdb0d9c42740beacd36022c353a88c10f23d23cb903",
+          "archive": "zip",
+          "exec": "vkQuake.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. LibreQuake is a Quake 1 content mod; the self-contained launcher here is vkQuake — drop the LibreQuake lite pak into id1/ after install."
+          }
+        }
+      }
+    },
+    {
+      "id": "freedoom",
+      "title": "Freedoom (with dsda-doom engine)",
+      "version": "0.13.0",
+      "tags": [
+        "fps",
+        "retro",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "BSD-3-Clause / GPL-2.0-or-later",
+        "homepage": "https://freedoom.github.io/",
+        "source_url": "https://github.com/freedoom/freedoom",
+        "redistribution": "Redistributable: BSD-3-Clause and GPL permit free distribution; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/dsda-org/dsda-doom/releases/download/v0.30.2/dsda-doom-0.30.2-win-x64.zip",
+          "size": 7215270,
+          "blake3": "47c8382b15c814848cb0a8e8445766bc6adf3945fb11f434ed796bd8db7a75b0",
+          "sha256": "cb7a317d308a0eca5cfb2779ae19b626b5785a923cca4fcf303b958741493bb7",
+          "archive": "zip",
+          "exec": "dsda-doom-0.30.2-win-x64/dsda-doom.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Freedoom is a Doom content mod; the self-contained launcher here is dsda-doom — point it at freedoom1/2.wad after install."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/dsda-org/dsda-doom/releases/download/v0.30.2/dsda-doom-0.30.2-mac-uni.zip",
+          "size": 11557028,
+          "blake3": "ae07370224b68bdbbc1e04a66dcf5a24dd471c6e6f1d619903fe9a4b42831058",
+          "sha256": "a77047edf745402ddbe273624105e2960aef20190019253f951c97eadd7485ad",
+          "archive": "zip",
+          "exec": "dsda-doom-0.30.2-mac-uni/dsda-doom",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Universal macOS binary; Freedoom WADs must be added after install."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/dsda-org/dsda-doom/releases/download/v0.30.2/dsda-doom-0.30.2-mac-uni.zip",
+          "size": 11557028,
+          "blake3": "ae07370224b68bdbbc1e04a66dcf5a24dd471c6e6f1d619903fe9a4b42831058",
+          "sha256": "a77047edf745402ddbe273624105e2960aef20190019253f951c97eadd7485ad",
+          "archive": "zip",
+          "exec": "dsda-doom-0.30.2-mac-uni/dsda-doom",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Universal macOS binary; Freedoom WADs must be added after install."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/dsda-org/dsda-doom/releases/download/v0.30.2/dsda-doom-0.30.2-linux-x86_64.appimage",
+          "size": 19765752,
+          "blake3": "d97cd2e16d20a9c4e12f70cf2bb8799289eaf77f1e77f1966ac6e92eccba8ba5",
+          "sha256": "f2574e2086d44bb09ed99e94dcd3ad9cb7b38fca23591cee8d78b526bb205d0f",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "openarena",
+      "title": "OpenArena",
+      "version": "0.8.8",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://openarena.ws/",
+        "source_url": "https://github.com/OpenArena/engine",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://openarena.ws/download.php",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "OpenArena's official mirrors rotate and block automated probes from this network; the entry points at the canonical openarena.ws download page for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "warfork",
+      "title": "Warfork",
+      "version": "2.16.0",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "arena"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://warfork.com/",
+        "source_url": "https://github.com/TeamForbiddenLLC/warfork-qfusion",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/TeamForbiddenLLC/warfork-qfusion/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Warfork primarily through Steam and its download page; the GitHub repository publishes source tags without portable release assets, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "smokinguns",
+      "title": "Smokin' Guns",
+      "version": "1.1",
+      "tags": [
+        "fps",
+        "multiplayer",
+        "western"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.smokin-guns.org/",
+        "source_url": "https://github.com/smokin-guns/SmokinGuns",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://www.smokin-guns.org/download/Smokin_Guns_1.1.zip",
+          "size": 416465253,
+          "blake3": "26fa96f181ad12f79602397c8e9f23c8f4278bf51250af11e9b585a7e670abc6",
+          "sha256": "575b26742c27fb7edcf6a7e6f9ac14bbed5f8c7e9cf214cdd86659cd3fac6004",
+          "archive": "zip",
+          "exec": "Smokin' Guns 1.1/smokinguns.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://www.smokin-guns.org/download/Smokin_Guns_1.1-for-Mac.dmg.zip",
+          "size": 417984025,
+          "blake3": "0f30610ec061ba21be664267c5e8d28eb9545d46dc440da372de64059803cb83",
+          "sha256": "8b31559ed4f81aace09313a2481347d358348d0f86127ccfccf986514fb1b4cf",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The macOS zip wraps a .dmg disk image (digests computed from the downloaded artifact on 2026-12-22); OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "megaglest",
+      "title": "MegaGlest",
+      "version": "3.13.0",
+      "tags": [
+        "rts",
+        "strategy",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://megaglest.org/",
+        "source_url": "https://github.com/MegaGlest/megaglest-source",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/MegaGlest/megaglest-source/releases/download/3.13.0/megaglest-binary-win64-x86_64-3.13.0.7z",
+          "size": 6906089,
+          "blake3": "ac41c8e602087825cef43031de8cc0fd735bf0a3aaa2e49efc49764f6a48f81f",
+          "sha256": "d5901dfe8981c124b40412d77f859780a53e8e01ee301251f84437813dd5f115",
+          "archive": "7z",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships portable Windows binaries only as .7z archives; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no 7z), so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/MegaGlest/megaglest-source/releases/download/3.13.0/megaglest-binary-linux-x86_64-3.13.0.tar.xz",
+          "size": 37131064,
+          "blake3": "162a98ab156295d30f683dd9587340b44c30802589c1f3eaef9527b6876969a1",
+          "sha256": "5475b625c4a17cdc1e1faf7351b5b0e4d68c3d668a5e55247083620252b5d450",
+          "archive": "tar.xz",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as a tar.xz archive; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no xz), so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/MegaGlest/megaglest-source/releases/download/3.13.0/MegaGlest-game-macos-3.13.0.zip",
+          "size": 366454181,
+          "blake3": "017334ef690238ef03108475670471e72991918ab3872dd7849182f5ceb2733d",
+          "sha256": "0c0fe9c5e75c11375936893cd5e4bcc7bc49401f60312e55512971e2542202c7",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The macOS game zip bundles an Intel-only MegaGlest.app (digests computed from the downloaded artifact on 2026-12-22); Apple Silicon needs Rosetta 2 for this build, so it is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/MegaGlest/megaglest-source/releases/download/3.13.0/MegaGlest-game-macos-3.13.0.zip",
+          "size": 366454181,
+          "blake3": "017334ef690238ef03108475670471e72991918ab3872dd7849182f5ceb2733d",
+          "sha256": "0c0fe9c5e75c11375936893cd5e4bcc7bc49401f60312e55512971e2542202c7",
+          "archive": "zip",
+          "exec": "MegaGlest.app/Contents/MacOS/megaglest",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Full game bundle with data; Intel macOS build."
+          }
+        }
+      }
+    },
+    {
+      "id": "zero-k",
+      "title": "Zero-K",
+      "version": "113.0",
+      "tags": [
+        "rts",
+        "strategy",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://zero-k.info/",
+        "source_url": "https://github.com/ZeroK-RTS/Zero-K",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://zero-k.info/Lobby/Zero-K.exe",
+          "size": 7611904,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bootstrapping .exe installer that downloads the rest of the game; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "beyond-all-reason",
+      "title": "Beyond All Reason",
+      "version": "1.2988.0",
+      "tags": [
+        "rts",
+        "strategy",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.beyondallreason.info/",
+        "source_url": "https://github.com/beyond-all-reason/Beyond-All-Reason",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/beyond-all-reason/BYAR-Chobby/releases/download/v1.2988.0/Beyond-All-Reason-1.2988.0.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/beyond-all-reason/BYAR-Chobby/releases/download/v1.2988.0/Beyond-All-Reason-1.2988.0.AppImage",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "wyrmsun",
+      "title": "Wyrmsun",
+      "version": "5.3.6",
+      "tags": [
+        "rts",
+        "strategy",
+        "fantasy"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://andrettin.github.io/blog/wyrmsun/",
+        "source_url": "https://github.com/Andrettin/Wyrmsun",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Andrettin/Wyrmsun/releases/download/v5.3.6/wyrmsun.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "globulation2",
+      "title": "Globulation 2",
+      "version": "0.9.4.4",
+      "tags": [
+        "rts",
+        "strategy",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://globulation2.org/",
+        "source_url": "https://gitlab.com/globulation/glob2",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://download.savannah.gnu.org/releases/glob2/0.9.4/glob2-0.9.4.4.exe",
+          "size": 14079010,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "wesnoth",
+      "title": "Battle for Wesnoth",
+      "version": "1.18.1",
+      "tags": [
+        "strategy",
+        "turn-based",
+        "fantasy"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://wesnoth.org/",
+        "source_url": "https://github.com/wesnoth/wesnoth",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://wesnoth.org/downloads.html",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Windows installers through wesnoth.org behind an anti-bot challenge that blocks automated probes; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "freecol",
+      "title": "FreeCol",
+      "version": "1.2.0",
+      "tags": [
+        "strategy",
+        "turn-based",
+        "colonization"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://www.freecol.org/",
+        "source_url": "https://github.com/FreeCol/freecol",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/FreeCol/freecol/releases/download/v1.2.0/FreeCol-1.2.0-windows.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. Java-based game requiring a runtime."
+          }
+        }
+      }
+    },
+    {
+      "id": "triplea",
+      "title": "TripleA",
+      "version": "2026-12.16.15931",
+      "tags": [
+        "strategy",
+        "turn-based",
+        "wargame"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://triplea-game.org/",
+        "source_url": "https://github.com/triplea-game/triplea",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/triplea-game/triplea/releases/download/2026-12.16.15931/TripleA_2026-12.16.15931_windows-64bit.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/triplea-game/triplea/releases/download/2026-12.16.15931/TripleA_2026-12.16.15931_macos.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/triplea-game/triplea/releases/download/2026-12.16.15931/TripleA_2026-12.16.15931_macos.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "warmux",
+      "title": "Warmux",
+      "version": "12.02",
+      "tags": [
+        "strategy",
+        "turn-based",
+        "artillery"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://warmux.free.fr/",
+        "source_url": "https://github.com/yeKcim/Warmux",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://download.gna.org/warmux/releases/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream's original gna.org download host is offline and no portable Windows archive is currently published; this target is listed for reference (Debian/Ubuntu packages are available via the project pages)."
+          }
+        }
+      }
+    },
+    {
+      "id": "crimson-fields",
+      "title": "Crimson Fields",
+      "version": "0.4.9",
+      "tags": [
+        "strategy",
+        "turn-based",
+        "tactical"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://web.archive.org/web/20190502134157/http://crimson.seul.org/",
+        "source_url": "https://github.com/FNA-XNA/crimson",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://web.archive.org/web/20190502134157if_/http://crimson.seul.org/files/crimson-0.4.9-win32.zip",
+          "size": 1501491,
+          "blake3": "3fd8a1d0dcbd3044f9541d2c36b2a86eae176b85a53a5f9adb404a57b7ec6980",
+          "sha256": "a1c7fdc49afe64b17615b590fb0235dbeed7e9061386ed44628f05cf61715b6d",
+          "archive": "zip",
+          "exec": "crimson-0.4.9/crimson.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. crimson.seul.org is offline; the artifact is served from an Internet Archive snapshot of the official download."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://web.archive.org/web/20060723050201if_/http://crimson.seul.org/files/crimson-0.3.4-osx.tar.gz",
+          "size": 1240590,
+          "blake3": "d9361945b25393ad87173a41f03928e53ad4de0e5904c53c188567b01e8095de",
+          "sha256": "f477e641c065adc2b9953ac0bcbe68114cdeb8eb689fa4bbaddc03abee5e3ce9",
+          "archive": "tar.gz",
+          "exec": "CrimsonOSX 0.3.4/CrimsonOSX.app/Contents/MacOS/CrimsonOSX",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. crimson.seul.org is offline; the artifact is served from an Internet Archive snapshot of the official download (last macOS build, 0.3.4)."
+          }
+        }
+      }
+    },
+    {
+      "id": "ufoai",
+      "title": "UFO: Alien Invasion",
+      "version": "2.5.2",
+      "tags": [
+        "strategy",
+        "tactical",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://ufoai.org/",
+        "source_url": "https://github.com/ufoai/ufoai",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://ufoai.org/downloads/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Windows installers through ufoai.org/SourceForge which block automated probes; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-horizons",
+      "title": "Unknown Horizons",
+      "version": "2019.1",
+      "tags": [
+        "strategy",
+        "city-builder",
+        "simulation"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://unknown-horizons.org/",
+        "source_url": "https://github.com/unknown-horizons/unknown-horizons",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://unknown-horizons.org/get-involved/download/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Windows installers through its download page (SourceForge-hosted) which block automated probes; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "lincity-ng",
+      "title": "Lincity-NG",
+      "version": "2.15.0",
+      "tags": [
+        "city-builder",
+        "simulation",
+        "strategy"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://lincity-ng.lincity.org/",
+        "source_url": "https://github.com/lincity-ng/lincity-ng",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/lincity-ng/lincity-ng/releases/download/lincity-ng-2.15.0/lincity-ng-2.15.0-win64.zip",
+          "size": 51501019,
+          "blake3": "fc3bc7dcc7a0b97821bbcdb2c458a549f8c87107fa7743f25d02910bc7087d44",
+          "sha256": "e66afbff00656475a7050912bc99d6c7bc86e3a9e6de4bad444f1c711764bc4c",
+          "archive": "zip",
+          "exec": "lincity-ng-2.15.0-win64/bin/lincity-ng.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/lincity-ng/lincity-ng/releases/download/lincity-ng-2.15.0/lincity-ng-2.15.0-Linux.tar.xz",
+          "size": 42295148,
+          "blake3": "2de6c1deae5c3e7d33a275479a8ea5d85648b5ba7e307bc0f8409c7f85653ad3",
+          "sha256": "44c333ae7e07d5d6e9f5f21f9a5f61b9d1d4cc62c377f39367c12c242dbf46fa",
+          "archive": "tar.xz",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as a tar.xz archive; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar.gz/tar.zst only (no xz), so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "simutrans",
+      "title": "Simutrans",
+      "version": "124.4",
+      "tags": [
+        "simulation",
+        "management",
+        "transport"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.simutrans.com/",
+        "source_url": "https://github.com/aburch/simutrans",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/aburch/simutrans/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes nightly Windows installers (.exe) through its download page and GitHub releases without portable zip archives; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "flightgear",
+      "title": "FlightGear",
+      "version": "2024.1.8",
+      "tags": [
+        "simulation",
+        "flight",
+        "open-universe"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.flightgear.org/",
+        "source_url": "https://github.com/FlightGear/flightgear",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/flightgear/files/FlightGear%202024.1/flightgear-2024.1.8-windows-amd64.exe/download",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://sourceforge.net/projects/flightgear/files/FlightGear%202024.1/flightgear-2024.1.8-linux-amd64.AppImage/download",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://sourceforge.net/projects/flightgear/files/FlightGear%202024.1/flightgear-2024.1.8-macos-universal.dmg/download",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "rigs-of-rods",
+      "title": "Rigs of Rods",
+      "version": "2026.01",
+      "tags": [
+        "simulation",
+        "racing",
+        "physics"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://www.rigsofrods.com/",
+        "source_url": "https://github.com/RigsOfRods/rigs-of-rods",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/RigsOfRods/rigs-of-rods/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+          }
+        }
+      }
+    },
+    {
+      "id": "danger-from-the-deep",
+      "title": "Danger from the Deep",
+      "version": "0.3.0",
+      "tags": [
+        "simulation",
+        "submarine",
+        "wwii"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://dangerdeep.sourceforge.net/",
+        "source_url": "https://github.com/dangerdeep/dangerdeep",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/dangerdeep/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "cataclysm-bright-nights",
+      "title": "Cataclysm: Bright Nights",
+      "version": "0.14.0",
+      "tags": [
+        "roguelike",
+        "rpg",
+        "survival"
+      ],
+      "provenance": {
+        "license": "Apache-2.0 / CC-BY-SA-3.0",
+        "homepage": "https://cbbn.github.io/",
+        "source_url": "https://github.com/cataclysmbnteam/Cataclysm-BN",
+        "redistribution": "Redistributable: open-source licenses permit free distribution; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/cataclysmbnteam/Cataclysm-BN/releases/download/v0.14.0/cbn-windows-tiles-x64-msvc-v0.14.0.zip",
+          "size": 354104435,
+          "blake3": "1642f657054abcde82e3d7754e5bc18d98aa8ac090b58b86f93769c4a57e14ce",
+          "sha256": "872e652ec72f2ad3c2c849fc61eb177c632924b64f420baf4bdcbd1b5548d269",
+          "archive": "zip",
+          "exec": "cataclysm-bn-tiles.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained tiles build with bundled data."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/cataclysmbnteam/Cataclysm-BN/releases/download/v0.14.0/cbn-linux-tiles-x64-v0.14.0.tar.gz",
+          "size": 305327380,
+          "blake3": "a8180e1bc3d3ccef00727fdec529adf9fcfafb4fe43a677ecdd973afad0eef0b",
+          "sha256": "ec5eca5dfa82310f644dbda43b1ec5097b839faab04a04f029b22e19f85f0976",
+          "archive": "tar.gz",
+          "exec": "cataclysmbn-v0.14.0/cataclysm-bn-tiles",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained tiles build with bundled data."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/cataclysmbnteam/Cataclysm-BN/releases/download/v0.14.0/cbn-osx-tiles-arm-v0.14.0.dmg",
+          "size": 281100444,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/cataclysmbnteam/Cataclysm-BN/releases/download/v0.14.0/cbn-osx-tiles-universal-v0.14.0.dmg",
+          "size": 281100444,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "brogue-ce",
+      "title": "Brogue (Community Edition)",
+      "version": "1.16",
+      "tags": [
+        "roguelike",
+        "rpg",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "CC-BY-SA-3.0 / BSD-2-Clause",
+        "homepage": "https://brogue.org/",
+        "source_url": "https://github.com/tmewett/BrogueCE",
+        "redistribution": "Redistributable: CC-BY-SA and BSD licenses permit free distribution; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/tmewett/BrogueCE/releases/download/v1.16/BrogueCE-v1.16-windows-x86_64.zip",
+          "size": 1833189,
+          "blake3": "61bd235df204ca2d5a010d009671810701781ae39a2a338e7834518997e3486f",
+          "sha256": "035bcc5f0ec591a6c1c187c404829e8dc52babc35502606a974009d81a80538b",
+          "archive": "zip",
+          "exec": "brogue.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/tmewett/BrogueCE/releases/download/v1.16/BrogueCE-v1.16-linux-x86_64.zip",
+          "size": 943671,
+          "blake3": "d028310409781d32df801f66dce62585d6b61a0947c7875c62b5622f2bfedadf",
+          "sha256": "7ca9a1846499ab82fa6272c6d3121e4dc2c85c41500ae40fc897bb6fa3a355ce",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The Linux zip nests a tar.gz (BrogueCE-linux-x86_64.tar.gz) instead of a flat portable layout; digests were computed from the downloaded artifact on 2026-12-22, but the nested archive needs manual extraction, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/tmewett/BrogueCE/releases/download/v1.16/BrogueCE-v1.16-macos-arm64.zip",
+          "size": 7004961,
+          "blake3": "24133dae589286d1665d4770eb1452a14e265a2360fcf52010a8331aa65c03e6",
+          "sha256": "b549ace880a4b61b2b56160de869513f7fafa842e6276cc0c81315e04315fcd4",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The macOS zip nests an inner zip (BrogueCE-macos-arm64.zip) instead of a flat portable layout; digests were computed from the downloaded artifact on 2026-12-22, but the nested archive needs manual extraction, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/tmewett/BrogueCE/releases/download/v1.16/BrogueCE-v1.16-macos-x86_64.zip",
+          "size": 8505190,
+          "blake3": "7bf7693ca581937991e1cb95523c87f35a6c2f219b6d1abf042c2290bc00573a",
+          "sha256": "cb3370103a23d56b3b60c1d3868e904e7904dc735ef6c108b773b4b7fda1a232",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The macOS zip nests an inner zip (BrogueCE-macos-x86_64.zip) instead of a flat portable layout; digests were computed from the downloaded artifact on 2026-12-22, but the nested archive needs manual extraction, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "tome4",
+      "title": "Tales of Maj'Eyal",
+      "version": "1.7.6",
+      "tags": [
+        "roguelike",
+        "rpg",
+        "fantasy"
+      ],
+      "provenance": {
+        "license": "CC-BY-SA-3.0 / GPL-3.0-or-later",
+        "homepage": "https://te4.org/",
+        "source_url": "https://files.te4.org/tome/1.7.6/",
+        "redistribution": "Redistributable: CC-BY-SA and GPL permit free distribution; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://te4.org/do-download/tome-1.7.6/t-engine4-windows-1.7.6.zip",
+          "size": 537674117,
+          "blake3": "771787b474baa72cd19a144dac2444d73da87a2ab3a13296f3b458d8192c56a5",
+          "sha256": "38dddcf9a09e3640b1195372763ade25187d0a840556614b72d9223d3fe97c8c",
+          "archive": "zip",
+          "exec": "t-engine4-windows-1.7.6/t-engine.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained portable build with bundled data."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://te4.org/do-download/tome-1.7.6/t-engine4-osx-1.7.6.zip",
+          "size": 553505532,
+          "blake3": "6389e24ae1886be976e61e2f0d3118e20e00da453b6aa164ebc96d3af40c5e8c",
+          "sha256": "86c6d1267a47204e30adc8c3389c1af0b68996ae0989b60d857ca38ca25ea221",
+          "archive": "zip",
+          "exec": "T-Engine.app/Contents/MacOS/t-engine",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained portable build with bundled data."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://te4.org/do-download/tome-1.7.6/t-engine4-osx-1.7.6.zip",
+          "size": 553505532,
+          "blake3": "6389e24ae1886be976e61e2f0d3118e20e00da453b6aa164ebc96d3af40c5e8c",
+          "sha256": "86c6d1267a47204e30adc8c3389c1af0b68996ae0989b60d857ca38ca25ea221",
+          "archive": "zip",
+          "exec": "T-Engine.app/Contents/MacOS/t-engine",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Self-contained portable build with bundled data."
+          }
+        }
+      }
+    },
+    {
+      "id": "the-mana-world",
+      "title": "The Mana World",
+      "version": "0.8.0",
+      "tags": [
+        "rpg",
+        "mmorpg",
+        "2d"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://themanaworld.org/",
+        "source_url": "https://github.com/mana/mana",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/mana/mana/releases/download/v0.8.0/Mana-0.8.0-win64.exe",
+          "size": 23486989,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/mana/mana/releases/download/v0.8.0/Mana-0.8.0-x86_64.AppImage",
+          "size": 30845432,
+          "blake3": "",
+          "sha256": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/mana/mana/releases/download/v0.8.0/Mana-0.8.0-universal.dmg",
+          "size": 26275587,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/mana/mana/releases/download/v0.8.0/Mana-0.8.0-universal.dmg",
+          "size": 26275587,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "stendhal",
+      "title": "Stendhal",
+      "version": "1.0",
+      "tags": [
+        "rpg",
+        "mmorpg",
+        "2d"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://stendhalgame.org/",
+        "source_url": "https://github.com/stendhal/server",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/stendhal/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "naev",
+      "title": "Naev",
+      "version": "0.12.6",
+      "tags": [
+        "space-sim",
+        "rpg",
+        "trading"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://naev.org/",
+        "source_url": "https://github.com/naev/naev",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/naev/naev/releases/download/v0.12.6/naev-0.12.6-win64.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/naev/naev/releases/download/v0.12.6/naev-0.12.6-linux-x86-64.AppImage",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/naev/naev/releases/download/v0.12.6/naev-0.12.6-macos-universal.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/naev/naev/releases/download/v0.12.6/naev-0.12.6-macos-universal.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "oolite",
+      "title": "Oolite",
+      "version": "1.92.1",
+      "tags": [
+        "space-sim",
+        "trading",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://www.oolite.space/",
+        "source_url": "https://github.com/OoliteProject/oolite",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/OoliteProject/oolite/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/OoliteProject/oolite/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "AppImage",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships this platform only as an AppImage; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation. See the GitHub releases page for the current Linux AppImage asset."
+          }
+        }
+      }
+    },
+    {
+      "id": "vega-strike",
+      "title": "Vega Strike",
+      "version": "0.9.1",
+      "tags": [
+        "space-sim",
+        "trading",
+        "sci-fi"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://vegastrike.sourceforge.net/",
+        "source_url": "https://github.com/vegastrike/Vega-Strike-Engine-Source",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/vegastrike/Vega-Strike-Engine-Source/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/vegastrike/Vega-Strike-Engine-Source/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "deb",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships Linux only as .deb/.rpm packages on the GitHub releases page; OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/vegastrike/Vega-Strike-Engine-Source/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation. See the GitHub releases page for the current macOS asset."
+          }
+        }
+      }
+    },
+    {
+      "id": "speed-dreams",
+      "title": "Speed Dreams",
+      "version": "2.3.0",
+      "tags": [
+        "racing",
+        "simulation",
+        "motorsport"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://speed-dreams.net/",
+        "source_url": "https://github.com/speed-dreams/speed-dreams-code",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/speed-dreams/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "trigger-rally",
+      "title": "Trigger Rally",
+      "version": "0.6.6",
+      "tags": [
+        "racing",
+        "arcade",
+        "rally"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://triggership.com/trigger-rally.html",
+        "source_url": "https://github.com/Flink/trigger-rally",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/trigger-rally/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "stunt-rally",
+      "title": "Stunt Rally",
+      "version": "2.7",
+      "tags": [
+        "racing",
+        "arcade",
+        "rally"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://stuntrally.tuxfamily.org/",
+        "source_url": "https://github.com/stuntrally/stuntrally",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/stuntrally/stuntrally/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. See the GitHub releases page for the current Windows installer asset."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/stuntrally/stuntrally/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "tar.gz",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Linux builds through its download page and Flathub rather than portable release archives; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "blobby-volley-2",
+      "title": "Blobby Volley 2",
+      "version": "1.0.3",
+      "tags": [
+        "sports",
+        "arcade",
+        "2d"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://blobby.sourceforge.net/",
+        "source_url": "https://github.com/danielknobe/blobbyvolley2",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/blobby/files/BlobbyVolley2/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "ddnet",
+      "title": "DDNet (DDraceNetwork)",
+      "version": "20.2.1",
+      "tags": [
+        "platformer",
+        "co-op",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "MIT / Zlib",
+        "homepage": "https://ddnet.org/",
+        "source_url": "https://github.com/ddnet/ddnet",
+        "redistribution": "Redistributable: MIT and Zlib licenses permit free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://ddnet.org/downloads/DDNet-20.2.1-win64.zip",
+          "size": 63834411,
+          "blake3": "316ff9b9f9a9234899839540a83cc6b14751035d1d05998bdfb4f519b726d692",
+          "sha256": "92cebdd9ef12d6c72b06771d99aeb39bbd0f8b1d07092df7c28f0477b172a8f9",
+          "archive": "zip",
+          "exec": "DDNet-20.2.1-win64/DDNet.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "aaaaxy",
+      "title": "AAAAXY",
+      "version": "1.8.34",
+      "tags": [
+        "puzzle",
+        "platformer",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "Apache-2.0 / BSD-3-Clause",
+        "homepage": "https://aaaaxy.org/",
+        "source_url": "https://github.com/divVerent/aaaaxy",
+        "redistribution": "Redistributable: Apache and BSD licenses permit free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/divVerent/aaaaxy/releases/download/v1.8.34/aaaaxy-windows-amd64-v1.8.34.zip",
+          "size": 36412816,
+          "blake3": "b11af60010b64a72b4e4aae609040ff05a5be802d9bd9b4ac4a16973442bd8e9",
+          "sha256": "1184db5a0962b40110cbe9a6dc7887166ca2022ecacd96b425a3c36e5197486b",
+          "archive": "zip",
+          "exec": "aaaaxy-windows-amd64.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/divVerent/aaaaxy/releases/download/v1.8.34/aaaaxy-linux-amd64-v1.8.34.zip",
+          "size": 36458068,
+          "blake3": "8208e81e6b633d81410ff16a459b0634e5bdd6076ea75d21b254520920645890",
+          "sha256": "7c3682a3a5926e825642ce5c9dc6e1c99318e4122ada9a307c9cf47a209d0888",
+          "archive": "zip",
+          "exec": "aaaaxy-linux-amd64",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/divVerent/aaaaxy/releases/download/v1.8.34/aaaaxy-darwin-v1.8.34.zip",
+          "size": 43609635,
+          "blake3": "45a07919468b6a7eaaa5570263858a12c9e6fa1d7c2e0927dff05383c5c52be4",
+          "sha256": "6c8369961a25b8037b402536bf3575a03744138aeb31586c4f91c019f5c735fb",
+          "archive": "zip",
+          "exec": "AAAAXY.app/Contents/MacOS/aaaaxy-darwin",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Universal macOS app bundle."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/divVerent/aaaaxy/releases/download/v1.8.34/aaaaxy-darwin-v1.8.34.zip",
+          "size": 43609635,
+          "blake3": "45a07919468b6a7eaaa5570263858a12c9e6fa1d7c2e0927dff05383c5c52be4",
+          "sha256": "6c8369961a25b8037b402536bf3575a03744138aeb31586c4f91c019f5c735fb",
+          "archive": "zip",
+          "exec": "AAAAXY.app/Contents/MacOS/aaaaxy-darwin",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive. Universal macOS app bundle."
+          }
+        }
+      }
+    },
+    {
+      "id": "tsc",
+      "title": "The Secret Chronicles of Dr. M.",
+      "version": "2.2.0",
+      "tags": [
+        "platformer",
+        "co-op",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://www.secretchronicles.org/",
+        "source_url": "https://github.com/Secretchronicles/TSC",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://www.secretchronicles.org/downloads.html",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Windows builds through its download page (SourceForge-hosted) which block automated probes; this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "frogatto",
+      "title": "Frogatto & Friends",
+      "version": "1.3.2",
+      "tags": [
+        "platformer",
+        "action",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "CC-BY-SA-3.0 / GPL-3.0-or-later",
+        "homepage": "https://www.frogatto.com/",
+        "source_url": "https://github.com/frogatto/frogatto",
+        "redistribution": "Redistributable: CC-BY-SA and GPL permit free distribution; source is published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/frogatto/frogatto/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream distributes Frogatto primarily through Steam and its download page; the GitHub repository publishes source without portable release assets, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "cdogs-sdl",
+      "title": "C-Dogs SDL",
+      "version": "2.5.0",
+      "tags": [
+        "top-down",
+        "action",
+        "co-op"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://cxong.github.io/cdogs-sdl/",
+        "source_url": "https://github.com/cxong/cdogs-sdl",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-win32.zip",
+          "size": 34071179,
+          "blake3": "af104f33e8b26c8cce0f87c0dd748dc354ea6f3fa789e44fe34939dd517896ef",
+          "sha256": "448409739c4409cc188f5342fdcb95aa1beea10c9cb87d3021fc471a47e8e5fc",
+          "archive": "zip",
+          "exec": "C-Dogs.SDL-2.5.0-win32/bin/cdogs-sdl.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-Linux.tar.gz",
+          "size": 29426350,
+          "blake3": "3ef55c74c5f24fcdf2c9a64203bef1aabf0ad1c1a9d77e60dd268c372b8c139b",
+          "sha256": "e51c801d6c9d21f64d98b3cfb1ea0c5ca29447183765781bdb46ad8654317d0f",
+          "archive": "tar.gz",
+          "exec": "C-Dogs.SDL-2.5.0-Linux/bin/cdogs-sdl",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-macOS.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-macOS.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "chromium-bsu",
+      "title": "Chromium B.S.U.",
+      "version": "0.9.15.1",
+      "tags": [
+        "arcade",
+        "shmup",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://chromium-bsu.sourceforge.net/",
+        "source_url": "https://github.com/chromium-bsu/chromium-bsu",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/chromium-bsu/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "astromenace",
+      "title": "AstroMenace",
+      "version": "1.4.2",
+      "tags": [
+        "shmup",
+        "arcade",
+        "space-sim"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://viewizard.com/astromenace/",
+        "source_url": "https://github.com/viewizard/astromenace",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/astromenace/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "the-powder-toy",
+      "title": "The Powder Toy",
+      "version": "98.1",
+      "tags": [
+        "sandbox",
+        "simulation",
+        "physics"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://powdertoy.org/",
+        "source_url": "https://github.com/The-Powder-Toy/The-Powder-Toy",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases/download/98.1/powder.toy.win.v98.1.zip",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Official portable Windows zip published on the GitHub release; digests were not computed in this session, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/The-Powder-Toy/The-Powder-Toy/releases/download/98.1/powder.toy.linux.v98.1.tar.gz",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "tar.gz",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Official portable Linux tarball published on the GitHub release; digests were not computed in this session, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "pingus",
+      "title": "Pingus",
+      "version": "0.7.7",
+      "tags": [
+        "puzzle",
+        "strategy",
+        "lemmings-like"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://pingus.seul.org/",
+        "source_url": "https://github.com/Pingus/pingus",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/pingus/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "frozen-bubble",
+      "title": "Frozen Bubble",
+      "version": "2.2.1",
+      "tags": [
+        "puzzle",
+        "arcade",
+        "sports"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://frozen-bubble.org/",
+        "source_url": "https://github.com/bqqbarbhg/frozen-bubble",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/frozen-bubble/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "lbreakouthd",
+      "title": "LBreakoutHD",
+      "version": "1.1.9",
+      "tags": [
+        "arcade",
+        "breakout",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://lgames.sourceforge.net/LBreakoutHD/",
+        "source_url": "https://sourceforge.net/p/lgames/code/HEAD/tree/trunk/LBreakoutHD/",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/lgames/files/LBreakoutHD/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream hosts binaries on SourceForge, which blocks automated probes from this network; the entry points at the official upstream file listing for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "stepmania",
+      "title": "StepMania",
+      "version": "5.1.0-alpha2",
+      "tags": [
+        "rhythm",
+        "arcade",
+        "music"
+      ],
+      "provenance": {
+        "license": "MIT",
+        "homepage": "https://www.stepmania.com/",
+        "source_url": "https://github.com/stepmania/stepmania",
+        "redistribution": "Redistributable: MIT license permits free distribution; official binaries published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/stepmania/stepmania/releases/download/v5.1.0a2/StepMania-5.1.0-alpha2-win32.exe",
+          "size": 52808388,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/stepmania/stepmania/releases/download/v5.1.0a2/StepMania-5.1.0-Linux.tar.gz",
+          "size": 72749379,
+          "blake3": "47df6633b9e8248ed794ee9a9350694dab4301dc09605b79b5c54356830f0409",
+          "sha256": "1cdbaca973fdae0a0c36dba36b296ac2a53df7e4841d86e24127aea7b66e8e77",
+          "archive": "tar.gz",
+          "exec": "StepMania-5.1.0-Linux/stepmania-5.1/stepmania",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/stepmania/stepmania/releases/download/v5.1.0a2/StepMania-5.1.0-alpha2-mac.dmg",
+          "size": 59382950,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/stepmania/stepmania/releases/download/v5.1.0a2/StepMania-5.1.0-alpha2-mac.dmg",
+          "size": 59382950,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
+    },
+    {
+      "id": "pokerth",
+      "title": "PokerTH",
+      "version": "2.1.12",
+      "tags": [
+        "board",
+        "cards",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://www.pokerth.net/",
+        "source_url": "https://github.com/pokerth/pokerth",
+        "redistribution": "Redistributable: GPL permits distribution with source offer; official builds published upstream."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream publishes Windows only as a bare .exe installer; OpenBoiler's extractor does not install .exe files, so this target is listed for reference and manual installation. The Windows release asset name rotates per build; see the v2.1.12 release page."
+          }
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/pokerth-linux-x86_64-20261130_130310.zip",
+          "size": 294512679,
+          "blake3": "3a65f5c89feb64964a0e0cd23e06a785f048145fe7165056d19e40ee7757c072",
+          "sha256": "cf7af7199966942a8663e6fe7106def98de7e2b901bcb3f54ef51db67a8b4482",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "The Linux zip nests a pokerth-linux-binary/ tree (exec: pokerth-linux-binary/bin/pokerth_client); digests were computed from the downloaded artifact on 2026-12-22, but the bundled Qt layout needs manual extraction, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-aarch64": {
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-Combined.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/pokerth/pokerth/releases/download/v2.1.12/PokerTH-Combined.dmg",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "dmg",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798000000,
+            "status": "unverified",
+            "note": "Upstream ships macOS only as a .dmg disk image; digests were computed from the downloaded artifact on 2026-12-22, but OpenBoiler's extractor does not install .dmg images, so this target is listed for reference and manual installation."
+          }
+        }
+      }
     }
   ]
 }

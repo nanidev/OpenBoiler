@@ -18,7 +18,7 @@
 
 | Catalog | Downloads |
 | --- | --- |
-| ![OpenBoiler catalog view with the bundled twenty-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
+| ![OpenBoiler catalog view with the bundled 72-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
 
 ---
 
@@ -30,7 +30,7 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 - **Verified catalogs only** — manifests must pass Ed25519 signature verification against a trusted key set before any game entry appears; tampered or untrusted feeds never show up.
 - **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
 - **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
-- **Twenty games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Seventy-two games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
 - **Linux gaming built in** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and Gamescope/MangoHud toggles.
 
@@ -41,7 +41,7 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 
 ## Bundled out-of-the-box catalog
 
-Twenty verified open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
+Seventy-two open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
 
 | Game | Genre | License |
 | --- | --- | --- |
@@ -64,6 +64,59 @@ Twenty verified open-source games ship with the app (`spec/bundled-seed.json`), 
 | [SuperTux](https://supertux.org/) | 2D platformer | GPL-3.0-or-later |
 | [OpenRA](https://openra.net/) | Classic RTS remade (Red Alert / Tiberian Dawn / Dune 2000) | GPL-3.0-or-later |
 | [OpenRA Modpacks](https://openra.net/) | OpenRA game-content modpacks (RPG, Algeria, The Twisted Dawn) | GPL-3.0-or-later |
+| [Dungeon Crawl Stone Soup](https://crawl.develz.org/) | Turn-based roguelike (tiles) | GPL-2.0-or-later |
+| [Cube 2: Sauerbraten](https://sauerbraten.org/) | Arena FPS (Cube 2) | Zlib |
+| [AssaultCube](https://assault.cuberite.org/) | Tactical arena FPS | Zlib |
+| [Red Eclipse](https://redeclipse.net/) | Arena FPS (Xonotic-based) | Zlib |
+| [Unvanquished](https://unvanquished.net/) | Sci-fi FPS + RTS hybrid | GPL-2.0-or-later |
+| [The Dark Mod](https://www.thedarkmod.com/) | Stealth FPS (Thief-inspired) | GPL-3.0-or-later |
+| [LibreQuake (with vkQuake engine)](https://lavenderdotpet.github.io/LibreQuake/) | Quake 1 content mod (with vkQuake engine) | GPL-2.0-or-later |
+| [Freedoom (with dsda-doom engine)](https://freedoom.github.io/) | Doom content mod (with dsda-doom engine) | BSD-3-Clause / GPL-2.0-or-later |
+| [OpenArena](https://openarena.ws/) | Arena FPS (Quake 3-based) | GPL-2.0-or-later |
+| [Warfork](https://warfork.com/) | Arena FPS (Qfusion-based) | GPL-3.0-or-later |
+| [Smokin' Guns](https://www.smokin-guns.org/) | Western FPS (Quake 3-based) | GPL-2.0-or-later |
+| [MegaGlest](https://megaglest.org/) | Fantasy RTS | GPL-2.0-or-later |
+| [Zero-K](https://zero-k.info/) | Sci-fi RTS | GPL-2.0-or-later |
+| [Beyond All Reason](https://www.beyondallreason.info/) | Sci-fi RTS (Beyond All Reason) | GPL-2.0-or-later |
+| [Wyrmsun](https://andrettin.github.io/blog/wyrmsun/) | Fantasy RTS (Strategy & Civilization-inspired) | GPL-3.0-or-later |
+| [Globulation 2](https://globulation2.org/) | Multi-agent RTS | GPL-2.0-or-later |
+| [Battle for Wesnoth](https://wesnoth.org/) | Turn-based fantasy strategy | GPL-2.0-or-later |
+| [FreeCol](https://www.freecol.org/) | Colonization strategy (Civilization clone) | GPL-3.0-or-later |
+| [TripleA](https://triplea-game.org/) | Grand-scale turn-based wargame | GPL-3.0-or-later |
+| [Warmux](https://warmux.free.fr/) | Turn-based artillery | GPL-2.0-or-later |
+| [Crimson Fields](http://crimson.seul.org/) | Turn-based tactical strategy | GPL-2.0-or-later |
+| [UFO: Alien Invasion](https://ufoai.org/) | Tactical sci-fi strategy | GPL-2.0-or-later |
+| [Unknown Horizons](https://unknown-horizons.org/) | Colony & economy simulation | GPL-3.0-or-later |
+| [Lincity-NG](https://lincity-ng.lincity.org/) | City builder (Lincity-inspired) | GPL-2.0-or-later |
+| [Simutrans](https://www.simutrans.com/) | Transport tycoon simulation | GPL-2.0-or-later |
+| [FlightGear](https://www.flightgear.org/) | Flight simulator | GPL-2.0-or-later |
+| [Rigs of Rods](https://www.rigsofrods.com/) | Soft-body physics vehicle sim | GPL-3.0-or-later |
+| [Danger from the Deep](https://dangerdeep.sourceforge.net/) | WWII submarine simulation | GPL-2.0-or-later |
+| [Cataclysm: Bright Nights](https://cbbn.github.io/) | Survival roguelike (tiles) | Apache-2.0 / CC-BY-SA-3.0 |
+| [Brogue (Community Edition)](https://brogue.org/) | Roguelike RPG (Brogue Community Edition) | CC-BY-SA-3.0 / BSD-2-Clause |
+| [Tales of Maj'Eyal](https://te4.org/) | Turn-based fantasy roguelike | CC-BY-SA-3.0 / GPL-3.0-or-later |
+| [The Mana World](https://themanaworld.org/) | 2D MMORPG | GPL-2.0-or-later |
+| [Stendhal](https://stendhalgame.org/) | 2D MMORPG (Mana World-inspired) | GPL-2.0-or-later |
+| [Naev](https://naev.org/) | Space action RPG & trading sim | GPL-3.0-or-later |
+| [Oolite](https://www.oolite.space/) | Space trading sim (Elite-inspired) | GPL-3.0-or-later |
+| [Vega Strike](https://vegastrike.sourceforge.net/) | Space combat simulator | GPL-2.0-or-later |
+| [Speed Dreams](https://speed-dreams.net/) | Racing simulator (TORCS-based) | GPL-2.0-or-later |
+| [Trigger Rally](https://triggership.com/trigger-rally.html) | Rally racing arcade | GPL-2.0-or-later |
+| [Stunt Rally](https://stuntrally.tuxfamily.org/) | Stunt rally racing (OGRE-based) | GPL-3.0-or-later |
+| [Blobby Volley 2](https://blobby.sourceforge.net/) | Arcade volleyball | GPL-2.0-or-later |
+| [DDNet (DDraceNetwork)](https://ddnet.org/) | Co-op 2D platformer (DDraceNetwork) | MIT / Zlib |
+| [AAAAXY](https://aaaaxy.org/) | Reverse-puzzle platformer | Apache-2.0 / BSD-3-Clause |
+| [The Secret Chronicles of Dr. M.](https://www.secretchronicles.org/) | 2D puzzle platformer (Secret Chronicles) | GPL-3.0-or-later |
+| [Frogatto & Friends](https://www.frogatto.com/) | 2D action platformer | CC-BY-SA-3.0 / GPL-3.0-or-later |
+| [C-Dogs SDL](https://cxong.github.io/cdogs-sdl/) | Top-down run-and-gun (C-Dogs SDL) | GPL-3.0-or-later |
+| [Chromium B.S.U.](https://chromium-bsu.sourceforge.net/) | Vertical scrolling shooter | GPL-2.0-or-later |
+| [AstroMenace](https://viewizard.com/astromenace/) | 3D space shooter | GPL-3.0-or-later |
+| [The Powder Toy](https://powdertoy.org/) | Falling-sand physics sandbox | GPL-3.0-or-later |
+| [Pingus](https://pingus.seul.org/) | Clone-and-rescue puzzle (Lemmings-inspired) | GPL-2.0-or-later |
+| [Frozen Bubble](https://frozen-bubble.org/) | Bubble shooter puzzle | GPL-2.0-or-later |
+| [LBreakoutHD](https://lgames.sourceforge.net/LBreakoutHD/) | Breakout / Arkanoid clone (HD) | GPL-2.0-or-later |
+| [StepMania](https://www.stepmania.com/) | Rhythm dance game | MIT |
+| [PokerTH](https://www.pokerth.net/) | Texas Hold'em poker | GPL-2.0-or-later |
 
 Every bundled entry carries license, homepage, source URL, and redistribution provenance; artifact digests are verified against the downloaded files.
 

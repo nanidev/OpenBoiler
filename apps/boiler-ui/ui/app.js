@@ -225,6 +225,19 @@ const LOCAL_COVER_IDS = new Set([
   // the deterministic SVG fallback underneath keeps missing PNGs invisible).
   "unciv", "cataclysm-dda", "flare", "0ad", "veloren", "freeciv",
   "pioneer", "widelands", "supertux", "openra", "openra-modpacks", "dcss",
+  // Catalog expansion to 72 games (covers/<id>.png loads when present on disk;
+  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
+  "sauerbraten", "assaultcube", "red-eclipse", "unvanquished", "thedarkmod",
+  "librequake", "freedoom", "openarena", "warfork", "smokinguns",
+  "megaglest", "zero-k", "beyond-all-reason", "wyrmsun", "globulation2",
+  "wesnoth", "freecol", "triplea", "warmux", "crimson-fields", "ufoai",
+  "unknown-horizons", "lincity-ng", "simutrans", "flightgear", "rigs-of-rods",
+  "danger-from-the-deep", "cataclysm-bright-nights", "brogue-ce", "tome4",
+  "the-mana-world", "stendhal", "naev", "oolite", "vega-strike",
+  "speed-dreams", "trigger-rally", "stunt-rally", "blobby-volley-2",
+  "ddnet", "aaaaxy", "tsc", "frogatto", "cdogs-sdl", "chromium-bsu",
+  "astromenace", "the-powder-toy", "pingus", "frozen-bubble", "lbreakouthd",
+  "stepmania", "pokerth",
 ]);
 
 // Artwork slot: local bundled cover first, then a real cover URL when a
