@@ -26,7 +26,11 @@ body {
   display: flex;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  /* Root shell never grows past the viewport: no horizontal scrollbar and
+     the right pane can never slide under #sidebar. */
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 .hidden { display: none !important; }
 
@@ -68,7 +72,10 @@ body[data-theme="light"] a:hover { color: #1d4ed8; }
   gap: 4px;
   height: 100%;
   min-height: 0;
-  /* The active nav pill must never bleed past the sidebar's right border. */
+  /* Fixed-width rail: never shrinks or stretches, so main content can never
+     slide under it. The active nav pill must not bleed past its right border. */
+  flex: 0 0 auto;
+  width: 236px;
   overflow: hidden;
 }
 /* Middle nav list takes the remaining height and scrolls on its own so the
@@ -125,8 +132,10 @@ kbd {
   font-size: 10px;
 }
 
-/* Main (right column): topbar pinned at the top, only the active view scrolls. */
-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+/* Main (right column): topbar pinned at the top, only the active view scrolls.
+   min-width: 0 lets it shrink below content size instead of overflowing the
+   viewport or sliding under #sidebar. */
+main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 0; overflow-x: hidden; overflow-y: hidden; }
 #topbar {
   flex-shrink: 0;
   display: flex;
@@ -168,12 +177,13 @@ body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
 /* Views share one unified background with the app shell (solid --bg): the
    decorative radial gradient lives only on body and must not show through as
    seams when a view scrolls. */
-.view { display: none; padding: 20px 22px; overflow-y: auto; min-height: 0; flex: 1; background: var(--bg); }
+.view { display: none; padding: 20px 22px; overflow-y: auto; overflow-x: hidden; min-height: 0; min-width: 0; max-width: 100%; flex: 1; background: var(--bg); }
 .view.active { display: block; }
 
-/* Shelf grid: cards keep a sane max width so odd counts (e.g. 5) do not leave
-   one giant stretched card or an awkward void; the row stays balanced. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+/* Shelf grid: responsive wrapping columns (4 on standard desktop, fewer as the
+   window narrows) with zero horizontal overflow. Cards keep a sane max width so
+   odd counts (e.g. 5) do not leave one giant stretched card or an awkward void. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; width: 100%; max-width: 100%; box-sizing: border-box; }
 
 /* Per-mirror failure details in the Downloads view */
 .mirror-errors summary { cursor: pointer; color: var(--muted); }
@@ -219,24 +229,18 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 .card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-art svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .card-art .art-fallback { pointer-events: none; }
+/* Trust pills live in the card body below the cover so 16:9 artwork renders
+   completely clean and unobstructed; they stay immediately visible next to the
+   version/source subtitle. */
 .card-badges {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  right: 8px;
   display: flex;
   gap: 5px;
-  /* Badges wrap onto extra lines instead of overlapping each other or the
-     status pill in the corner. */
+  /* Badges wrap onto extra lines instead of overflowing the card body. */
   flex-wrap: wrap;
-  align-items: flex-start;
-  pointer-events: none;
+  align-items: center;
 }
 .card-badges .pill { white-space: nowrap; }
-/* Darker frosted backing keeps "? signed" / "? link verified" sharp over bright
-   artwork (OpenTTD, Minetest covers) instead of washing out. */
-.card-badges .pill { backdrop-filter: blur(8px); background: rgba(11, 16, 26, 0.84); }
-body[data-theme="light"] .card-badges .pill { background: rgba(255, 255, 255, 0.82); }
+
 .card-status { position: absolute; bottom: 8px; right: 8px; pointer-events: none; }
 
 /* Dense-row cover thumbnail (deterministic fallback art) */

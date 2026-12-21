@@ -276,12 +276,12 @@ function renderCatalog() {
       <article class="card" data-game="${escapeHtml(g.id)}">
         <div class="card-art">
           ${cardArtwork(g)}
-          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
           <div class="card-status">${gameStatusPill(g.id)}</div>
         </div>
         <div class="card-body">
           <h3>${escapeHtml(g.title)}</h3>
           <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}</div>
+          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
           <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
           <div class="card-actions">
             ${isInstalled(g.id)
@@ -316,6 +316,10 @@ function renderCatalog() {
   });
   grid.querySelectorAll("[data-install]").forEach((btn) => {
     btn.addEventListener("click", () => startInstall(btn.dataset.install));
+  });
+  // The card click handler skips buttons, so wire the Details button explicitly.
+  grid.querySelectorAll("[data-details]").forEach((btn) => {
+    btn.addEventListener("click", () => openDetail(btn.dataset.details));
   });
 }
 
