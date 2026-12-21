@@ -1,0 +1,7 @@
+# OpenBoiler — openboiler.net
+# This site is a static GitHub Pages landing page; everything is crawlable.
+
+User-agent: *
+Allow: /
+
+Sitemap: https://openboiler.net/sitemap.xml

@@ -392,6 +392,40 @@ input[type="radio"]:checked {
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: none; box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px rgba(59, 130, 246, 0.55); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* ============ Static crawlable catalog directory ========================= */
+.hero-note { margin-top: 12px; max-width: 620px; }
+.catalog-directory {
+  margin-top: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.catalog-directory > summary {
+  cursor: pointer;
+  padding: 14px 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.catalog-directory > summary:hover { color: var(--accent); }
+.catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 18px 12px;
+  columns: 3;
+  column-gap: 28px;
+}
+.catalog-list li {
+  break-inside: avoid;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(38, 48, 65, 0.5);
+  font-size: 0.92em;
+}
+.catalog-list .cat-tags { display: block; color: var(--muted); font-size: 0.85em; }
+.catalog-list .cat-lic { display: block; color: var(--muted); font-size: 0.8em; opacity: 0.8; }
+.catalog-directory > p { padding: 0 18px 14px; margin: 10px 0 0; }
+@media (max-width: 900px) { .catalog-list { columns: 2; } }
+@media (max-width: 600px) { .catalog-list { columns: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

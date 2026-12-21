@@ -2,6 +2,17 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3] - 2026-12-21
+
+### Added
+- **Bundled seed catalog expanded from twenty to seventy-two verified open-source games** — fifty-two new titles join the offline first-launch catalog (Sauerbraten, Unvanquished, MegaGlest, Beyond All Reason, Battle for Wesnoth, Tales of Maj'Eyal, DDNet, StepMania, and many more), each with real digests or honestly labeled `unverified` reference entries.
+- **Custom 16:9 cover artwork** — official open-source cover PNGs ship in both the desktop app (`ui/covers/`) and the website (`docs/assets/covers/`), layered over a deterministic SVG fallback so missing art degrades gracefully (Zero-K uses the SVG fallback; no redistributable official art).
+- **Website SEO & Google indexing foundations** — `robots.txt`, `sitemap.xml`, canonical URL, OpenGraph/Twitter card metadata, `schema.org/SoftwareApplication` JSON-LD, and a crawlable static "growing verified catalog" directory listing every bundled game on openboiler.net.
+
+### Changed
+- **Unobstructed metadata badges** — trust/status pills moved off the cover artwork so titles and art stay readable in the catalog grid.
+- **"External installer" labeling** — targets that are not self-contained portable archives are now labeled honestly as external installers instead of implying one-click portable installs.
+
 ## [1.2.2] - 2026-12-21
 
 ### Added
@@ -51,6 +62,7 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 - Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
 - Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
 
+[1.2.3]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.3
 [1.2.2]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.2
 [1.2.1]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.1
 [1.2.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0

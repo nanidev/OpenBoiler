@@ -42,6 +42,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.3" date="2026-12-21">
+      <description>
+        <p>
+          Bundled seed catalog expanded to 72 open-source games with custom
+          16:9 cover artwork, unobstructed metadata badges, and honest
+          "external installer" labeling for non-portable targets. The website
+          gains SEO foundations: robots.txt, sitemap.xml, OpenGraph/Twitter
+          cards, SoftwareApplication structured data, and a crawlable static
+          catalog directory on openboiler.net.
+        </p>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-12-21">
       <description>
         <p>

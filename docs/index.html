@@ -3,20 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenBoiler — Verified open game distribution for players &amp; developers</title>
-<meta name="description" content="OpenBoiler is a lightweight native Rust + Tauri v2 desktop game launcher with cryptographically verified HTTPS feeds. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<title>OpenBoiler — Native Open-Source Game Launcher (Rust + Tauri v2)</title>
+<meta name="description" content="OpenBoiler is a native, open-source game launcher built with Rust and Tauri v2. Install from a growing verified FOSS catalog over self-hostable Ed25519-signed feeds — no Electron, no lock-in.">
+<meta name="robots" content="index, follow">
 <link rel="canonical" href="https://openboiler.net">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://openboiler.net">
-<meta property="og:title" content="OpenBoiler — Verified open game distribution for players &amp; developers">
-<meta property="og:description" content="Native Rust + Tauri v2 desktop game launcher with Ed25519-signed catalogs and digest-checked downloads. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<meta property="og:site_name" content="OpenBoiler">
+<meta property="og:url" content="https://openboiler.net/">
+<meta property="og:title" content="OpenBoiler — Native Open-Source Game Launcher (Rust + Tauri v2)">
+<meta property="og:description" content="A lightweight native game launcher for Windows, Linux and macOS. Growing verified FOSS catalog, self-hostable Ed25519-signed feeds, digest-checked downloads.">
 <meta property="og:image" content="https://openboiler.net/assets/logo.png">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="OpenBoiler — Verified open game distribution for players &amp; developers">
-<meta name="twitter:description" content="Native Rust + Tauri v2 desktop game launcher with Ed25519-signed catalogs and digest-checked downloads. Zero Electron bloat, zero platform lock-in, 0% platform cut for publishers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenBoiler — Native Open-Source Game Launcher (Rust + Tauri v2)">
+<meta name="twitter:description" content="A lightweight native game launcher for Windows, Linux and macOS. Growing verified FOSS catalog, self-hostable Ed25519-signed feeds, digest-checked downloads.">
 <meta name="twitter:image" content="https://openboiler.net/assets/logo.png">
 <link rel="icon" type="image/png" href="./assets/logo.png">
 <link rel="stylesheet" href="./styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "OpenBoiler",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "url": "https://openboiler.net",
+  "downloadUrl": "https://github.com/nanidev/OpenBoiler/releases/latest",
+  "softwareVersion": "1.2.3",
+  "isAccessibleForFree": true,
+  "license": "https://github.com/nanidev/OpenBoiler/blob/main/LICENSE-MIT",
+  "codeRepository": "https://github.com/nanidev/OpenBoiler"
+}
+</script>
 </head>
 <body>
 
@@ -26,12 +43,13 @@
     <a class="brand" href="#top" aria-label="OpenBoiler home">
       <img src="./assets/logo.png" alt="" width="30" height="30">
       <span class="brand-name">Open<span>Boiler</span></span>
-      <span class="pill version-pill" id="version-pill">v1.2.2</span>
+      <span class="pill version-pill" id="version-pill">v1.2.3</span>
     </a>
     <nav class="nav-links" aria-label="Page sections">
       <a href="#for-players">For Players</a>
       <a href="#for-developers">For Developers</a>
       <a href="#demo">Interactive Demo</a>
+      <a href="#catalog">Catalog</a>
       <a href="#security">Security</a>
       <a href="#faq">First-Run FAQ</a>
     </nav>
@@ -48,14 +66,16 @@
     <p class="eyebrow">Rust + Tauri v2 · Windows · Linux · macOS</p>
     <h1 id="hero-title">Your games.<br>Your feeds.<br><span class="accent">Zero lock-in.</span></h1>
     <p class="lede">
-      OpenBoiler is a lightweight, native desktop game launcher that discovers, verifies, downloads and launches
-      games from independent HTTPS repositories. No Electron bloat, no platform lock-in — every catalog is
-      Ed25519-signed and every download digest-checked before it touches your disk.
+      OpenBoiler is a lightweight native game launcher for Windows, Linux and macOS, built with Rust and Tauri v2.
+      This open-source game launcher discovers, verifies, downloads and launches games from independent HTTPS
+      repositories — no Electron bloat, no platform lock-in. Every catalog is Ed25519-signed and every download
+      digest-checked before it touches your disk.
     </p>
     <div class="hero-ctas">
       <a class="btn big" id="cta-download-hero" href="https://github.com/nanidev/OpenBoiler/releases/latest" target="_blank" rel="noopener">Download Release</a>
       <a class="btn secondary big" href="#demo-builder">Publish a Feed</a>
     </div>
+    <p class="muted small hero-note">Release binaries are unsigned open-source builds, so Windows SmartScreen or macOS Gatekeeper may prompt once on first run. Game downloads themselves stay Ed25519-signed and digest-checked.</p>
     <ul class="hero-stats" role="list">
       <li><strong>0%</strong><span>platform cut for publishers</span></li>
       <li><strong>Ed25519</strong><span>signed manifests, multi-key rotation</span></li>
@@ -328,12 +348,101 @@
   </div>
 </section>
 
+<!-- ==================== Growing verified catalog directory ================ -->
+<section class="wrap section" id="catalog" aria-labelledby="catalog-title">
+  <h2 id="catalog-title">Growing Verified Catalog — <span class="accent">Open-Source Games, Ready to Install</span></h2>
+  <p class="lede narrow">
+    OpenBoiler ships with a growing verified catalog of open-source games, delivered over self-hosted game
+    distribution: any studio or community can publish an RSS-style static HTTPS feed signed with Ed25519 and have
+    it installable in one click. Every entry below is digest-verified before it touches disk — the catalog keeps
+    growing with every release.
+  </p>
+  <details class="catalog-directory" open>
+    <summary>Browse the bundled seed catalog (70+ verified games)</summary>
+    <ul class="catalog-list" role="list">
+        <li><strong>Teeworlds</strong> <span class="cat-tags">fps, multiplayer, 2d</span> <span class="cat-lic">Zlib</span></li>
+        <li><strong>Luanti (formerly Minetest)</strong> <span class="cat-tags">sandbox, voxel, multiplayer</span> <span class="cat-lic">LGPL-2.1-or-later</span></li>
+        <li><strong>Super Tux Kart</strong> <span class="cat-tags">racing, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Xonotic</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>OpenTTD</strong> <span class="cat-tags">simulation, strategy, management</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Warzone 2100</strong> <span class="cat-tags">rts, strategy, sci-fi</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Shattered Pixel Dungeon</strong> <span class="cat-tags">roguelike, dungeon-crawler, rpg</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Endless Sky</strong> <span class="cat-tags">space-sim, rpg, open-universe</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Unciv</strong> <span class="cat-tags">strategy, 4x, turn-based</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Cataclysm: Dark Days Ahead</strong> <span class="cat-tags">roguelike, survival, tiles</span> <span class="cat-lic">CC-BY-SA-3.0 (content) / GPL-2.0-or-later (engine)</span></li>
+        <li><strong>Flare (Empyrean Campaign)</strong> <span class="cat-tags">rpg, action, isometric</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>0 A.D.</strong> <span class="cat-tags">rts, strategy, historical</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Veloren</strong> <span class="cat-tags">rpg, voxel, multiplayer</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>FreeCiv</strong> <span class="cat-tags">strategy, 4x, turn-based</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Pioneer</strong> <span class="cat-tags">space-sim, exploration, open-universe</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Widelands</strong> <span class="cat-tags">rts, strategy, colony-sim</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>SuperTux</strong> <span class="cat-tags">platformer, 2d, single-player</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>OpenRA</strong> <span class="cat-tags">rts, strategy, remake</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>OpenRA Modpacks</strong> <span class="cat-tags">rts, strategy, modpack</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Dungeon Crawl Stone Soup (Tiles)</strong> <span class="cat-tags">roguelike, dungeon-crawler, tiles</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Cube 2: Sauerbraten</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">Zlib</span></li>
+        <li><strong>AssaultCube</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">Zlib</span></li>
+        <li><strong>Red Eclipse</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">Zlib</span></li>
+        <li><strong>Unvanquished</strong> <span class="cat-tags">fps, multiplayer, sci-fi</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>The Dark Mod</strong> <span class="cat-tags">fps, stealth, single-player</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>LibreQuake (with vkQuake engine)</strong> <span class="cat-tags">fps, retro, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Freedoom (with dsda-doom engine)</strong> <span class="cat-tags">fps, retro, single-player</span> <span class="cat-lic">BSD-3-Clause / GPL-2.0-or-later</span></li>
+        <li><strong>OpenArena</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Warfork</strong> <span class="cat-tags">fps, multiplayer, arena</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Smokin&#x27; Guns</strong> <span class="cat-tags">fps, multiplayer, western</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>MegaGlest</strong> <span class="cat-tags">rts, strategy, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Zero-K</strong> <span class="cat-tags">rts, strategy, sci-fi</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Beyond All Reason</strong> <span class="cat-tags">rts, strategy, sci-fi</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Wyrmsun</strong> <span class="cat-tags">rts, strategy, fantasy</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Globulation 2</strong> <span class="cat-tags">rts, strategy, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Battle for Wesnoth</strong> <span class="cat-tags">strategy, turn-based, fantasy</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>FreeCol</strong> <span class="cat-tags">strategy, turn-based, colonization</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>TripleA</strong> <span class="cat-tags">strategy, turn-based, wargame</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Warmux</strong> <span class="cat-tags">strategy, turn-based, artillery</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Crimson Fields</strong> <span class="cat-tags">strategy, turn-based, tactical</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>UFO: Alien Invasion</strong> <span class="cat-tags">strategy, tactical, sci-fi</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Unknown Horizons</strong> <span class="cat-tags">strategy, city-builder, simulation</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Lincity-NG</strong> <span class="cat-tags">city-builder, simulation, strategy</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Simutrans</strong> <span class="cat-tags">simulation, management, transport</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>FlightGear</strong> <span class="cat-tags">simulation, flight, open-universe</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Rigs of Rods</strong> <span class="cat-tags">simulation, racing, physics</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Danger from the Deep</strong> <span class="cat-tags">simulation, submarine, wwii</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Cataclysm: Bright Nights</strong> <span class="cat-tags">roguelike, rpg, survival</span> <span class="cat-lic">Apache-2.0 / CC-BY-SA-3.0</span></li>
+        <li><strong>Brogue (Community Edition)</strong> <span class="cat-tags">roguelike, rpg, single-player</span> <span class="cat-lic">CC-BY-SA-3.0 / BSD-2-Clause</span></li>
+        <li><strong>Tales of Maj&#x27;Eyal</strong> <span class="cat-tags">roguelike, rpg, fantasy</span> <span class="cat-lic">CC-BY-SA-3.0 / GPL-3.0-or-later</span></li>
+        <li><strong>The Mana World</strong> <span class="cat-tags">rpg, mmorpg, 2d</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Stendhal</strong> <span class="cat-tags">rpg, mmorpg, 2d</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Naev</strong> <span class="cat-tags">space-sim, rpg, trading</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Oolite</strong> <span class="cat-tags">space-sim, trading, sci-fi</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Vega Strike</strong> <span class="cat-tags">space-sim, trading, sci-fi</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Speed Dreams</strong> <span class="cat-tags">racing, simulation, motorsport</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Trigger Rally</strong> <span class="cat-tags">racing, arcade, rally</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Stunt Rally</strong> <span class="cat-tags">racing, arcade, rally</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Blobby Volley 2</strong> <span class="cat-tags">sports, arcade, 2d</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>DDNet (DDraceNetwork)</strong> <span class="cat-tags">platformer, co-op, multiplayer</span> <span class="cat-lic">MIT / Zlib</span></li>
+        <li><strong>AAAAXY</strong> <span class="cat-tags">puzzle, platformer, single-player</span> <span class="cat-lic">Apache-2.0 / BSD-3-Clause</span></li>
+        <li><strong>The Secret Chronicles of Dr. M.</strong> <span class="cat-tags">platformer, co-op, single-player</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Frogatto &amp; Friends</strong> <span class="cat-tags">platformer, action, single-player</span> <span class="cat-lic">CC-BY-SA-3.0 / GPL-3.0-or-later</span></li>
+        <li><strong>C-Dogs SDL</strong> <span class="cat-tags">top-down, action, co-op</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Chromium B.S.U.</strong> <span class="cat-tags">arcade, shmup, single-player</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>AstroMenace</strong> <span class="cat-tags">shmup, arcade, space-sim</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>The Powder Toy</strong> <span class="cat-tags">sandbox, simulation, physics</span> <span class="cat-lic">GPL-3.0-or-later</span></li>
+        <li><strong>Pingus</strong> <span class="cat-tags">puzzle, strategy, lemmings-like</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>Frozen Bubble</strong> <span class="cat-tags">puzzle, arcade, sports</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>LBreakoutHD</strong> <span class="cat-tags">arcade, breakout, single-player</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+        <li><strong>StepMania</strong> <span class="cat-tags">rhythm, arcade, music</span> <span class="cat-lic">MIT</span></li>
+        <li><strong>PokerTH</strong> <span class="cat-tags">board, cards, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
+    </ul>
+    <p class="muted small">Titles, tags and licenses mirror <code>spec/bundled-seed.json</code>, the signed seed catalog compiled into the app. Missing a favorite? Publish your own feed or open an issue on GitHub.</p>
+  </details>
+</section>
+
 <!-- ============================== Footer ================================== -->
 <footer class="footer">
   <div class="wrap footer-inner">
     <img src="./assets/logo.png" alt="" width="24" height="24">
     <div class="footer-brand">
-      <p><strong>OpenBoiler</strong> <span class="pill version-pill">v1.2.2</span> — verified open game distribution.</p>
+      <p><strong>OpenBoiler</strong> <span class="pill version-pill">v1.2.3</span> — verified open game distribution.</p>
       <p class="tiny muted"><a href="https://openboiler.net">openboiler.net</a> · crafted by <a id="foot-author" href="https://github.com/nanidev" target="_blank" rel="noopener">nanidev</a></p>
     </div>
     <nav class="footer-links" aria-label="Footer links">
