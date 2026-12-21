@@ -11,9 +11,11 @@
   --amber: #d9a03f;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+/* Dynamic viewport shell: the window (not the page) owns scrolling. The body
+   is a fixed-height flex row so resizing/maximizing reflows smoothly and only
+   the sidebar nav / active view scroll internally. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
-  margin: 0;
   background: radial-gradient(circle at 15% -10%, #16202f, var(--bg) 60%);
   color: var(--text);
   font-family: "Segoe UI", system-ui, sans-serif;
@@ -21,8 +23,10 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  display: grid;
-  grid-template-columns: 210px 1fr;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .hidden { display: none !important; }
 
@@ -62,9 +66,14 @@ body[data-theme="light"] a:hover { color: #1d4ed8; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+  height: 100%;
+  min-height: 0;
   /* The active nav pill must never bleed past the sidebar's right border. */
-  overflow-x: hidden;
+  overflow: hidden;
 }
+/* Middle nav list takes the remaining height and scrolls on its own so the
+   footer stays pinned at the bottom-left at every window height. */
+#sidebar nav { flex: 1; min-height: 0; overflow-y: auto; }
 .brand {
   display: flex;
   align-items: center;
@@ -96,7 +105,7 @@ body[data-theme="light"] a:hover { color: #1d4ed8; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .nav-btn:active { transform: scale(0.98); }
-.sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.sidebar-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; }
 .ghost-btn {
   all: unset;
   text-align: center;
@@ -116,9 +125,10 @@ kbd {
   font-size: 10px;
 }
 
-/* Main */
-main { display: flex; flex-direction: column; min-width: 0; }
+/* Main (right column): topbar pinned at the top, only the active view scrolls. */
+main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 #topbar {
+  flex-shrink: 0;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -158,7 +168,7 @@ body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
 /* Views share one unified background with the app shell (solid --bg): the
    decorative radial gradient lives only on body and must not show through as
    seams when a view scrolls. */
-.view { display: none; padding: 20px 22px; overflow: auto; flex: 1; background: var(--bg); }
+.view { display: none; padding: 20px 22px; overflow-y: auto; min-height: 0; flex: 1; background: var(--bg); }
 .view.active { display: block; }
 
 /* Shelf grid: cards keep a sane max width so odd counts (e.g. 5) do not leave

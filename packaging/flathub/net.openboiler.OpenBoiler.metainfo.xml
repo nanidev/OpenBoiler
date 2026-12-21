@@ -42,6 +42,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.1" date="2026-12-21">
+      <description>
+        <p>
+          Windows release builds now run as a native GUI subsystem app (no blank
+          console window on launch) and the desktop shell uses a pinned,
+          responsive sidebar/topbar viewport layout.
+        </p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-20">
       <description>
         <p>

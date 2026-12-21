@@ -1,3 +1,8 @@
+// Release builds run as a native Windows GUI subsystem app so launching
+// `boiler-ui.exe` never flashes a blank CMD / Windows Terminal window; debug
+// builds keep the console for `cargo run` output.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 // Thin Tauri v2 adapter over boiler-core: every command delegates to core logic.
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};

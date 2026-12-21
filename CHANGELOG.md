@@ -2,6 +2,12 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-21
+
+### Fixed
+- **No more blank console window on Windows** — release builds of `boiler-ui.exe` now compile with the native Windows GUI subsystem (`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`), so launching the app (including from the NSIS installer's finish-launch step) no longer flashes an empty CMD / Windows Terminal window. Debug builds keep console output for `cargo run`.
+- **Dynamic viewport shell with pinned sidebar & topbar** — the desktop shell is locked to the window height (`html, body { height: 100%; overflow: hidden; }` with a flex layout) so it adapts smoothly on resize/maximize. The sidebar nav list scrolls independently while the `↻ Refresh` button and `Ctrl+K` command-palette hint stay pinned at the bottom-left, the topbar stays pinned at the top, and only the active view's content area scrolls.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
@@ -34,6 +40,7 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 - Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
 - Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
 
+[1.2.1]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.1
 [1.2.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0
 [1.1.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.1.0
 [1.0.0]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.0.0

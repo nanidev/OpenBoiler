@@ -8,7 +8,7 @@ use boiler_core::{catalog, desktop, library, runner, savesnap, sources, updates}
 use boiler_core::{host_target, SignedRepoManifest};
 
 const USAGE: &str = concat!(
-    "OpenBoiler CLI 1.2.0\n",
+    "OpenBoiler CLI 1.2.1\n",
     "\n",
     "usage: boiler-cli <command> [options]\n",
     "\n",
