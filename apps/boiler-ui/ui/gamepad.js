@@ -1,6 +1,19 @@
-// OpenBoiler unified controller support — zero-dependency HTML5 Gamepad API.
-// A single requestAnimationFrame loop drives 2D card navigation, activation,
-// view cycling and the Big Picture Quick Overlay for any connected pad:
+// OpenBoiler unified controller support — zero-dependency, dual backend.
+//
+//   1. Native Windows XInput poller (main.rs): a ~60 Hz background thread that
+//      dynamically loads xinput1_4.dll / xinput9_1_0.dll and emits
+//      `boiler://gamepad-input` Tauri events on every state change. WebView2
+//      frequently ignores pre-connected controllers or drops
+//      `gamepadconnected` events, so this backend makes Xbox pads work even
+//      when they were plugged in before OpenBoiler launched.
+//   2. HTML5 Gamepad API: polled continuously via requestAnimationFrame —
+//      never waiting for `gamepadconnected` — so PlayStation / Switch / generic
+//      pads (and Windows pads when the native poller is unavailable, e.g. on
+//      Linux/macOS) work immediately out of the box too.
+//
+// Both feeds are normalized into one virtual pad and drive 2D card navigation,
+// activation, view cycling and Big Picture toggling in BOTH normal desktop mode
+// and Big Picture Mode:
 //   Xbox        → A / B / X / Y
 //   PlayStation → ✕ / ○ / □ / △
 //   Nintendo    → B / A / Y / X (physical face-button order differs)
@@ -14,11 +27,12 @@
   const REPEAT_INTERVAL_MS = 110; // smooth repeat rate while a direction is held
   const NAV_EDGE_MARGIN = 6;      // px from grid edge before auto-scrolling
 
-  // Standard Gamepad API button indices.
+  // Standard Gamepad API button indices. Guide lives at 12 on most mappings and
+  // at 16 for XInput-style pads surfaced through the native poller.
   const BTN = {
     A: 0, B: 1, X: 2, Y: 3,
     LB: 4, RB: 5, LT: 6, RT: 7,
-    BACK: 8, START: 9, GUIDE: 12,
+    BACK: 8, START: 9, GUIDE: 12, GUIDE_ALT: 16,
   };
   const DPAD = { UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
@@ -68,40 +82,37 @@
     return !!ov && !ov.classList.contains("hidden");
   }
 
-  // Edge detector bound to one frame: `was` must be the PREVIOUS frame's
-  // button states (callers snapshot them into prevButtons after handling).
-  function makeEdgeDetector(pad) {
-    const was = prevButtons[pad.index] || [];
-    return (index) => !!(pad.buttons[index] && pad.buttons[index].pressed && !was[index]);
-  }
-
   function axisValue(v) {
     return Math.abs(v) < DEADZONE ? 0 : v;
+  }
+
+  // ---------- controller-presence bookkeeping ----------
+
+  // Marks that a pad is alive: flips the desktop focus ring on and parks the
+  // initial card focus on index 0 so D-Pad Down/Right moves visibly right away.
+  function markControllerActive() {
+    const s = app().state;
+    if (!s) return;
+    if (s.gamepadActive) return;
+    s.gamepadActive = true;
+    try {
+      if (s.view === "catalog" && !s.bigPicture) s.bpFocusIndex = 0;
+      if (typeof window.applyBigPictureFocus === "function") window.applyBigPictureFocus();
+    } catch (_) { /* app.js not ready yet */ }
   }
 
   // ---------- 2D spatial navigation ----------
 
   function moveFocus(dx, dy) {
     const s = app().state;
-    if (!s || !s.bigPicture || s.view !== "catalog") return;
+    if (!s || s.view !== "catalog") return;
     app().moveBpFocus(dx, dy);
   }
 
   // Direction hold with initial delay + smooth repeat. Returns the active
   // direction ("up"/"down"/"left"/"right") or null when nothing is held.
-  function readDirection(pad) {
-    const ax = axisValue(pad.axes[0] || 0);
-    const ay = axisValue(pad.axes[1] || 0);
-    let dx = 0, dy = 0;
-    if (ax !== 0) dx = ax > 0 ? 1 : -1;
-    if (ay !== 0) dy = ay > 0 ? 1 : -1;
-    // D-pad fills in when the sticks are centered.
-    if (!dx && pad.buttons[DPAD.LEFT] && pad.buttons[DPAD.LEFT].pressed) dx = -1;
-    if (!dx && pad.buttons[DPAD.RIGHT] && pad.buttons[DPAD.RIGHT].pressed) dx = 1;
-    if (!dy && pad.buttons[DPAD.UP] && pad.buttons[DPAD.UP].pressed) dy = -1;
-    if (!dy && pad.buttons[DPAD.DOWN] && pad.buttons[DPAD.DOWN].pressed) dy = 1;
-
-    const dir = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : dy > 0 ? "down" : null;
+  function readDirection(dxIn, dyIn) {
+    const dir = dxIn < 0 ? "left" : dxIn > 0 ? "right" : dyIn < 0 ? "up" : dyIn > 0 ? "down" : null;
     if (!dir) { heldDir = null; holdStart = 0; return null; }
     const now = performance.now();
     if (dir !== heldDir) { heldDir = dir; holdStart = now; lastNavAt = now; return dir; }
@@ -111,6 +122,27 @@
       return dir;
     }
     return null;
+  }
+
+  // Shared post-navigation housekeeping: keep the focused card in view and,
+  // near the bottom of the rendered list, pull the next catalog batch early.
+  function stepDirection(dir) {
+    const dx = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+    const dy = dir === "up" ? -1 : dir === "down" ? 1 : 0;
+    moveFocus(dx, dy);
+    const s = app().state;
+    if (!s) return;
+    const grid = document.getElementById("catalog-grid");
+    if (!grid) return;
+    const cards = [...grid.querySelectorAll("[data-game]")];
+    const focused = cards[s.bpFocusIndex];
+    if (focused) {
+      const rect = focused.getBoundingClientRect();
+      if (rect.bottom > window.innerHeight - NAV_EDGE_MARGIN * 4 ||
+          rect.top < NAV_EDGE_MARGIN) {
+        focused.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
   }
 
   // ---------- Quick Overlay button navigation ----------
@@ -128,87 +160,151 @@
     next.focus();
   }
 
-  // ---------- per-pad input ----------
+  // ---------- unified action handling (both backends feed this) ----------
 
-  function handlePad(pad) {
-    if (!pad || !pad.connected) return;
+  // `pressed(name)` is an edge detector bound to one frame; `dirX`/`dirY` are
+  // the raw direction inputs for that frame. Runs identically for the HTML5
+  // Gamepad API and the native XInput event stream, so every binding works in
+  // BOTH normal desktop mode and Big Picture Mode.
+  function handleFrame(pressed, dirX, dirY) {
     const s = app().state;
     if (!s) return;
 
-    // Edge-detect against the previous frame, then snapshot this frame's
-    // states for the next tick.
-    const jp = makeEdgeDetector(pad);
-    prevButtons[pad.index] = pad.buttons.map((b) => b.pressed);
-
     // --- Quick Overlay open: up/down + A navigate its actions, B closes it.
     if (app().quickOverlayOpen()) {
-      if (jp(DPAD.UP)) navigateOverlay(-1);
-      if (jp(DPAD.DOWN)) navigateOverlay(1);
-      if (jp(BTN.A)) {
+      if (pressed("up")) navigateOverlay(-1);
+      if (pressed("down")) navigateOverlay(1);
+      if (pressed("a")) {
         const focused = document.activeElement;
         if (focused && focused.classList && focused.classList.contains("bp-action")) focused.click();
       }
-      if (jp(BTN.B) || jp(BTN.START) || jp(BTN.GUIDE)) {
+      if (pressed("b") || pressed("start") || pressed("guide")) {
         app().closeQuickOverlay();
       }
       return;
     }
 
-    // --- Detail drawer / palette open: B closes, A confirms focused control.
+    // --- Detail drawer / palette open: B/Back closes the topmost layer.
     if (detailOverlayOpen()) {
-      if (jp(BTN.B) || jp(BTN.BACK)) app().closeDetail();
+      if (pressed("b") || pressed("back")) app().closeDetail();
       return;
     }
     if (paletteOpen()) {
-      if (jp(BTN.B) || jp(BTN.BACK)) app().closePalette();
+      if (pressed("b") || pressed("back")) app().closePalette();
       return;
     }
 
-    // --- Big Picture mode controls.
-    if (s.bigPicture) {
-      // Start / Guide opens the Quick Overlay.
-      if (jp(BTN.START) || jp(BTN.GUIDE)) {
-        app().openQuickOverlay();
-        return;
-      }
-      // B exits Big Picture Mode when nothing else is focused.
-      if (jp(BTN.B)) { app().setBigPicture(false); return; }
-      // LB / RB cycle Catalog → Library → Downloads.
-      if (jp(BTN.LB)) { app().cycleBpView(-1); return; }
-      if (jp(BTN.RB)) { app().cycleBpView(1); return; }
-      // Y shows details for the focused game.
-      if (jp(BTN.Y)) { app().detailsBpFocus(); return; }
-      // A activates the focused card (launch / install / adopt).
-      if (jp(BTN.A)) { app().activateBpFocus(); return; }
-
-      // 2D spatial navigation with hold-repeat + edge auto-scroll.
-      const dir = readDirection(pad);
-      if (dir) {
-        const dx = dir === "left" ? -1 : dir === "right" ? 1 : 0;
-        const dy = dir === "up" ? -1 : dir === "down" ? 1 : 0;
-        moveFocus(dx, dy);
-        // Near the bottom of the rendered list: request the next batch early.
-        const grid = document.getElementById("catalog-grid");
-        if (grid) {
-          const cards = [...grid.querySelectorAll("[data-game]")];
-          const focused = cards[s.bpFocusIndex];
-          if (focused) {
-            const rect = focused.getBoundingClientRect();
-            if (rect.bottom > window.innerHeight - NAV_EDGE_MARGIN * 4 ||
-                rect.top < NAV_EDGE_MARGIN) {
-              focused.scrollIntoView({ block: "nearest", behavior: "smooth" });
-            }
-          }
-        }
-      }
-      return;
-    }
-
-    // --- Desktop mode: Start/Guide toggles Big Picture for quick access.
-    if (jp(BTN.START) || jp(BTN.GUIDE)) {
+    // --- Guide / Back-Select toggles Big Picture ON/OFF from the controller in
+    // BOTH modes (the modal branches above already consumed B/Back while a
+    // drawer or overlay is open, so this only fires with no modal up).
+    if (pressed("guide") || pressed("back")) {
       app().toggleBigPicture();
+      return;
     }
+
+    // --- Start / Menu opens the Quick Overlay in both modes.
+    if (pressed("start")) {
+      app().openQuickOverlay();
+      return;
+    }
+
+    // --- LB / RB cycle Catalog → Library → Downloads in both modes.
+    if (pressed("lb")) { app().cycleBpView(-1); return; }
+    if (pressed("rb")) { app().cycleBpView(1); return; }
+
+    // --- Y shows details for the focused game (both modes).
+    if (pressed("y")) { app().detailsBpFocus(); return; }
+
+    // --- A activates the focused card: launch / install / adopt (both modes).
+    if (pressed("a")) { app().activateBpFocus(); return; }
+
+    // --- 2D spatial navigation with hold-repeat + edge auto-scroll (both modes).
+    const dir = readDirection(dirX, dirY);
+    if (dir) stepDirection(dir);
   }
+
+  // ---------- HTML5 Gamepad API backend ----------
+
+  // Dual-backend arbitration: on Windows an Xbox pad surfaces through BOTH the
+  // native XInput stream and the Gamepad API, so a single press would fire
+  // twice. While the native stream is live (a pad reported connected and events
+  // still arriving), it owns button/edge handling; the HTML5 feed keeps
+  // snapshotting frames but defers actions. Non-XInput pads (and Linux/macOS)
+  // never set `nativeActive`, so they keep working through this backend alone.
+  let nativeActive = false;
+  let lastNativeAt = 0;
+
+  function handleHtml5Pad(pad) {
+    if (!pad || !pad.connected) return;
+    markControllerActive();
+
+    // Edge-detect against the previous frame, then snapshot this frame's
+    // states for the next tick (snapshots stay fresh even while deferred so no
+    // spurious edges appear when the native stream goes quiet).
+    const was = prevButtons[pad.index] || [];
+    const jp = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed && !was[index]);
+    prevButtons[pad.index] = pad.buttons.map((b) => b.pressed);
+
+    if (nativeActive && performance.now() - lastNativeAt < 400) return;
+
+    // Left stick first; D-pad fills in when the sticks are centered.
+    let dx = axisValue(pad.axes[0] || 0);
+    let dy = axisValue(pad.axes[1] || 0);
+    if (dx === 0) {
+      if (pad.buttons[DPAD.LEFT] && pad.buttons[DPAD.LEFT].pressed) dx = -1;
+      else if (pad.buttons[DPAD.RIGHT] && pad.buttons[DPAD.RIGHT].pressed) dx = 1;
+    }
+    if (dy === 0) {
+      if (pad.buttons[DPAD.UP] && pad.buttons[DPAD.UP].pressed) dy = -1;
+      else if (pad.buttons[DPAD.DOWN] && pad.buttons[DPAD.DOWN].pressed) dy = 1;
+    }
+
+    handleFrame(
+      (name) => ({
+        up: jp(DPAD.UP), down: jp(DPAD.DOWN), left: jp(DPAD.LEFT), right: jp(DPAD.RIGHT),
+        a: jp(BTN.A), b: jp(BTN.B), x: jp(BTN.X), y: jp(BTN.Y),
+        lb: jp(BTN.LB), rb: jp(BTN.RB), back: jp(BTN.BACK), start: jp(BTN.START),
+        guide: jp(BTN.GUIDE) || jp(BTN.GUIDE_ALT),
+      }[name]),
+      dx, dy,
+    );
+  }
+
+  // ---------- native Windows XInput backend (boiler://gamepad-input) ----------
+
+  let prevNative = null; // previous frame's normalized button states
+
+  function handleNativeGamepad(payload) {
+    const p = payload || {};
+    markControllerActive();
+    lastNativeAt = performance.now();
+    nativeActive = !!p.connected;
+    if (!p.connected) { prevNative = null; return; }
+
+    const was = prevNative || {};
+    const jp = (name) => !!p[name] && !was[name];
+    prevNative = {
+      up: !!p.up, down: !!p.down, left: !!p.left, right: !!p.right,
+      a: !!p.a, b: !!p.b, x: !!p.x, y: !!p.y,
+      lb: !!p.lb, rb: !!p.rb, back: !!p.back, start: !!p.start, guide: !!p.guide,
+    };
+
+    let dx = 0, dy = 0;
+    if (p.left) dx = -1; else if (p.right) dx = 1;
+    if (p.up) dy = -1; else if (p.down) dy = 1;
+
+    handleFrame(jp, dx, dy);
+  }
+
+  // Subscribe to the native poller's event stream. The canonical channel is
+  // `boiler://gamepad-input`; guarded so a missing Tauri bridge (plain browser
+  // dev) simply leaves the HTML5 backend in charge.
+  try {
+    const tauri = window.__TAURI__;
+    if (tauri && tauri.event && typeof tauri.event.listen === "function") {
+      tauri.event.listen("boiler://gamepad-input", (event) => handleNativeGamepad(event.payload));
+    }
+  } catch (_) { /* no Tauri bridge */ }
 
   // ---------- connect / disconnect toasts ----------
 
@@ -234,6 +330,7 @@
   }
 
   window.addEventListener("gamepadconnected", (e) => {
+    markControllerActive();
     toastController(`Controller connected (${vendorOf(e.gamepad.id)})`);
   });
   window.addEventListener("gamepaddisconnected", (e) => {
@@ -242,10 +339,12 @@
 
   // ---------- main loop ----------
 
+  // Continuous polling: never waits for `gamepadconnected`, so a pad plugged in
+  // before OpenBoiler launched is picked up on the very first frame.
   function tick() {
     let pads = [];
     try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (_) {}
-    for (const pad of pads) handlePad(pad);
+    for (const pad of pads) handleHtml5Pad(pad);
     requestAnimationFrame(tick);
   }
 

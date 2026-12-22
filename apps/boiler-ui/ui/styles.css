@@ -34,6 +34,11 @@ body {
 }
 .hidden { display: none !important; }
 
+/* App root wrapper (index.html #app): transparent to layout so #sidebar and
+   main keep participating in the body flex row, while carrying the
+   `.big-picture` class that the 10-foot hooks below key off. */
+#app { display: contents; }
+
 /* Apple-style easing used by every micro-animation below. */
 :root { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -738,11 +743,32 @@ a.ext-link:hover { border-color: var(--accent); color: var(--accent); }
 .bigpicture-toggle { margin-left: 10px; white-space: nowrap; }
 .bigpicture-toggle.active { background: rgba(78, 168, 222, 0.2); border-color: var(--accent); color: var(--accent); font-weight: 700; }
 
-/* 10-foot layout: oversized typography and touch-friendly targets. */
+/* 10-foot layout: oversized typography and touch-friendly targets. Hooks key
+   off `.big-picture` so they match both `#app.big-picture` (the app root) and
+   the mirrored `body.big-picture` class. */
 body.big-picture { font-size: 17px; }
-body.big-picture .card h3, body.big-picture .row h3 { font-size: 1.25em; }
-body.big-picture .btn { padding: 10px 18px; font-size: 1em; }
-body.big-picture button.filter-pill { font-size: 14px; padding: 7px 14px; }
+.big-picture .card h3, .big-picture .row h3 { font-weight: 700; line-height: 1.25; }
+.big-picture .btn { padding: 10px 18px; font-size: 1em; }
+.big-picture button.filter-pill { font-size: 14px; padding: 7px 14px; }
+
+/* Clean couch layout: collapse the narrow desktop sidebar and the cramped
+   filter clutter (playability pills / genre / sort bar, shelf-vs-list toggle)
+   so the 10-foot view gets the full screen width. */
+.big-picture #sidebar { display: none; }
+.big-picture #catalog-filters { display: none; }
+.big-picture .view-toggle { display: none; }
+.big-picture #topbar { padding: 16px 28px; }
+.big-picture .view { padding: 24px 30px; }
+
+/* Large, readable 4-column card grid (overrides the responsive auto-fill and
+   the dense list layout so Big Picture always shows shelf-style cards). */
+.big-picture #catalog-grid.grid,
+.big-picture #catalog-grid.dense {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+}
+.big-picture .card h3 { font-size: clamp(18px, 1.35vw, 22px); }
 
 /* High-contrast focus ring on the controller-focused card. */
 .card.bp-focus, .row.bp-focus {
@@ -753,6 +779,13 @@ body.big-picture button.filter-pill { font-size: 14px; padding: 7px 14px; }
   border-radius: 12px;
   z-index: 5;
   position: relative;
+}
+/* Clear glowing focus border in the 10-foot view (also shown in normal mode
+   once a controller is detected, so D-Pad navigation stays visible). */
+.big-picture .card.bp-focus {
+  outline: 3px solid var(--accent);
+  box-shadow: 0 0 0 6px rgba(78, 168, 222, 0.35), 0 0 44px rgba(78, 168, 222, 0.5),
+    0 14px 40px rgba(0, 0, 0, 0.55);
 }
 
 /* Wide 16:9 hero focus banner for the selected game. */
@@ -775,6 +808,16 @@ body.big-picture button.filter-pill { font-size: 14px; padding: 7px 14px; }
   height: 100%;
   object-fit: cover;
 }
+/* Subtle blurred backdrop of the focused game's cover behind the crisp art. */
+.bp-hero-backdrop {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  object-fit: cover;
+  filter: blur(26px) saturate(1.25) brightness(0.7);
+  transform: scale(1.05);
+}
 .bp-hero-info {
   position: relative;
   z-index: 2;
@@ -783,6 +826,18 @@ body.big-picture button.filter-pill { font-size: 14px; padding: 7px 14px; }
   background: linear-gradient(transparent, rgba(5, 8, 12, 0.92) 55%);
 }
 .bp-hero-info h1 { margin: 0 0 4px; font-size: 2.4em; letter-spacing: -0.02em; }
+
+/* Prominent [A] Install/Play + [Y] Details buttons inside the hero card. */
+.bp-hero-actions { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.bp-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.05em;
+  font-weight: 700;
+  padding: 12px 22px;
+}
+.bp-hero-btn .glyph-key { font-family: inherit; }
 
 /* Persistent bottom controller glyph bar (Big Picture only). */
 #bp-glyphbar {

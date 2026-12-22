@@ -2128,6 +2128,184 @@ fn export_diagnostics() -> Result<String, String> {
     serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())
 }
 
+// ---------- native Windows gamepad input (XInput) ----------
+// WebView2 frequently ignores controllers that were connected before launch and
+// drops `gamepadconnected` events, so on Windows we poll XInput directly from a
+// background thread at ~60 Hz. The DLL is loaded dynamically via LoadLibraryW +
+// GetProcAddress — zero new Cargo dependencies. State changes (and connect /
+// disconnect transitions) are emitted as `boiler://gamepad-input` Tauri events,
+// which ui/gamepad.js merges with the HTML5 Gamepad API feed so Xbox pads work
+// immediately even when plugged in before OpenBoiler launched.
+
+/// Serialized snapshot of one controller slot, sent to the UI on every change.
+#[cfg(target_os = "windows")]
+#[derive(Clone, Serialize)]
+struct GamepadInputState {
+    connected: bool,
+    name: String,
+    up: bool,
+    down: bool,
+    left: bool,
+    right: bool,
+    a: bool,
+    b: bool,
+    x: bool,
+    y: bool,
+    lb: bool,
+    rb: bool,
+    back: bool,
+    start: bool,
+    guide: bool,
+}
+
+/// Spawn the native XInput polling thread (Windows only). A no-op elsewhere —
+/// on Linux/macOS the HTML5 Gamepad API backend in gamepad.js covers every pad.
+#[cfg(target_os = "windows")]
+fn spawn_native_gamepad_poller(app: tauri::AppHandle) {
+    std::thread::spawn(move || unsafe { native_gamepad_loop(app) });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spawn_native_gamepad_poller(_app: tauri::AppHandle) {}
+
+/// ~60 Hz XInput poll loop. Emits `boiler://gamepad-input` whenever any of the
+/// four slots changes state (buttons, sticks past deadzone, connect/disconnect).
+#[cfg(target_os = "windows")]
+unsafe fn native_gamepad_loop(app: tauri::AppHandle) {
+    use std::ffi::c_void;
+
+    type XInputGetStateFn = unsafe extern "system" fn(u32, *mut c_void) -> u32;
+
+    // XINPUT_STATE (16 bytes): packet number, face/shoulder buttons, triggers,
+    // and the two thumbsticks.
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    struct XInputState {
+        dw_packet_number: u32,
+        w_buttons: u16,
+        b_left_trigger: u8,
+        b_right_trigger: u8,
+        s_thumb_lx: i16,
+        s_thumb_ly: i16,
+        s_thumb_rx: i16,
+        s_thumb_ry: i16,
+    }
+
+    // XINPUT_GAMEPAD button flags.
+    const BTN_LB: u16 = 0x0100;
+    const BTN_RB: u16 = 0x0200;
+    const BTN_BACK: u16 = 0x0008;
+    const BTN_START: u16 = 0x0010;
+    const BTN_GUIDE: u16 = 0x0400; // surfaced by some wrappers / Game Bar mappings
+    const BTN_A: u16 = 0x1000;
+    const BTN_B: u16 = 0x2000;
+    const BTN_X: u16 = 0x4000;
+    const BTN_Y: u16 = 0x8000;
+
+    // Thumbstick deadzone matching the HTML5 backend in gamepad.js.
+    const DEADZONE: i16 = (0.35 * i16::MAX as f32) as i16;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(
+            module: *mut c_void,
+            proc_name: *const u8,
+        ) -> Option<unsafe extern "system" fn()>;
+        fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    // Prefer xinput1_4.dll (Windows 8+), fall back to the Vista-era xinput9_1_0.
+    let mut module: *mut c_void = std::ptr::null_mut();
+    for dll in ["xinput1_4.dll", "xinput9_1_0.dll"] {
+        let name = wide(dll);
+        module = LoadLibraryW(name.as_ptr());
+        if !module.is_null() {
+            break;
+        }
+    }
+    if module.is_null() {
+        return; // XInput unavailable: the HTML5 Gamepad API backend still works.
+    }
+    let mut get_state_proc: Option<unsafe extern "system" fn()> = None;
+    for proc in ["XInputGetState", "XInputGetState@12"] {
+        let name: Vec<u8> = proc.bytes().chain(std::iter::once(0)).collect();
+        if let Some(f) = GetProcAddress(module, name.as_ptr()) {
+            get_state_proc = Some(f);
+            break;
+        }
+    }
+    let Some(get_state_raw) = get_state_proc else {
+        FreeLibrary(module);
+        return;
+    };
+    let xinput_get_state: XInputGetStateFn = std::mem::transmute(get_state_raw);
+
+    #[derive(Default, Clone, Copy, PartialEq)]
+    struct SlotSnapshot {
+        connected: bool,
+        buttons: u16,
+        dx: bool,
+        dy: bool,
+    }
+
+    let mut prev = [SlotSnapshot::default(); 4];
+    loop {
+        for slot in 0..4u32 {
+            let mut state = XInputState::default();
+            let connected =
+                xinput_get_state(slot, &mut state as *mut XInputState as *mut c_void) == 0;
+
+            // Directional inputs: D-pad buttons plus the left stick past deadzone.
+            let (up, down, left, right) = if connected {
+                (
+                    state.w_buttons & 0x0001 != 0 || state.s_thumb_ly < -DEADZONE,
+                    state.w_buttons & 0x0002 != 0 || state.s_thumb_ly > DEADZONE,
+                    state.w_buttons & 0x0004 != 0 || state.s_thumb_lx < -DEADZONE,
+                    state.w_buttons & 0x0008 != 0 || state.s_thumb_lx > DEADZONE,
+                )
+            } else {
+                (false, false, false, false)
+            };
+
+            let snap = SlotSnapshot {
+                connected,
+                buttons: if connected { state.w_buttons } else { 0 },
+                dx: left || right,
+                dy: up || down,
+            };
+            if snap == prev[slot as usize] {
+                continue; // no change in this slot: stay quiet until something moves.
+            }
+            prev[slot as usize] = snap;
+
+            let payload = GamepadInputState {
+                connected,
+                name: format!("Xbox Controller ({})", slot + 1),
+                up,
+                down,
+                left,
+                right,
+                a: connected && state.w_buttons & BTN_A != 0,
+                b: connected && state.w_buttons & BTN_B != 0,
+                x: connected && state.w_buttons & BTN_X != 0,
+                y: connected && state.w_buttons & BTN_Y != 0,
+                lb: connected && state.w_buttons & BTN_LB != 0,
+                rb: connected && state.w_buttons & BTN_RB != 0,
+                back: connected && state.w_buttons & BTN_BACK != 0,
+                start: connected && state.w_buttons & BTN_START != 0,
+                guide: connected && state.w_buttons & BTN_GUIDE != 0,
+            };
+            let _ = app.emit("boiler://gamepad-input", &payload);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(16)); // ~60 Hz
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -2151,6 +2329,10 @@ fn main() {
             if let Err(e) = queue::load_queue_normalized(&root) {
                 eprintln!("queue startup normalization skipped: {e}");
             }
+            // Native XInput poller (~60 Hz, Windows only): makes controllers that
+            // were plugged in before launch work immediately despite WebView2's
+            // flaky `gamepadconnected` delivery. No-op on other platforms.
+            spawn_native_gamepad_poller(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

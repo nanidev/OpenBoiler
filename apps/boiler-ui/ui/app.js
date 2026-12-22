@@ -30,7 +30,14 @@ const state = {
   runnerCaps: null,       // RunnerCapability[] from the backend (Settings guide + badges)
   bigPicture: false,      // Steam-style 10-foot couch layout (F11 / topbar button / --big-picture)
   bpFocusIndex: 0,        // focused card index while Big Picture mode is active
+  gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
 };
+
+// gamepad.js reads this via `window.state`: top-level const/let bindings live
+// in the global lexical scope and are NOT properties of window, so expose it
+// explicitly for the controller layer (top-level function declarations need no
+// export — they already land on window).
+window.state = state;
 
 // Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
 // every progress event and poll tick. A re-render landing between mousedown and
@@ -393,6 +400,17 @@ const LOCAL_COVER_IDS = new Set([
   "stepmania", "pokerth",
 ]);
 
+// Shared cover resolution used by BOTH the grid cards and the Big Picture hero
+// banner: bundled local PNG first (when the id ships artwork in ui/covers/),
+// then a real https cover URL when a manifest provides one, else null (callers
+// fall back to the deterministic local SVG underneath).
+function resolveCoverImage(g) {
+  if (LOCAL_COVER_IDS.has(g.id)) return `covers/${escapeHtml(g.id)}.png`;
+  const coverUrl = g.cover_url || g.image || g.artwork_url || null;
+  if (coverUrl && /^https:\/\//i.test(coverUrl)) return escapeHtml(coverUrl);
+  return null;
+}
+
 // Artwork slot: local bundled cover first, then a real cover URL when a
 // manifest provides one, and the deterministic local SVG otherwise.
 // `priority` marks the first visible batch: eager decode + high fetch priority;
@@ -401,16 +419,11 @@ function cardArtwork(g, priority = false) {
   const imgAttrs = priority
     ? 'loading="eager" decoding="async" fetchpriority="high"'
     : 'loading="lazy" decoding="async"';
-  if (LOCAL_COVER_IDS.has(g.id)) {
-    // Same layering as the remote branch: SVG fallback underneath, local PNG
-    // on top (removed on load error so a missing file degrades to the SVG).
-    return `${fallbackCoverSvg(g)}<img src="covers/${escapeHtml(g.id)}.png" alt="" ${imgAttrs} onerror="this.remove()" />`;
-  }
-  const coverUrl = g.cover_url || g.image || g.artwork_url || null;
-  if (coverUrl && /^https:\/\//i.test(coverUrl)) {
-    // Fallback sits underneath (absolute); the img layers on top and removes
-    // itself on load error so art degrades gracefully when offline.
-    return `${fallbackCoverSvg(g)}<img src="${escapeHtml(coverUrl)}" alt="" ${imgAttrs} onerror="this.remove()" />`;
+  // Fallback sits underneath (absolute); the img layers on top and removes
+  // itself on load error so art degrades gracefully when offline.
+  const coverSrc = resolveCoverImage(g);
+  if (coverSrc) {
+    return `${fallbackCoverSvg(g)}<img src="${coverSrc}" alt="" ${imgAttrs} onerror="this.remove()" />`;
   }
   return fallbackCoverSvg(g);
 }
@@ -1701,9 +1714,13 @@ function applyBigPictureFocus() {
   const grid = $("catalog-grid");
   if (!grid) return;
   const cards = [...grid.querySelectorAll("[data-game]")];
-  cards.forEach((el, i) => el.classList.toggle("bp-focus", state.bigPicture && i === state.bpFocusIndex));
+  // The glowing focus ring shows in Big Picture Mode always, and in normal
+  // desktop mode as soon as a controller is detected so D-Pad navigation is
+  // visibly tracked on the grid.
+  const showRing = state.bigPicture || state.gamepadActive;
+  cards.forEach((el, i) => el.classList.toggle("bp-focus", showRing && i === state.bpFocusIndex));
   const focused = cards[state.bpFocusIndex];
-  if (focused && state.bigPicture) {
+  if (focused && showRing) {
     focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     // Nearing the bottom of the rendered list: pull the next batch in early so
     // controller navigation never hits an unrendered gap.
@@ -1714,16 +1731,24 @@ function applyBigPictureFocus() {
   renderBigPictureHero();
 }
 
-// Wide 16:9 hero focus banner for the currently selected (focused) game.
+// Wide 16:9 hero focus banner for the currently selected (focused) game. Uses
+// the SAME cover resolution as the grid cards (`resolveCoverImage`: bundled
+// covers/<id>.png first, remote https URL second), layered over a subtle blurred
+// backdrop of the focused game's art, with prominent [A] Install/Play and
+// [Y] Details buttons right inside the hero card.
 function renderBigPictureHero() {
   const hero = $("bp-hero");
   if (!hero) return;
   const g = state.bigPicture ? bpFocusedGame() : null;
   if (!g) { hero.classList.add("hidden"); hero.innerHTML = ""; return; }
-  const coverUrl = (g.cover_url && /^https:\/\//i.test(g.cover_url)) ? g.cover_url : null;
-  const art = coverUrl
-    ? `<img class="bp-hero-art" src="${escapeHtml(coverUrl)}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
+  const coverSrc = resolveCoverImage(g);
+  // Crisp 16:9 art on top + blurred, scaled backdrop underneath (SVG fallback
+  // when no real artwork exists). Both imgs remove themselves on load error.
+  const art = coverSrc
+    ? `<img class="bp-hero-backdrop" src="${coverSrc}" alt="" aria-hidden="true" loading="eager" decoding="async" onerror="this.remove()" />
+       <img class="bp-hero-art" src="${coverSrc}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
     : fallbackCoverSvg(g);
+  const launchable = isInstalled(g.id) || isInLibrary(g.id);
   hero.innerHTML = `
     <div class="bp-hero-inner">
       ${art}
@@ -1731,8 +1756,16 @@ function renderBigPictureHero() {
         <h1>${escapeHtml(g.title)}</h1>
         <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}${g.controller_support === "full" ? " · &#x1F3AE; controller friendly" : ""}</div>
         <div>${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+        <div class="bp-hero-actions">
+          <button type="button" class="btn bp-hero-btn" data-bp-hero="activate"><b class="glyph-key glyph-a">[A]</b> ${launchable ? "Play" : "Install"}</button>
+          <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="details"><b class="glyph-key glyph-y">[Y]</b> Details</button>
+        </div>
       </div>
     </div>`;
+  hero.querySelectorAll("[data-bp-hero]").forEach((btn) => btn.addEventListener("click", () => {
+    if (btn.dataset.bpHero === "activate") activateBpFocus();
+    else detailsBpFocus();
+  }));
   hero.classList.remove("hidden");
 }
 
@@ -1750,13 +1783,19 @@ function renderGlyphBar() {
     <span class="glyph"><b class="glyph-key glyph-b">[${escapeHtml(g.b)}]</b> Back</span>
     <span class="glyph"><b class="glyph-key glyph-y">[${escapeHtml(g.y)}]</b> Details</span>
     <span class="glyph"><b class="glyph-key">[LB / RB]</b> Switch View</span>
-    <span class="glyph"><b class="glyph-key">[Menu]</b> Quick Overlay</span>
+    <span class="glyph"><b class="glyph-key">[Select / Guide]</b> Toggle Big Picture</span>
+    <span class="glyph"><b class="glyph-key">[Start]</b> Menu</span>
     ${g.vendor ? `<span class="glyph vendor" title="${escapeHtml(g.vendor)}">${escapeHtml(g.vendor)}</span>` : ""}`;
 }
 
 async function setBigPicture(on, syncNative = true) {
+  const entering = on && !state.bigPicture;
   state.bigPicture = on;
+  // The 10-foot CSS hooks key off `.big-picture` on the app root (#app) and
+  // also mirror it on <body> so either selector matches.
   document.body.classList.toggle("big-picture", on);
+  const appEl = $("app");
+  if (appEl) appEl.classList.toggle("big-picture", on);
   $("bigpicture-btn").classList.toggle("active", on);
   $("bp-glyphbar").classList.toggle("hidden", !on);
   if (on) renderGlyphBar();
@@ -1764,6 +1803,9 @@ async function setBigPicture(on, syncNative = true) {
     try { await invoke("set_big_picture", { enabled: on }); } catch (_) { /* dev/headless */ }
   }
   closeQuickOverlay();
+  // Fresh Big Picture session: park the focus ring on the first visible card so
+  // D-Pad / stick input moves visibly from the very first press.
+  if (entering) state.bpFocusIndex = 0;
   if (state.view !== "catalog") switchView("catalog"); else renderCatalog();
 }
 
@@ -1807,8 +1849,10 @@ function cycleBpView(dir) {
 }
 
 // Keyboard/controller focus movement inside the catalog grid (2D spatial nav).
+// Works in BOTH normal desktop mode and Big Picture Mode: any detected
+// controller can drive card navigation without entering Big Picture first.
 function moveBpFocus(dx, dy) {
-  if (!state.bigPicture || state.view !== "catalog") return;
+  if (state.view !== "catalog") return;
   const grid = $("catalog-grid");
   const cards = [...grid.querySelectorAll("[data-game]")];
   if (!cards.length) return;
@@ -1827,9 +1871,9 @@ function moveBpFocus(dx, dy) {
 }
 
 // Activate the focused card: installed → launch, in-library → launch,
-// otherwise the primary install/adopt action.
+// otherwise the primary install/adopt action. Works in both normal desktop
+// mode and Big Picture Mode ([A] on any detected controller).
 function activateBpFocus() {
-  if (!state.bigPicture) return;
   const g = bpFocusedGame();
   if (!g) return;
   if (isInstalled(g.id)) { launchInstalledGame(g.id); return; }

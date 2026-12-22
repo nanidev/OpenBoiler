@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- App root: receives the `.big-picture` class (10-foot CSS hooks key off
+       `#app.big-picture`; display:contents keeps the body flex layout intact). -->
+  <div id="app">
   <aside id="sidebar">
 	<div class="brand"><img src="icons/logo.png" alt="" width="28" height="28" /><span>OpenBoiler</span></div>
 	<nav>
@@ -341,6 +344,7 @@
   <div id="bp-glyphbar" class="hidden"></div>
 
   <div id="toasts"></div>
+  </div><!-- /#app -->
 
   <script src="app.js"></script>
   <script src="gamepad.js"></script>
