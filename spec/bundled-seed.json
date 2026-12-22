@@ -111,6 +111,7 @@
     },
     {
       "id": "super-tux-kart",
+      "controller_support": "full",
       "title": "Super Tux Kart",
       "version": "1.5",
       "tags": [
@@ -156,6 +157,7 @@
     },
     {
       "id": "xonotic",
+      "controller_support": "full",
       "title": "Xonotic",
       "version": "0.8.6",
       "tags": [
@@ -504,6 +506,7 @@
     },
     {
       "id": "flare",
+      "controller_support": "full",
       "title": "Flare (Empyrean Campaign)",
       "version": "1.15",
       "tags": [
@@ -594,6 +597,7 @@
     },
     {
       "id": "veloren",
+      "controller_support": "full",
       "title": "Veloren",
       "version": "0.18.0",
       "tags": [
@@ -672,6 +676,7 @@
     },
     {
       "id": "pioneer",
+      "controller_support": "full",
       "title": "Pioneer",
       "version": "20260907",
       "tags": [
@@ -763,6 +768,7 @@
     },
     {
       "id": "supertux",
+      "controller_support": "full",
       "title": "SuperTux",
       "version": "0.7.0.1",
       "tags": [
@@ -979,6 +985,7 @@
     },
     {
       "id": "assaultcube",
+      "controller_support": "full",
       "title": "AssaultCube",
       "version": "1.3.0.2",
       "tags": [
@@ -1039,6 +1046,7 @@
     },
     {
       "id": "red-eclipse",
+      "controller_support": "full",
       "title": "Red Eclipse",
       "version": "2.0.0",
       "tags": [
@@ -2561,6 +2569,7 @@
     },
     {
       "id": "speed-dreams",
+      "controller_support": "full",
       "title": "Speed Dreams",
       "version": "2.3.0",
       "tags": [
@@ -2593,6 +2602,7 @@
     },
     {
       "id": "trigger-rally",
+      "controller_support": "full",
       "title": "Trigger Rally",
       "version": "0.6.6",
       "tags": [
@@ -2625,6 +2635,7 @@
     },
     {
       "id": "stunt-rally",
+      "controller_support": "full",
       "title": "Stunt Rally",
       "version": "2.7",
       "tags": [
@@ -2671,6 +2682,7 @@
     },
     {
       "id": "blobby-volley-2",
+      "controller_support": "full",
       "title": "Blobby Volley 2",
       "version": "1.0.3",
       "tags": [
@@ -2703,6 +2715,7 @@
     },
     {
       "id": "ddnet",
+      "controller_support": "full",
       "title": "DDNet (DDraceNetwork)",
       "version": "20.2.1",
       "tags": [
@@ -2841,6 +2854,7 @@
     },
     {
       "id": "frogatto",
+      "controller_support": "full",
       "title": "Frogatto & Friends",
       "version": "1.3.2",
       "tags": [
@@ -2873,6 +2887,7 @@
     },
     {
       "id": "cdogs-sdl",
+      "controller_support": "full",
       "title": "C-Dogs SDL",
       "version": "2.5.0",
       "tags": [
@@ -2979,6 +2994,7 @@
     },
     {
       "id": "astromenace",
+      "controller_support": "full",
       "title": "AstroMenace",
       "version": "1.4.3",
       "tags": [
@@ -3153,6 +3169,7 @@
     },
     {
       "id": "stepmania",
+      "controller_support": "full",
       "title": "StepMania",
       "version": "5.1.0-alpha2",
       "tags": [

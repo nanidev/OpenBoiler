@@ -742,6 +742,7 @@ mod tests {
             tags: vec![],
             compat: None,
             cover_url: None,
+            controller_support: None,
             targets: targets.clone(),
         };
         let manifest = RepoManifest {

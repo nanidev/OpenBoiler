@@ -30,6 +30,7 @@
 		<button id="view-shelf" class="toggle-btn active" title="Shelf view">Shelf</button>
 		<button id="view-dense" class="toggle-btn" title="Dense list view">List</button>
 	  </div>
+	  <button id="bigpicture-btn" class="toggle-btn bigpicture-toggle" title="Big Picture Mode (F11) — 10-foot couch layout for handhelds &amp; HTPCs">&#x1F3AE; Big Picture</button>
 	</header>
 
 	<!-- Dismissible status banners (source failures, self-check notes) -->
@@ -50,7 +51,12 @@
 		<span id="filter-count" class="pill" title="Games matching the current filters"></span>
 		<button id="runner-guide-btn" class="btn secondary" type="button" title="Runners &amp; Runtimes Quick Setup Guide">Runner Setup Guide</button>
 	  </div>
+	  <!-- Big Picture hero banner: 16:9 focus art for the controller-focused game -->
+	  <div id="bp-hero" class="hidden"></div>
 	  <div id="catalog-grid" class="grid"></div>
+	  <!-- Batched-render sentinel: IntersectionObserver appends the next 16-card
+		   chunk when this scrolls into view (see renderCatalog in app.js). -->
+	  <div id="catalog-sentinel" aria-hidden="true"></div>
 	  <div id="empty-state" class="empty hidden">
 		<h2>No catalog games yet</h2>
 		<p>Enable a source under Sources, then hit Refresh. Catalogs are verified with Ed25519 signatures before anything is shown.</p>
@@ -317,8 +323,26 @@
 	<div id="queue-items"></div>
   </div>
 
+  <!-- Steam-style Big Picture Quick Overlay (Start / Guide or Esc in Big Picture Mode) -->
+  <div id="bp-overlay" class="overlay hidden">
+    <div id="bp-panel" class="panel bp-box">
+      <h2>Quick Overlay</h2>
+      <button class="btn bp-action" data-bp-action="resume">&#9654; Resume</button>
+      <button class="btn secondary bp-action" data-bp-action="exit-big-picture">Exit Big Picture Mode</button>
+      <button class="btn secondary bp-action" data-bp-action="view-catalog">Switch to Catalog</button>
+      <button class="btn secondary bp-action" data-bp-action="view-library">Switch to Library</button>
+      <button class="btn secondary bp-action" data-bp-action="view-downloads">Switch to Downloads</button>
+      <button class="btn danger bp-action" data-bp-action="quit">Quit OpenBoiler</button>
+    </div>
+  </div>
+
+  <!-- Persistent controller glyph bar (Big Picture Mode only; glyphs adapt to
+       the connected pad vendor: Xbox A/B/X/Y, PlayStation ✕/○/□/△, Nintendo B/A/Y/X) -->
+  <div id="bp-glyphbar" class="hidden"></div>
+
   <div id="toasts"></div>
 
   <script src="app.js"></script>
+  <script src="gamepad.js"></script>
 </body>
 </html>

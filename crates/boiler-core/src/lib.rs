@@ -108,6 +108,13 @@ pub struct GameEntry {
     /// unreachable, or blocked by CSP — so omitting it is always safe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+    /// Optional gamepad/controller support hint: `"full"` (complete controller
+    /// support), `"partial"` (playable with a controller but some menus need a
+    /// keyboard/mouse), or `"none"`. Purely informational metadata for the UI's
+    /// "Controller Friendly" filter — never part of the trust chain. Optional
+    /// and additive: pre-v1 manifests without it parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller_support: Option<String>,
     pub targets: BTreeMap<String, TargetArtifact>,
 }
 

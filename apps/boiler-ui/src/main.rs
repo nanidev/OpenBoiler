@@ -20,7 +20,7 @@ use boiler_core::{
     GameEntry, RepoManifest, SignedRepoManifest,
 };
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// Native OS file/folder picker (Tauri dialog plugin). Returns the chosen path
 /// or `None` when the user cancels. Runs on a blocking thread so the async
@@ -1447,6 +1447,36 @@ fn host_platform() -> &'static str {
     std::env::consts::OS
 }
 
+/// Toggle native window fullscreen for Big Picture / couch mode. Used by the
+/// UI's gamepad toggle button (and mirrored by the `--big-picture` launch
+/// flag, which boots handhelds/HTPCs straight into fullscreen). The CSS
+/// `.big-picture` layout class is applied separately by the frontend.
+#[tauri::command]
+fn set_big_picture(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_owned())?;
+    window
+        .set_fullscreen(enabled)
+        .map_err(|e| format!("fullscreen toggle failed: {e}"))
+}
+
+/// Whether native fullscreen (Big Picture) is currently active. The frontend
+/// uses this at startup to sync its `.big-picture` layout with a launch that
+/// passed `--big-picture` on the command line.
+#[tauri::command]
+fn big_picture_active(app: tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|w| w.is_fullscreen().ok())
+        .unwrap_or(false)
+}
+
+/// Exit the application from the Big Picture Quick Overlay ("Quit OpenBoiler").
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 /// Escape a value for embedding inside a PowerShell single-quoted string
 /// (only `'` needs doubling). Used to build injection-proof netsh arguments.
 #[cfg(target_os = "windows")]
@@ -2108,7 +2138,15 @@ fn main() {
         // disk before the UI can poll, so frozen transfers never persist across
         // restarts. Runtime commands deliberately use the non-normalizing
         // `current_jobs` overlay instead, so live workers are never overwritten.
-        .setup(|_app| {
+        .setup(|app| {
+            // `--big-picture` boots handhelds/HTPCs (Steam Deck, ROG Ally,
+            // living-room PCs) straight into fullscreen couch mode; the UI's
+            // gamepad toggle button flips the same state at runtime.
+            if std::env::args().any(|a| a == "--big-picture") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_fullscreen(true);
+                }
+            }
             let root = effective_games_root();
             if let Err(e) = queue::load_queue_normalized(&root) {
                 eprintln!("queue startup normalization skipped: {e}");
@@ -2132,6 +2170,9 @@ fn main() {
             launch_dry_run,
             mark_first_launched,
             host_platform,
+            set_big_picture,
+            big_picture_active,
+            quit_app,
             allow_game_firewall,
             check_updates,
             import_local_game,

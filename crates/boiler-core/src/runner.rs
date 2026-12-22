@@ -337,6 +337,27 @@ fn apply_overrides(
     args.extend(overrides.extra_args.iter().cloned());
 }
 
+/// Environment variable SDL reads for per-game controller mappings (the same
+/// mechanism Steam Input uses to expose a gamepad layout to a game).
+pub const SDL_GAMECONTROLLERCONFIG_ENV: &str = "SDL_GAMECONTROLLERCONFIG";
+
+/// Build the `SDL_GAMECONTROLLERCONFIG` env injection for one game's launch
+/// plan from the Library Configure drawer's "Enable Steam/SDL Controller
+/// Mapping" toggle. Pure: no I/O.
+///
+/// - `None` / empty mapping → no injection (the game keeps SDL's built-in
+///   default mappings, which already cover most controllers).
+/// - A non-empty mapping string is passed through verbatim so users can paste
+///   any SDL_GameControllerDB line; it overrides whatever the generic
+///   `overrides.env` map declared for this key.
+pub fn sdl_controller_mapping_env(mapping: Option<&str>) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    if let Some(m) = mapping.map(str::trim).filter(|m| !m.is_empty()) {
+        env.insert(SDL_GAMECONTROLLERCONFIG_ENV.to_owned(), m.to_owned());
+    }
+    env
+}
+
 /// Build the gamescope wrapper prefix (program + flags) when enabled on Linux.
 fn gamescope_args(overrides: &RunnerOverrides) -> Option<Vec<String>> {
     if !cfg!(target_os = "linux") || !overrides.gamescope {
@@ -1186,6 +1207,19 @@ mod tests {
         );
         assert_eq!(plan.env.get("DXVK_HDR").map(String::as_str), Some("1"));
         assert!(plan.args.contains(&"--skip-intro".to_owned()));
+    }
+
+    #[test]
+    fn sdl_controller_mapping_env_injection() {
+        // Disabled / empty mapping never injects the variable.
+        assert!(sdl_controller_mapping_env(None).is_empty());
+        assert!(sdl_controller_mapping_env(Some("   ")).is_empty());
+        // A real mapping passes through verbatim under the SDL key.
+        let env = sdl_controller_mapping_env(Some("030000005e040000fd0200000000000000,Xbox,A,b1"));
+        assert_eq!(
+            env.get(SDL_GAMECONTROLLERCONFIG_ENV).map(String::as_str),
+            Some("030000005e040000fd0200000000000000,Xbox,A,b1")
+        );
     }
 
     #[cfg(target_os = "linux")]

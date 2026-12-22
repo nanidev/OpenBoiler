@@ -61,6 +61,7 @@ fn manifest_with(artifact: TargetArtifact) -> (RepoManifest, GameEntry) {
         tags: vec![],
         compat: None,
         cover_url: None,
+        controller_support: None,
         targets: targets.clone(),
     };
     let manifest = RepoManifest {

@@ -10,6 +10,7 @@
       "title": "OpenArena X",
       "version": "1.4.2",
       "tags": ["fps", "multiplayer"],
+      "controller_support": "full",
       "compat": {
         "umu_game_id": "0",
         "store": "steam",

@@ -343,6 +343,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
             tags: Vec::new(),
             compat: None,
             cover_url: opts.cover_url.clone(),
+            controller_support: None,
             targets,
         }],
     };
@@ -671,6 +672,7 @@ mod tests {
                 tags: vec![],
                 compat: None,
                 cover_url: None,
+                controller_support: None,
                 targets: BTreeMap::from([(
                     "linux-x86_64".to_owned(),
                     crate::TargetArtifact {

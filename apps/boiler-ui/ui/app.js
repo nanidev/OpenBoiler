@@ -28,6 +28,8 @@ const state = {
   isWindows: false,       // host OS gate for Windows-only affordances (firewall UX)
   catalogFilter: { playability: "all", genre: "", sort: "featured" },
   runnerCaps: null,       // RunnerCapability[] from the backend (Settings guide + badges)
+  bigPicture: false,      // Steam-style 10-foot couch layout (F11 / topbar button / --big-picture)
+  bpFocusIndex: 0,        // focused card index while Big Picture mode is active
 };
 
 // Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
@@ -172,6 +174,9 @@ function filteredGames() {
       case "playable": return bucket === "oneclick" || bucket === "playable";
       case "external": return bucket === "external";
       case "installed": return bucket === "installed";
+      // "Controller Friendly": games whose manifest declares controller_support
+      // (full or partial). Optional field — absent means unknown, not filtered.
+      case "controller": return g.controller_support === "full" || g.controller_support === "partial";
       default: return true;
     }
   });
@@ -199,13 +204,14 @@ function renderPlayabilityPills() {
       .join(" ").toLowerCase().includes(q)) return false;
     return gameMatchesGenre(g, f.genre);
   });
-  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0 };
+  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0 };
   for (const g of base) {
     const b = playabilityBucket(g);
     if (b === "oneclick") { counts.oneclick++; counts.playable++; }
     else if (b === "playable") counts.playable++;
     else if (b === "external") counts.external++;
     else if (b === "installed") counts.installed++;
+    if (g.controller_support === "full" || g.controller_support === "partial") counts.controller++;
   }
   const pills = [
     ["all", `All (${counts.all})`],
@@ -213,6 +219,7 @@ function renderPlayabilityPills() {
     ["playable", `Playable incl. Runners (${counts.playable})`],
     ["external", `External Installer (${counts.external})`],
     ["installed", `Installed (${counts.installed})`],
+    ["controller", `Controller Friendly (${counts.controller})`],
   ];
   box.innerHTML = pills.map(([key, label]) =>
     `<button class="pill filter-pill${f.playability === key ? " active" : ""}" data-playfilter="${key}">${label}</button>`
@@ -388,17 +395,22 @@ const LOCAL_COVER_IDS = new Set([
 
 // Artwork slot: local bundled cover first, then a real cover URL when a
 // manifest provides one, and the deterministic local SVG otherwise.
-function cardArtwork(g) {
+// `priority` marks the first visible batch: eager decode + high fetch priority;
+// every other card stays lazy/async so off-screen covers never block paint.
+function cardArtwork(g, priority = false) {
+  const imgAttrs = priority
+    ? 'loading="eager" decoding="async" fetchpriority="high"'
+    : 'loading="lazy" decoding="async"';
   if (LOCAL_COVER_IDS.has(g.id)) {
     // Same layering as the remote branch: SVG fallback underneath, local PNG
     // on top (removed on load error so a missing file degrades to the SVG).
-    return `${fallbackCoverSvg(g)}<img src="covers/${escapeHtml(g.id)}.png" alt="" loading="lazy" onerror="this.remove()" />`;
+    return `${fallbackCoverSvg(g)}<img src="covers/${escapeHtml(g.id)}.png" alt="" ${imgAttrs} onerror="this.remove()" />`;
   }
   const coverUrl = g.cover_url || g.image || g.artwork_url || null;
   if (coverUrl && /^https:\/\//i.test(coverUrl)) {
     // Fallback sits underneath (absolute); the img layers on top and removes
     // itself on load error so art degrades gracefully when offline.
-    return `${fallbackCoverSvg(g)}<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" onerror="this.remove()" />`;
+    return `${fallbackCoverSvg(g)}<img src="${escapeHtml(coverUrl)}" alt="" ${imgAttrs} onerror="this.remove()" />`;
   }
   return fallbackCoverSvg(g);
 }
@@ -458,6 +470,141 @@ function playabilityPill(g) {
   return g.supported_target ? '<span class="pill green">supported</span>' : '<span class="pill amber">no host target</span>';
 }
 
+// ---------- batched / progressive catalog rendering ----------
+// Building every card in one innerHTML shot stalled first paint on large
+// catalogs (the initial "startup hang"). Instead the first CATALOG_BATCH cards
+// render synchronously so the viewport appears instantly, and the remaining
+// chunks append 16-per-frame via requestAnimationFrame. An IntersectionObserver
+// sentinel at the bottom of the grid is a backstop for very tall viewports.
+// Every re-render bumps `catalogRenderToken`, so rapid typing / filter changes
+// cancel in-flight batches instead of landing stale cards.
+
+const CATALOG_BATCH = 16;
+let catalogRenderToken = 0;
+let catalogBatchRaf = 0;
+let catalogObserver = null;
+let catalogBatchGames = [];   // filtered list the current batches are appending from
+let catalogBatchIndex = 0;    // next card index to append
+
+function shelfCardHtml(g, priority) {
+  return `
+      <article class="card" data-game="${escapeHtml(g.id)}">
+        <div class="card-art">
+          ${cardArtwork(g, priority)}
+          <div class="card-status">${gameStatusPill(g.id)}</div>
+        </div>
+        <div class="card-body">
+          <h3>${escapeHtml(g.title)}</h3>
+          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}</div>
+          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
+          <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+          <div class="card-actions">
+            ${primaryInstallButton(g)}
+            <button class="btn secondary" data-details="${escapeHtml(g.id)}">Details</button>
+            ${playabilityPill(g)}
+          </div>
+        </div>
+      </article>`;
+}
+
+function denseRowHtml(g) {
+  return `
+      <div class="row" data-game="${escapeHtml(g.id)}">
+        <div class="dense-art">${fallbackCoverSvg(g)}</div>
+        <div class="grow">
+          <h3>${escapeHtml(g.title)}</h3>
+          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)} · ${(g.tags || []).join(", ")}</div>
+        </div>
+        ${gameStatusPill(g.id)}
+        ${playabilityPill(g)}
+        ${signatureBadge(g)}
+        ${availabilityBadge(g)}
+        ${primaryInstallButton(g)}
+      </div>`;
+}
+
+// Wire the interactive elements of freshly appended cards (delegation-free to
+// match the existing per-card listener style).
+function wireCatalogCards(nodes) {
+  const grid = $("catalog-grid");
+  for (const el of nodes) {
+    el.addEventListener("click", (ev) => {
+      // Buttons and external links inside the card handle themselves.
+      if (ev.target.closest("button, a")) return;
+      openDetail(el.dataset.game);
+    });
+  }
+  for (const btn of grid.querySelectorAll("[data-install]")) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = "1";
+    btn.addEventListener("click", () => startInstall(btn.dataset.install));
+  }
+  // Adopt a detected external installation into the Library and launch it.
+  for (const btn of grid.querySelectorAll("[data-adopt]")) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = "1";
+    btn.addEventListener("click", async () => {
+      try {
+        const entry = await invoke("adopt_external_install", { execPath: btn.dataset.adopt });
+        toast(`Adopted ${entry.game_id} into the Library`, "success");
+        await refreshInstalled();
+        renderAll();
+        await launchInstalledGame(entry.game_id);
+      } catch (e) { toast(String(e), "error"); }
+    });
+  }
+  // The card click handler skips buttons, so wire the Details button explicitly.
+  for (const btn of grid.querySelectorAll("[data-details]")) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = "1";
+    btn.addEventListener("click", () => openDetail(btn.dataset.details));
+  }
+}
+
+// Append the next chunk of cards. Returns false when the list is exhausted or
+// this batch was cancelled by a newer renderCatalog() call.
+function appendCatalogBatch(token) {
+  if (token !== catalogRenderToken) return false;
+  const grid = $("catalog-grid");
+  const end = Math.min(catalogBatchIndex + CATALOG_BATCH, catalogBatchGames.length);
+  if (catalogBatchIndex >= end) return false;
+  const shelf = state.mode === "shelf";
+  const html = [];
+  for (let i = catalogBatchIndex; i < end; i++) {
+    // The first 8 visible shelf cards get fetchpriority="high"; everything
+    // else lazy-decodes. Dense rows use the inline SVG fallback only.
+    const priority = shelf && i < 8;
+    html.push(shelf ? shelfCardHtml(catalogBatchGames[i], priority) : denseRowHtml(catalogBatchGames[i]));
+  }
+  grid.insertAdjacentHTML("beforeend", html.join(""));
+  wireCatalogCards([...grid.children].slice(catalogBatchIndex, end));
+  catalogBatchIndex = end;
+  return catalogBatchIndex < catalogBatchGames.length;
+}
+
+function scheduleCatalogBatches(token) {
+  cancelAnimationFrame(catalogBatchRaf);
+  const step = () => {
+    if (token !== catalogRenderToken) return; // cancelled by a newer render
+    if (!appendCatalogBatch(token)) return;   // done or stale
+    catalogBatchRaf = requestAnimationFrame(step);
+  };
+  catalogBatchRaf = requestAnimationFrame(step);
+}
+
+function ensureCatalogSentinel() {
+  if (catalogObserver || typeof IntersectionObserver === "undefined") return;
+  const sentinel = $("catalog-sentinel");
+  if (!sentinel) return;
+  catalogObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      // Sentinel scrolled into view: pull the next chunk in immediately.
+      if (entry.isIntersecting) scheduleCatalogBatches(catalogRenderToken);
+    }
+  }, { rootMargin: "600px 0px" });
+  catalogObserver.observe(sentinel);
+}
+
 function renderCatalog() {
   const games = filteredGames();
   renderPlayabilityPills();
@@ -475,67 +622,22 @@ function renderCatalog() {
   // owns the layout. A fixed `repeat(N, minmax(230px, 300px))` track set here
   // overflowed narrow panes and pushed cards under #sidebar.
 
-  if (state.mode === "shelf") {
-    grid.innerHTML = games.map((g) => `
-      <article class="card" data-game="${escapeHtml(g.id)}">
-        <div class="card-art">
-          ${cardArtwork(g)}
-          <div class="card-status">${gameStatusPill(g.id)}</div>
-        </div>
-        <div class="card-body">
-          <h3>${escapeHtml(g.title)}</h3>
-          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}</div>
-          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
-          <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
-          <div class="card-actions">
-            ${primaryInstallButton(g)}
-            <button class="btn secondary" data-details="${escapeHtml(g.id)}">Details</button>
-            ${playabilityPill(g)}
-          </div>
-        </div>
-      </article>`).join("");
-  } else {
-    grid.innerHTML = games.map((g) => `
-      <div class="row" data-game="${escapeHtml(g.id)}">
-        <div class="dense-art">${fallbackCoverSvg(g)}</div>
-        <div class="grow">
-          <h3>${escapeHtml(g.title)}</h3>
-          <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)} · ${(g.tags || []).join(", ")}</div>
-        </div>
-        ${gameStatusPill(g.id)}
-        ${playabilityPill(g)}
-        ${signatureBadge(g)}
-        ${availabilityBadge(g)}
-        ${primaryInstallButton(g)}
-      </div>`).join("");
-  }
+  // Cancel any in-flight batched appends from a previous filter/search state.
+  catalogRenderToken++;
+  cancelAnimationFrame(catalogBatchRaf);
+  grid.innerHTML = "";
+  catalogBatchGames = games;
+  catalogBatchIndex = 0;
 
-  grid.querySelectorAll("[data-game]").forEach((el) => {
-    el.addEventListener("click", (ev) => {
-      // Buttons and external links inside the card handle themselves.
-      if (ev.target.closest("button, a")) return;
-      openDetail(el.dataset.game);
-    });
-  });
-  grid.querySelectorAll("[data-install]").forEach((btn) => {
-    btn.addEventListener("click", () => startInstall(btn.dataset.install));
-  });
-  // Adopt a detected external installation into the Library and launch it.
-  grid.querySelectorAll("[data-adopt]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      try {
-        const entry = await invoke("adopt_external_install", { execPath: btn.dataset.adopt });
-        toast(`Adopted ${entry.game_id} into the Library`, "success");
-        await refreshInstalled();
-        renderAll();
-        await launchInstalledGame(entry.game_id);
-      } catch (e) { toast(String(e), "error"); }
-    });
-  });
-  // The card click handler skips buttons, so wire the Details button explicitly.
-  grid.querySelectorAll("[data-details]").forEach((btn) => {
-    btn.addEventListener("click", () => openDetail(btn.dataset.details));
-  });
+  // First batch renders synchronously so the viewport is never empty.
+  appendCatalogBatch(catalogRenderToken);
+  if (catalogBatchIndex < catalogBatchGames.length) {
+    scheduleCatalogBatches(catalogRenderToken);
+    ensureCatalogSentinel();
+  }
+  // Keep the Big Picture focus ring valid when filters shrink the list.
+  state.bpFocusIndex = Math.min(state.bpFocusIndex, Math.max(0, games.length - 1));
+  applyBigPictureFocus();
 }
 
 function compatSummary(record) {
@@ -1078,6 +1180,8 @@ async function openConfigure(gameId) {
   } catch (_) { /* defaults */ }
 
   const envPairs = Object.entries(overrides.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
+  // Per-game Steam/SDL controller mapping state (env injection via runner.rs).
+  const sdlMapping = String((overrides.env || {}).SDL_GAMECONTROLLERCONFIG || "").trim();
   const isLocal = row.entry_kind === "local";
   let disk = null;
   try { disk = await invoke("disk_usage", { gameId }); } catch (_) { /* optional */ }
@@ -1116,6 +1220,7 @@ async function openConfigure(gameId) {
         <label class="check-row"><input type="checkbox" id="cfg-mangohud" ${overrides.mangohud ? "checked" : ""} /><span>MangoHud overlay</span></label>
         <label class="check-row"><input type="checkbox" id="cfg-wayland" ${overrides.wayland ? "checked" : ""} /><span>Native Wayland</span></label>
         <label class="check-row"><input type="checkbox" id="cfg-hdr" ${overrides.hdr ? "checked" : ""} /><span>HDR hints</span></label>
+        <label class="check-row" title="Injects SDL_GAMECONTROLLERCONFIG into this game's launch environment so Steam Input / SDL controller mapping applies (boiler-core runner.rs passes it through verbatim)."><input type="checkbox" id="cfg-sdl-controller" ${sdlMapping ? "checked" : ""} /><span>Enable Steam/SDL Controller Mapping</span></label>
       </div>
 
       <h3 class="section-title">Library metadata</h3>
@@ -1165,6 +1270,18 @@ async function openConfigure(gameId) {
       if (!t) continue;
       const eq = t.indexOf("=");
       if (eq > 0) env[t.slice(0, eq).trim()] = t.slice(eq + 1).trim();
+    }
+    // "Enable Steam/SDL Controller Mapping": seed SDL_GAMECONTROLLERCONFIG with
+    // the canonical Xbox 360 (XInput) layout when the user has not typed a
+    // custom mapping. runner.rs injects whatever value is stored here verbatim
+    // into the launch environment (see sdl_controller_mapping_env in core).
+    const sdlBox = $("cfg-sdl-controller");
+    if (sdlBox && sdlBox.checked && !env.SDL_GAMECONTROLLERCONFIG) {
+      env.SDL_GAMECONTROLLERCONFIG =
+        "030000005e040000fd02000000000000,Xbox 360 Controller (XInput STANDARD GAMEPAD)," +
+        "a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,leftshoulder:b4,rightshoulder:b5," +
+        "leftstick:b8,rightstick:b9,lefttrigger:+a2,righttrigger:+a5," +
+        "leftx:a0,lefty:a1,rightx:a3,righty:a4,dpup:h0.1,dpleft:h0.8,dpright:h0.2,dpdown:h0.4";
     }
     const profileVal = $("cfg-profile").value;
     await invoke("set_runner_overrides", { gameId, overrides: {
@@ -1566,6 +1683,168 @@ function toggleMode() {
   renderAll();
 }
 
+// ---------- Big Picture / couch mode (F11 · topbar button · --big-picture) ----------
+// Steam-style 10-foot layout for handhelds and living-room PCs: oversized
+// typography, a 16:9 hero banner for the focused game, a high-contrast focus
+// ring on the active card, a persistent controller glyph bar, and a Quick
+// Overlay (Start / Guide or Esc) with resume / exit / view-switch / quit.
+
+const BP_VIEWS = ["catalog", "library", "downloads"];
+
+function bpFocusedGame() {
+  return catalogBatchGames[state.bpFocusIndex] || null;
+}
+
+// High-contrast focus ring on the active card + hero banner refresh. Called
+// after every catalog render and whenever controller/keyboard focus moves.
+function applyBigPictureFocus() {
+  const grid = $("catalog-grid");
+  if (!grid) return;
+  const cards = [...grid.querySelectorAll("[data-game]")];
+  cards.forEach((el, i) => el.classList.toggle("bp-focus", state.bigPicture && i === state.bpFocusIndex));
+  const focused = cards[state.bpFocusIndex];
+  if (focused && state.bigPicture) {
+    focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    // Nearing the bottom of the rendered list: pull the next batch in early so
+    // controller navigation never hits an unrendered gap.
+    if (catalogBatchIndex < catalogBatchGames.length && state.bpFocusIndex >= cards.length - 4) {
+      scheduleCatalogBatches(catalogRenderToken);
+    }
+  }
+  renderBigPictureHero();
+}
+
+// Wide 16:9 hero focus banner for the currently selected (focused) game.
+function renderBigPictureHero() {
+  const hero = $("bp-hero");
+  if (!hero) return;
+  const g = state.bigPicture ? bpFocusedGame() : null;
+  if (!g) { hero.classList.add("hidden"); hero.innerHTML = ""; return; }
+  const coverUrl = (g.cover_url && /^https:\/\//i.test(g.cover_url)) ? g.cover_url : null;
+  const art = coverUrl
+    ? `<img class="bp-hero-art" src="${escapeHtml(coverUrl)}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
+    : fallbackCoverSvg(g);
+  hero.innerHTML = `
+    <div class="bp-hero-inner">
+      ${art}
+      <div class="bp-hero-info">
+        <h1>${escapeHtml(g.title)}</h1>
+        <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}${g.controller_support === "full" ? " · &#x1F3AE; controller friendly" : ""}</div>
+        <div>${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+      </div>
+    </div>`;
+  hero.classList.remove("hidden");
+}
+
+// Persistent bottom controller glyph bar. Glyphs adapt to the connected pad
+// vendor (see gamepad.js `window.OGLGamepad.vendorGlyphs`); falls back to the
+// generic Xbox-style layout when no pad is connected yet.
+function renderGlyphBar() {
+  const bar = $("bp-glyphbar");
+  if (!bar) return;
+  let glyphs = null;
+  try { glyphs = window.OGLGamepad && window.OGLGamepad.vendorGlyphs(); } catch (_) { /* gamepad.js not loaded */ }
+  const g = glyphs || { a: "A", b: "B", x: "X", y: "Y", vendor: "" };
+  bar.innerHTML = `
+    <span class="glyph"><b class="glyph-key glyph-a">[${escapeHtml(g.a)}]</b> Play / Install</span>
+    <span class="glyph"><b class="glyph-key glyph-b">[${escapeHtml(g.b)}]</b> Back</span>
+    <span class="glyph"><b class="glyph-key glyph-y">[${escapeHtml(g.y)}]</b> Details</span>
+    <span class="glyph"><b class="glyph-key">[LB / RB]</b> Switch View</span>
+    <span class="glyph"><b class="glyph-key">[Menu]</b> Quick Overlay</span>
+    ${g.vendor ? `<span class="glyph vendor" title="${escapeHtml(g.vendor)}">${escapeHtml(g.vendor)}</span>` : ""}`;
+}
+
+async function setBigPicture(on, syncNative = true) {
+  state.bigPicture = on;
+  document.body.classList.toggle("big-picture", on);
+  $("bigpicture-btn").classList.toggle("active", on);
+  $("bp-glyphbar").classList.toggle("hidden", !on);
+  if (on) renderGlyphBar();
+  if (syncNative) {
+    try { await invoke("set_big_picture", { enabled: on }); } catch (_) { /* dev/headless */ }
+  }
+  closeQuickOverlay();
+  if (state.view !== "catalog") switchView("catalog"); else renderCatalog();
+}
+
+function toggleBigPicture() { setBigPicture(!state.bigPicture); }
+
+// ---------- Big Picture Quick Overlay (Start / Guide or Esc) ----------
+
+function openQuickOverlay() {
+  $("bp-overlay").classList.remove("hidden");
+}
+
+function closeQuickOverlay() {
+  const ov = $("bp-overlay");
+  if (ov) ov.classList.add("hidden");
+}
+
+function quickOverlayOpen() {
+  const ov = $("bp-overlay");
+  return !!ov && !ov.classList.contains("hidden");
+}
+
+async function runBpAction(action) {
+  closeQuickOverlay();
+  switch (action) {
+    case "resume": break; // dismissing the overlay is the resume
+    case "exit-big-picture": await setBigPicture(false); break;
+    case "view-catalog": switchView("catalog"); break;
+    case "view-library": switchView("library"); break;
+    case "view-downloads": switchView("downloads"); break;
+    case "quit":
+      try { await invoke("quit_app"); } catch (_) { /* dev/headless */ }
+      break;
+  }
+}
+
+// Cycle Catalog → Library → Downloads (LB / RB on the controller).
+function cycleBpView(dir) {
+  const i = BP_VIEWS.indexOf(state.view);
+  const next = BP_VIEWS[(Math.max(0, i) + dir + BP_VIEWS.length) % BP_VIEWS.length];
+  switchView(next);
+}
+
+// Keyboard/controller focus movement inside the catalog grid (2D spatial nav).
+function moveBpFocus(dx, dy) {
+  if (!state.bigPicture || state.view !== "catalog") return;
+  const grid = $("catalog-grid");
+  const cards = [...grid.querySelectorAll("[data-game]")];
+  if (!cards.length) return;
+  // Estimate columns from the rendered layout so up/down moves a real row.
+  const firstTop = cards[0].offsetTop;
+  let cols = 1;
+  for (let i = 1; i < cards.length; i++) {
+    if (cards[i].offsetTop > firstTop) break;
+    cols++;
+  }
+  let next = state.bpFocusIndex + dx + dy * cols;
+  next = Math.max(0, Math.min(next, catalogBatchGames.length - 1));
+  if (next === state.bpFocusIndex && (dx || dy)) return;
+  state.bpFocusIndex = next;
+  applyBigPictureFocus();
+}
+
+// Activate the focused card: installed → launch, in-library → launch,
+// otherwise the primary install/adopt action.
+function activateBpFocus() {
+  if (!state.bigPicture) return;
+  const g = bpFocusedGame();
+  if (!g) return;
+  if (isInstalled(g.id)) { launchInstalledGame(g.id); return; }
+  if (isInLibrary(g.id)) { launchInstalledGame(g.id); return; }
+  const btn = $("catalog-grid").querySelector(`[data-game="${CSS.escape(g.id)}"] [data-install], [data-game="${CSS.escape(g.id)}"] [data-adopt]`);
+  if (btn) { btn.click(); return; }
+  openDetail(g.id);
+}
+
+// Y / triangle: details for the focused game.
+function detailsBpFocus() {
+  const g = bpFocusedGame();
+  if (g) openDetail(g.id);
+}
+
 // ---------- native pickers (event delegation covers dynamic content) ----------
 
 document.addEventListener("click", async (e) => {
@@ -1597,6 +1876,10 @@ document.querySelectorAll(".nav-btn").forEach((b) =>
   b.addEventListener("click", () => switchView(b.dataset.view)));
 $("view-shelf").addEventListener("click", () => { if (state.mode !== "shelf") toggleMode(); });
 $("view-dense").addEventListener("click", () => { if (state.mode !== "dense") toggleMode(); });
+$("bigpicture-btn").addEventListener("click", toggleBigPicture);
+document.querySelectorAll("[data-bp-action]").forEach((b) =>
+  b.addEventListener("click", () => runBpAction(b.dataset.bpAction)));
+$("bp-overlay").addEventListener("click", (e) => { if (e.target.id === "bp-overlay") closeQuickOverlay(); });
 $("refresh-btn").addEventListener("click", refreshCatalogs);
 $("search").addEventListener("input", (e) => { state.query = e.target.value; renderCatalog(); });
 $("queue-pill").addEventListener("click", () => switchView("downloads"));
@@ -1971,7 +2254,12 @@ document.addEventListener("keydown", (e) => {
     openPalette();
     return;
   }
-  if (e.key === "Escape") { closePalette(); closeDetail(); return; }
+  if (e.key === "F11") { e.preventDefault(); toggleBigPicture(); return; }
+  if (e.key === "Escape") {
+    // Esc closes the Big Picture Quick Overlay first, then palettes/drawers.
+    if (quickOverlayOpen()) { closeQuickOverlay(); return; }
+    closePalette(); closeDetail(); return;
+  }
   if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); return; }
 
   if (!$("palette-overlay").classList.contains("hidden")) {
@@ -2011,9 +2299,17 @@ listen("boiler://download-progress", (event) => {
   if (state.isWindows) { const k = $("li-kind"); if (k) k.value = "native-exe"; }
   try { state.sources = await invoke("list_sources") || []; } catch { state.sources = []; }
   try { state.settings = await invoke("get_settings"); applyAppearance(); } catch { /* defaults */ }
-  try { state.seedProvenance = await invoke("bundled_seed_provenance") || null; } catch { state.seedProvenance = null; }
-  await refreshInstalled();
+  // Big Picture launch flag: Rust already set native fullscreen in setup();
+  // mirror the CSS layout + glyph bar so `--big-picture` boots straight in.
+  try { if (await invoke("big_picture_active")) await setBigPicture(true, false); } catch (_) { /* older backend */ }
+  // First paint happens NOW: app shell + first batch of catalog cards from the
+  // bundled seed. The heavy work that used to block startup — per-game library
+  // verification and the OS install-location sweep behind "▶ Play (Detected)"
+  // badges, plus runner capability detection — runs after paint and updates
+  // badges smoothly when it lands.
   renderAll();
+  refreshInstalled().then(() => renderAll());
+  invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully
 })();
