@@ -176,6 +176,8 @@ function filteredGames() {
     if (q && ![g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
       .join(" ").toLowerCase().includes(q)) return false;
     if (!gameMatchesGenre(g, f.genre)) return false;
+    // The catalog "★ Favorites" pill mirrors the Library favorites-only filter.
+    if (state.filters.favoritesOnly && !metaFor(g.id).favorite) return false;
     const bucket = playabilityBucket(g);
     switch (f.playability) {
       case "oneclick": return bucket === "oneclick";
@@ -1580,9 +1582,12 @@ function toast(message, kind = "") {
     lastToast.at = now;
     let badge = lastToast.el.querySelector(".toast-count");
     if (!badge) {
+      // The original toast plus this duplicate already makes two occurrences.
       badge = document.createElement("span");
       badge.className = "toast-count";
+      badge.textContent = "\u00d72";
       lastToast.el.appendChild(badge);
+      return;
     }
     badge.textContent = `\u00d7${Number(badge.textContent.replace("\u00d7", "")) + 1}`;
     return;
