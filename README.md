@@ -168,6 +168,10 @@ boiler-cli verify-feed --manifest repo-v1.json
 | `.tar.bz2` / `.tbz2` | `tar.bz2` (or `tbz2`) | Pure-Rust bzip2 decoder. |
 | `.tar.zst` | `tar.zst` | Zstandard-compressed tar. |
 | `.7z` | `7z` | Pure-Rust 7-Zip reader. |
+| `.deb` | `deb` | Debian package: the outer `ar` container is parsed in pure Rust and its `data.tar.gz`/`.xz`/`.bz2`/`.zst` payload unpacks into user space — no `sudo`, no external tools. |
+| `.dmg` (macOS) | `dmg` | Disk image mounted read-only via `hdiutil` into a temp mount point, contents copied behind the same guards, always detached cleanly afterwards. |
+| `.msi` (Windows) | `msi` | Windows Installer package unpacked administratively with `msiexec /a` (the installer code is never executed); the redundant copied `.msi` inside the target dir is removed after extraction. |
+| InnoSetup `.exe` | `inno` | Unpacked with the external [`innoextract`](https://github.com/dscharrer/innoextract) tool when present (`PATH` or OpenBoiler's tools folder); falls back cleanly to `"external installer"` playability when it is not installed. The installer itself is never run. |
 | Single-file portable binary / AppImage | `binary` | A verified `.exe`, Linux ELF, or `.AppImage` installed as-is at its declared `exec` path (made executable automatically on Unix). No wrapping needed. |
 
 Archives may also declare an optional `"inner_archive"` (a path *inside* the outer archive) — OpenBoiler unpacks that nested bundle into the same staging root behind identical path-boundary guards, so upstream per-platform bundles (e.g. `unvanquished_0.56.2/windows-amd64.zip`) work out of the box. Every format enforces the same zip-slip / symlink-escape / absolute-path rejection rules.
@@ -211,8 +215,16 @@ xattr -cr "/path/to/Installed/<game>"
 
 ### Linux Permissions & AppImage Notes
 
-- If a game binary reports "Permission denied" after install, make it executable once: `chmod +x /path/to/Installed/<game>/<binary>`. OpenBoiler preserves the executable bit from `.tar.*` and `.zip` archives when present.
-- **AppImage** games need FUSE. On recent distributions install the runtime package (e.g. `libfuse2` on Debian/Ubuntu, `fuse2` on Arch) or run with `--appimage-extract-and-run`. OpenBoiler detects AppImages and launches them automatically once FUSE is available.
+- If a game binary reports "Permission denied" after install, make it executable once: `chmod +x /path/to/Installed/<game>/<binary>`. OpenBoiler preserves the executable bit from `.tar.*` and `.zip` archives when present, sets `0755` on installed binaries/AppImages automatically, and repairs a missing exec bit before launching locally imported games.
+- **AppImage** games normally need FUSE (`libfuse2` on Debian/Ubuntu, `fuse2` on Arch). OpenBoiler removes that manual step: when `/dev/fuse` is unavailable (Ubuntu 24.04+ defaults, containers, minimal installs) it automatically sets `APPIMAGE_EXTRACT_AND_RUN=1` in the launch environment, so the AppImage runtime extracts its payload to a temp dir and runs without FUSE. You can still force this yourself by setting `APPIMAGE_EXTRACT_AND_RUN=1`, or disable the fallback by setting it to `0`.
+
+### Externally Installed Games (Auto-Detection)
+
+Games you install **outside** OpenBoiler — via a **Get Installer ↗** download, a distro package, or a manual copy — can be adopted automatically:
+
+- On every Library/Catalog refresh OpenBoiler runs a fast, bounded sweep (depth ≤ 3) of the standard OS install locations (`C:\Program Files`, `C:\Program Files (x86)`, `C:\Games`, `%LOCALAPPDATA%` on Windows; `/Applications` on macOS; `/usr/games`, `/usr/local/games`, `/opt`, `~/Games` on Linux) for executable names declared by the bundled seed catalog, plus any `.AppImage` it finds.
+- Matching Catalog cards show a **▶ Play (Detected)** button next to *Get Installer ↗*. Clicking it adopts the installation into your Library (no copying — the original path is launched in place) and starts the game immediately.
+- Already-installed or already-imported games are flagged as duplicates and never adopted twice. Symlinks are never followed during the sweep.
 
 ## Security & Contributing
 

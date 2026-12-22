@@ -271,6 +271,220 @@ pub fn entry_from_candidate(candidate: &ScanCandidate) -> LocalGameEntry {
     }
 }
 
+/// Maximum recursion depth below each standard install root (bounded so the
+/// sweep stays fast even on large trees like `C:\Program Files`).
+pub const STANDARD_SCAN_DEPTH: usize = 3;
+
+/// An externally installed game detected in a standard OS install location,
+/// matched against an executable name declared by the bundled seed catalog.
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalInstall {
+    /// Catalog game id from `spec/bundled-seed.json` (empty when only the
+    /// file-name-derived id is known).
+    pub game_id: String,
+    /// Human-friendly title (catalog title when matched, else derived).
+    pub title: String,
+    /// Absolute path to the detected executable / AppImage.
+    pub exec_path: String,
+    /// Launch kind inferred from extension and host OS.
+    pub kind: LocalGameKind,
+    /// True when this exec is already installed or imported in the library.
+    pub duplicate: bool,
+    /// Why it is a duplicate (empty when not).
+    pub duplicate_reason: String,
+}
+
+/// Standard per-OS install roots swept by [`scan_standard_install_locations`].
+/// Missing/unreadable roots are skipped silently.
+pub fn standard_install_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Ok(dir) = std::env::var(var) {
+                if !dir.trim().is_empty() {
+                    roots.push(PathBuf::from(dir));
+                }
+            }
+        }
+        roots.push(PathBuf::from(r"C:\Games"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        roots.push(PathBuf::from("/Applications"));
+        if let Ok(home) = std::env::var("HOME") {
+            roots.push(PathBuf::from(&home).join("Games"));
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for dir in ["/usr/games", "/usr/local/games", "/opt"] {
+            roots.push(PathBuf::from(dir));
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            roots.push(PathBuf::from(&home).join("Games"));
+        }
+    }
+    roots.retain(|r| r.is_dir());
+    roots
+}
+
+/// Known launchable executable basenames (lowercased) declared by the bundled
+/// seed catalog for this host OS, mapped to their catalog game id/title.
+fn known_seed_execs() -> std::collections::BTreeMap<String, (String, String)> {
+    let mut map = std::collections::BTreeMap::new();
+    let Ok(seed) = serde_json::from_str::<serde_json::Value>(crate::bundled::BUNDLED_SEED_JSON)
+    else {
+        return map;
+    };
+    let host_target = if cfg!(target_os = "windows") {
+        "windows-x86_64"
+    } else if cfg!(target_os = "macos") {
+        "macos-universal"
+    } else {
+        "linux-x86_64"
+    };
+    let Some(games) = seed.get("games").and_then(|g| g.as_array()) else {
+        return map;
+    };
+    for game in games {
+        let Some(id) = game.get("id").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let title = game
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or(id)
+            .to_owned();
+        let Some(targets) = game.get("targets").and_then(|t| t.as_object()) else {
+            continue;
+        };
+        // Prefer the exact host target, then any target whose key starts with
+        // the host OS family (e.g. linux-aarch64), so detection works broadly.
+        let execs: Vec<&str> = targets
+            .iter()
+            .filter(|(key, _)| *key == host_target || key.starts_with(&host_target[..7]))
+            .filter_map(|(_, spec)| spec.get("exec").and_then(|v| v.as_str()))
+            // External-install-only targets carry an empty exec string.
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .collect();
+        for exec in execs {
+            let base = Path::new(exec)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_else(|| exec.to_lowercase());
+            if base.is_empty() {
+                continue;
+            }
+            map.entry(base).or_insert((id.to_owned(), title.clone()));
+        }
+    }
+    map
+}
+
+/// Fast, bounded sweep of standard OS install locations for executables whose
+/// file name is declared by the bundled seed catalog. This lets games installed
+/// outside OpenBoiler (via "Get Installer", distro packages, or manual copies)
+/// show up as adoptable external installs. Depth is capped at
+/// [`STANDARD_SCAN_DEPTH`]; symlinks are never followed; unreadable roots are
+/// skipped. Duplicates against the library are flagged, not dropped.
+pub fn scan_standard_install_locations(games_root: &Path) -> Result<Vec<ExternalInstall>> {
+    scan_install_roots(&standard_install_roots(), games_root)
+}
+
+/// Sweep an explicit list of roots (test seam for [`scan_standard_install_locations`]).
+fn scan_install_roots(roots: &[PathBuf], games_root: &Path) -> Result<Vec<ExternalInstall>> {
+    let known = known_seed_execs();
+    if known.is_empty() {
+        return Ok(Vec::new());
+    }
+    let existing = existing_index(games_root)?;
+    let mut out = Vec::new();
+    for root in roots {
+        scan_standard_dir(root, 0, &known, &existing, &mut out);
+    }
+    out.sort_by(|a, b| a.exec_path.cmp(&b.exec_path));
+    out.dedup_by(|a, b| a.exec_path == b.exec_path);
+    Ok(out)
+}
+
+fn scan_standard_dir(
+    dir: &Path,
+    depth: usize,
+    known: &std::collections::BTreeMap<String, (String, String)>,
+    existing: &ExistingIndex,
+    out: &mut Vec<ExternalInstall>,
+) {
+    if depth > STANDARD_SCAN_DEPTH {
+        return;
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return, // unreadable roots are skipped, not fatal
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if std::fs::symlink_metadata(&path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        let file_type = match entry.file_type() {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
+        if file_type.is_dir() {
+            scan_standard_dir(&path, depth + 1, known, existing, out);
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        // AppImages are launchable regardless of the seed catalog.
+        let kind = if name.ends_with(".appimage") {
+            Some(LocalGameKind::AppImage)
+        } else if known.contains_key(&name) {
+            classify(&name, &path)
+        } else {
+            None
+        };
+        let Some(kind) = kind else { continue };
+
+        let (game_id, title) = match known.get(&name) {
+            Some((id, t)) => (id.clone(), t.clone()),
+            None => {
+                let stem = Path::new(&name)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| name.clone());
+                (derive_id(&stem), derive_title(&stem))
+            }
+        };
+
+        let exec_norm = normalize_exec(&path.to_string_lossy());
+        let duplicate = existing.execs.contains(&exec_norm) || existing.ids.contains(&game_id);
+        let duplicate_reason = if existing.execs.contains(&exec_norm) {
+            "executable already imported".to_owned()
+        } else if existing.ids.contains(&game_id) {
+            format!("game id '{game_id}' already exists")
+        } else {
+            String::new()
+        };
+
+        out.push(ExternalInstall {
+            game_id,
+            title,
+            exec_path: path.to_string_lossy().into_owned(),
+            kind,
+            duplicate,
+            duplicate_reason,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +579,84 @@ mod tests {
         assert_eq!(beta.kind, LocalGameKind::AppImage);
 
         library::remove_local_game(&games_root, "alpha").ok();
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&games_root).ok();
+    }
+
+    /// The bundled seed catalog must yield known executable basenames for the
+    /// current host OS (lowercased, with extensions preserved).
+    #[test]
+    fn known_seed_execs_are_populated_for_host_os() {
+        let known = known_seed_execs();
+        assert!(!known.is_empty(), "bundled seed declares no exec names");
+        for (base, (id, title)) in &known {
+            assert!(
+                base == Path::new(base)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default()
+                    .as_str(),
+                "key '{base}' is not a lowercased basename"
+            );
+            assert!(!id.is_empty() && !title.is_empty());
+        }
+    }
+
+    /// `scan_standard_install_locations` matching: seed-declared executables
+    /// planted in fake standard roots (within depth 3) are detected with their
+    /// catalog id/title; deeper files, unknown names, and symlinks are ignored.
+    #[test]
+    fn scan_install_roots_matches_seed_exec_names() {
+        let known = known_seed_execs();
+        let Some((exec_name, (expected_id, expected_title))) = known.iter().next() else {
+            return; // no seed data on this build: nothing to assert
+        };
+
+        let root = std::env::temp_dir().join(format!("boiler-stdscan-{}", std::process::id()));
+        let games_root =
+            std::env::temp_dir().join(format!("boiler-stdscan-lib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&games_root);
+
+        // Plant the known exec at depth 2 (root/game-dir/exec) and an unknown
+        // + too-deep decoy that must never be reported.
+        let game_dir = root.join("SomeGameDir");
+        std::fs::create_dir_all(&game_dir).unwrap();
+        std::fs::write(game_dir.join(exec_name), b"").unwrap();
+        std::fs::write(root.join("mystery.bin"), b"").unwrap();
+        let deep = root.join("a/b/c/d"); // depth 4 > STANDARD_SCAN_DEPTH
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join(exec_name), b"").unwrap();
+
+        let found = scan_install_roots(std::slice::from_ref(&root), &games_root).unwrap();
+        assert_eq!(found.len(), 1, "expected exactly one detection: {found:?}");
+        let hit = &found[0];
+        assert_eq!(hit.game_id, expected_id.as_str());
+        assert_eq!(hit.title, expected_title.as_str());
+        assert!(!hit.duplicate);
+        assert!(hit.exec_path.ends_with(exec_name));
+
+        // Pre-importing the catalog id flags the detection as a duplicate.
+        let placeholder = root.join("placeholder.bin");
+        std::fs::write(&placeholder, b"").unwrap();
+        library::import_local_game(
+            &games_root,
+            LocalGameEntry {
+                game_id: expected_id.clone(),
+                title: expected_title.clone(),
+                exec_path: placeholder.to_string_lossy().into_owned(),
+                kind: LocalGameKind::Binary,
+                args: vec![],
+                env: Default::default(),
+                icon_path: None,
+                imported_at_unix: 0,
+            },
+        )
+        .unwrap();
+        let found2 = scan_install_roots(std::slice::from_ref(&root), &games_root).unwrap();
+        assert!(found2[0].duplicate, "catalog-id duplicate not flagged");
+
+        library::remove_local_game(&games_root, expected_id).ok();
         std::fs::remove_dir_all(&root).ok();
         std::fs::remove_dir_all(&games_root).ok();
     }

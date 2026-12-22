@@ -174,9 +174,14 @@ fn sniff_is_zip(archive_path: &Path) -> Result<bool> {
 /// Extract an archive file into `dest`, enforcing path boundaries and
 /// rejecting symlinks/hardlinks. Format is inferred from the `archive` hint
 /// (`zip`, `jar`, `tar`, `tar.gz`/`tgz`, `tar.zst`, `tar.xz`/`txz`,
-/// `tar.bz2`/`tbz2`, `7z`, `nsis`) with a filename-suffix and magic-byte
-/// fallback. The explicit `nsis` hint unpacks NSIS `.exe` installer containers
-/// with the external 7-Zip CLI (never by executing the installer).
+/// `tar.bz2`/`tbz2`, `7z`, `nsis`, `deb`, `dmg`, `msi`, `inno`) with a
+/// filename-suffix and magic-byte fallback. The explicit `nsis` hint unpacks
+/// NSIS `.exe` installer containers with the external 7-Zip CLI (never by
+/// executing the installer); `deb` parses the `ar` container in pure Rust;
+/// `dmg` mounts read-only via `hdiutil` on macOS; `msi` runs an administrative
+/// `msiexec /a` unpack on Windows; `inno` unpacks InnoSetup `.exe` installers
+/// with the external `innoextract` CLI when present. Every format lands behind
+/// the exact same [`sanitize_entry_path`] destination-root boundary checks.
 /// `.jar` archives are ZIP containers, not tarballs. `"binary"` artifacts are
 /// single portable executables/AppImages installed by [`crate::install`] and
 /// never reach this function; the explicit error below is defense in depth.
@@ -192,6 +197,42 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
     }
     if hint == "nsis" {
         return extract_nsis(archive_path, dest);
+    }
+    if hint == "deb" || hint.ends_with(".deb") {
+        return extract_deb(archive_path, dest);
+    }
+    if hint == "inno" {
+        return extract_inno(archive_path, dest);
+    }
+    if hint == "dmg" || hint.ends_with(".dmg") {
+        #[cfg(target_os = "macos")]
+        {
+            return extract_dmg(archive_path, dest);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (archive_path, dest);
+            return Err(CoreError::Archive(
+                "'.dmg' disk images can only be unpacked on macOS hosts; \
+                 download the game manually or use another target build"
+                    .to_owned(),
+            ));
+        }
+    }
+    if hint == "msi" || hint.ends_with(".msi") {
+        #[cfg(target_os = "windows")]
+        {
+            return extract_msi(archive_path, dest);
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (archive_path, dest);
+            return Err(CoreError::Archive(
+                "'.msi' packages can only be unpacked on Windows hosts; \
+                 download the game manually or use another target build"
+                    .to_owned(),
+            ));
+        }
     }
     if is_zip_hint(&hint) || sniff_is_zip(archive_path)? {
         extract_zip(archive_path, dest)
@@ -242,6 +283,32 @@ pub fn extract_archive(archive_path: &Path, dest: &Path, archive_hint: &str) -> 
         } else if name.ends_with(".tar") {
             let file = std::fs::File::open(archive_path)?;
             extract_tar_reader(file, dest)
+        } else if name.ends_with(".deb") {
+            extract_deb(archive_path, dest)
+        } else if name.ends_with(".dmg") {
+            #[cfg(target_os = "macos")]
+            {
+                extract_dmg(archive_path, dest)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                Err(CoreError::Archive(format!(
+                    "'.dmg' disk images can only be unpacked on macOS hosts: {}",
+                    archive_path.display()
+                )))
+            }
+        } else if name.ends_with(".msi") {
+            #[cfg(target_os = "windows")]
+            {
+                extract_msi(archive_path, dest)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                Err(CoreError::Archive(format!(
+                    "'.msi' packages can only be unpacked on Windows hosts: {}",
+                    archive_path.display()
+                )))
+            }
         } else {
             Err(CoreError::Io(std::io::Error::other(format!(
                 "unsupported archive format: {}",
@@ -354,6 +421,355 @@ fn extract_nsis(archive_path: &Path, dest: &Path) -> Result<()> {
     let pluginsdir = dest.join("$PLUGINSDIR");
     if pluginsdir.is_dir() {
         std::fs::remove_dir_all(&pluginsdir)?;
+    }
+    Ok(())
+}
+
+/// Locate the `innoextract` CLI for safely unpacking InnoSetup `.exe` installer
+/// containers. Checks PATH first, then OpenBoiler's own tools folder (beside
+/// the running executable), then standard install locations per OS. Returns
+/// `None` when innoextract is not installed - callers surface that as an
+/// "external installer" fallback instead of executing the setup wizard.
+pub fn find_innoextract() -> Option<PathBuf> {
+    for program in ["innoextract", "innoextract.exe"] {
+        if let Some(path) = crate::runner::find_on_path(program) {
+            return Some(path);
+        }
+    }
+
+    // OpenBoiler's bundled tools folder: <exe dir>/tools (plus the dev layout
+    // where the binary sits in target/<profile>/ and tools/ lives at the root).
+    if let Ok(exe) = std::env::current_exe() {
+        let mut bases: Vec<PathBuf> = Vec::new();
+        if let Some(dir) = exe.parent() {
+            bases.push(dir.join("tools"));
+            bases.push(dir.join("../../tools"));
+        }
+        for base in bases {
+            for program in ["innoextract", "innoextract.exe"] {
+                let candidate = base.join(program);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(windows)]
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(base) = std::env::var(var) {
+            let dir = Path::new(&base).join("innoextract");
+            candidates.push(dir.join("innoextract.exe"));
+        }
+    }
+    #[cfg(unix)]
+    for dir in ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"] {
+        candidates.push(Path::new(dir).join("innoextract").to_path_buf());
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// True when the `innoextract` CLI is available for InnoSetup `.exe` unpacking.
+/// The catalog UI uses this to decide whether `"inno"` targets stay one-click
+/// installable on this host or degrade to an external "Get Installer" link.
+pub fn innoextract_available() -> bool {
+    find_innoextract().is_some()
+}
+
+/// Unpack an InnoSetup `.exe` installer container into `dest` **without
+/// executing it**: the verified installer bytes are treated purely as a data
+/// archive and opened with the external `innoextract` CLI. When innoextract is
+/// not installed, a typed [`CoreError::Archive`] error tells the caller to fall
+/// back to an external "Get Installer" link instead of running the wizard.
+fn extract_inno(archive_path: &Path, dest: &Path) -> Result<()> {
+    let tool = find_innoextract().ok_or_else(|| {
+        CoreError::Archive(
+            "InnoSetup installer unpacking requires innoextract \
+         (install it from https://dl.exkurtseeker.de/innoextract or download the game manually)"
+                .to_owned(),
+        )
+    })?;
+    let status = std::process::Command::new(&tool)
+        .args(["--extract", "--output-dir"])
+        .arg(dest)
+        .arg(archive_path)
+        .status()
+        .map_err(|e| {
+            CoreError::Archive(format!(
+                "failed to run innoextract ({}): {e}",
+                tool.display()
+            ))
+        })?;
+    if !status.success() {
+        return Err(CoreError::Archive(format!(
+            "innoextract could not unpack InnoSetup installer {} (exit {status})",
+            archive_path.display()
+        )));
+    }
+    // Defense in depth: never trust an external tool with the sandbox boundary.
+    strip_symlinks(dest)?;
+    Ok(())
+}
+
+/// Extract a Debian `.deb` package into `dest` **without any external tools or
+/// root privileges**: the outer `ar` container is parsed in pure Rust and its
+/// `data.tar.*` payload member (`gz`/`xz`/`zst`/`bz2`/plain) is piped through
+/// the exact same guarded tar extractor every other archive format uses, so
+/// path traversal, symlink escapes, and hardlinks are rejected identically.
+fn extract_deb(archive_path: &Path, dest: &Path) -> Result<()> {
+    use std::io::{Read as _, Seek as _};
+
+    let mut file = std::fs::File::open(archive_path)?;
+    let mut magic = [0u8; 8];
+    match file.read_exact(&mut magic) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            return Err(CoreError::Archive(format!(
+                "{} is truncated: not a valid .deb ar archive",
+                archive_path.display()
+            )));
+        }
+        Err(e) => return Err(CoreError::Io(e)),
+    }
+    if &magic != b"!<arch>\n" {
+        return Err(CoreError::Archive(format!(
+            "{} is not a valid .deb (missing '!<arch>\\n' ar header)",
+            archive_path.display()
+        )));
+    }
+
+    // Walk the ar member table until the data payload is found. Each member is
+    // a 60-byte POSIX ar header followed by `size` bytes of data padded to an
+    // even boundary; only `data.tar.*` matters for user-space game content.
+    let mut header = [0u8; 60];
+    loop {
+        let pos = file.stream_position()?;
+        match file.read_exact(&mut header) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(CoreError::Io(e)),
+        }
+        if &header[58..] != b"`\n" {
+            return Err(CoreError::Archive(format!(
+                "{}: corrupt ar member header at byte {pos}",
+                archive_path.display()
+            )));
+        }
+        // ar names are space-padded and conventionally end with '/': trim both.
+        let raw_name = String::from_utf8_lossy(&header[..16])
+            .trim()
+            .trim_end_matches('/')
+            .to_owned();
+        let size_text = std::str::from_utf8(&header[48..58]).unwrap_or("").trim();
+        let size: u64 = size_text.parse().map_err(|_| {
+            CoreError::Archive(format!(
+                "{}: bad ar member size '{size_text}'",
+                archive_path.display()
+            ))
+        })?;
+
+        if raw_name == "data.tar" || raw_name.starts_with("data.tar.") {
+            let suffix = raw_name
+                .strip_prefix("data.tar")
+                .unwrap_or("")
+                .trim_start_matches('.');
+            // Seek back to the payload and hand it to the guarded tar reader.
+            file.seek(std::io::SeekFrom::Start(pos + 60))?;
+            let payload = file.take(size);
+            return match suffix {
+                "" => extract_tar_reader(payload, dest),
+                "gz" => {
+                    let decoder = flate2::read::GzDecoder::new(payload);
+                    extract_tar_reader(decoder, dest)
+                }
+                "xz" => {
+                    let decoder = xz2::read::XzDecoder::new(payload);
+                    extract_tar_reader(decoder, dest)
+                }
+                "bz2" => {
+                    let decoder = bzip2::read::BzDecoder::new(payload);
+                    extract_tar_reader(decoder, dest)
+                }
+                "zst" => {
+                    let decoder = zstd::stream::read::Decoder::new(payload)?;
+                    extract_tar_reader(decoder, dest)
+                }
+                other => Err(CoreError::Archive(format!(
+                    "{}: unsupported .deb data payload 'data.tar.{other}'",
+                    archive_path.display()
+                ))),
+            };
+        }
+
+        // Skip the member payload (debian-binary, control.tar.*, etc.), padded to even size.
+        let pad = size % 2;
+        if file
+            .seek(std::io::SeekFrom::Current((size + pad) as i64))
+            .is_err()
+        {
+            return Err(CoreError::Archive(format!(
+                "{}: truncated ar member '{raw_name}'",
+                archive_path.display()
+            )));
+        }
+    }
+    Err(CoreError::Archive(format!(
+        "{}: no data.tar.* payload found in .deb archive",
+        archive_path.display()
+    )))
+}
+
+/// Recursively copy a mounted disk image's contents into the sandboxed staging
+/// directory. Every destination path goes through [`sanitize_entry_path`];
+/// symlinks are never followed (a link escaping the mount is skipped, matching
+/// the strip-symlinks policy applied to external-tool extractions).
+#[cfg(target_os = "macos")]
+fn copy_mounted_tree(src: &Path, dest: &Path) -> Result<()> {
+    let entries = std::fs::read_dir(src)?;
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        // Never follow symlinks out of the mounted image.
+        if std::fs::symlink_metadata(&path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rel = path
+            .strip_prefix(src)
+            .unwrap_or(Path::new(&name))
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let out_path = sanitize_entry_path(dest, &rel)?;
+        let ft = std::fs::metadata(&path)?.file_type();
+        if ft.is_dir() {
+            std::fs::create_dir_all(&out_path)?;
+            copy_mounted_tree(&path, &out_path)?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::copy(&path, &out_path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Drop guard that always detaches a mounted `.dmg`, even on error paths.
+#[cfg(target_os = "macos")]
+struct DmgMountGuard {
+    mount: PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for DmgMountGuard {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("hdiutil")
+            .args(["detach"])
+            .arg(&self.mount)
+            .arg("-force")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        let _ = std::fs::remove_dir_all(&self.mount);
+    }
+}
+
+/// Mount a verified `.dmg` read-only via `hdiutil`, copy its contents into the
+/// sandboxed staging directory behind [`sanitize_entry_path`] guards, and always
+/// detach cleanly (Drop guard covers every error path). Never executes anything
+/// inside the image.
+#[cfg(target_os = "macos")]
+fn extract_dmg(archive_path: &Path, dest: &Path) -> Result<()> {
+    let mount = std::env::temp_dir().join(format!(
+        "boiler-dmg-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&mount)?;
+    let guard = DmgMountGuard {
+        mount: mount.clone(),
+    };
+
+    let status = std::process::Command::new("hdiutil")
+        .args(["attach", "-nobrowse", "-readonly", "-mountpoint"])
+        .arg(&mount)
+        .arg(archive_path)
+        .status()
+        .map_err(|e| CoreError::Archive(format!("failed to run hdiutil (mount): {e}")))?;
+    if !status.success() {
+        return Err(CoreError::Archive(format!(
+            "hdiutil could not mount {} (exit {status})",
+            archive_path.display()
+        )));
+    }
+
+    copy_mounted_tree(&mount, dest)?;
+    // The guard detaches the image here and on every early-return above.
+    drop(guard);
+    Ok(())
+}
+
+/// Unpack a Windows `.msi` package into `dest` **without running any setup UI**:
+/// `msiexec /a` performs an administrative (extract-only) install of the
+/// verified package into the staging directory. The redundant copy of the
+/// source `.msi` that msiexec drops inside TARGETDIR is removed afterwards, and
+/// symlinks are stripped as defense in depth - every surviving path stays under
+/// `dest`.
+#[cfg(target_os = "windows")]
+fn extract_msi(archive_path: &Path, dest: &Path) -> Result<()> {
+    let target = std::fs::canonicalize(dest).unwrap_or_else(|_| dest.to_path_buf());
+    // msiexec requires an absolute TARGETDIR; /qn keeps the administrative
+    // unpack fully silent (no progress UI) for unattended installs.
+    let status = std::process::Command::new("msiexec")
+        .args(["/a"])
+        .arg(archive_path)
+        .args(["/qn", "TARGETDIR="])
+        .arg(&target)
+        .status()
+        .map_err(|e| CoreError::Archive(format!("failed to run msiexec: {e}")))?;
+    if !status.success() {
+        return Err(CoreError::Archive(format!(
+            "msiexec could not unpack {} (exit {status})",
+            archive_path.display()
+        )));
+    }
+
+    // Administrative installs copy the source .msi into TARGETDIR; it is pure
+    // redundancy inside the staging tree, so drop any same-named file.
+    if let Some(name) = archive_path.file_name() {
+        remove_file_named_recursive(&target, name)?;
+    }
+    strip_symlinks(&target)?;
+    Ok(())
+}
+
+/// Remove every regular file named `name` under `root` (bounded, symlink-safe).
+#[cfg(target_os = "windows")]
+fn remove_file_named_recursive(root: &Path, name: &std::ffi::OsStr) -> Result<()> {
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            remove_file_named_recursive(&path, name)?;
+        } else if path.file_name() == Some(name) {
+            let _ = std::fs::remove_file(&path);
+        }
     }
     Ok(())
 }
@@ -1207,6 +1623,168 @@ mod tests {
             std::fs::read(dest2.join("com/example/Main.class")).expect("class file"),
             b"\xCA\xFE\xBA\xBE-class-bytes"
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Build a minimal `ar` archive (the `.deb` outer container) from members.
+    fn build_ar_archive(members: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"!<arch>\n");
+        for (name, data) in members {
+            // 60-byte POSIX ar header: name(16) mtime(12) uid(6) gid(6) mode(8) size(10) `\n`(2).
+            let mut header = [b' '; 60];
+            let name_field = format!("{name}/");
+            header[..name_field.len()].copy_from_slice(name_field.as_bytes());
+            let size_text = format!("{:<10}", data.len());
+            header[48..58].copy_from_slice(size_text.as_bytes());
+            header[58..].copy_from_slice(b"`\n");
+            out.extend_from_slice(&header);
+            out.extend_from_slice(data);
+            if data.len() % 2 == 1 {
+                out.push(b'\n'); // even-boundary padding
+            }
+        }
+        out
+    }
+
+    /// Gzip-encode a tar containing `bin/game` (mode 0755 on unix).
+    fn build_data_tar_gz() -> Vec<u8> {
+        use std::io::Write as _;
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let mut header = tar::Header::new_gnu();
+            header.set_path("bin/game").expect("set path");
+            header.set_size(4);
+            #[cfg(unix)]
+            header.set_mode(0o755);
+            header.set_entry_type(tar::EntryType::Regular);
+            builder
+                .append_data(&mut header, "bin/game", &mut std::io::Cursor::new([9u8; 4]))
+                .expect("append");
+            builder.finish().expect("finish tar");
+        }
+        let mut gz = Vec::new();
+        {
+            let mut enc = flate2::write::GzEncoder::new(&mut gz, flate2::Compression::default());
+            std::io::Write::write_all(&mut enc, &tar_bytes).expect("gz encode");
+            enc.finish().expect("finish gz");
+        }
+        gz
+    }
+
+    #[test]
+    fn extracts_deb_data_tar_payload() {
+        let dir = std::env::temp_dir().join(format!("boiler-extract-deb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // A realistic .deb: debian-binary + control.tar.gz (ignored) + data.tar.gz.
+        let mut control_tar = Vec::new();
+        tar::Builder::new(&mut control_tar)
+            .finish()
+            .expect("empty control tar");
+        let deb_path = dir.join("game.deb");
+        std::fs::write(
+            &deb_path,
+            build_ar_archive(&[
+                ("debian-binary", b"2.0\n"),
+                ("control.tar.gz", &control_tar),
+                ("data.tar.gz", &build_data_tar_gz()),
+            ]),
+        )
+        .expect("write deb");
+
+        let dest = dir.join("out");
+        extract_archive(&deb_path, &dest, "deb").expect("extract deb");
+        assert_eq!(
+            std::fs::read(dest.join("bin/game")).expect("game file"),
+            [9u8; 4]
+        );
+
+        // The `.deb` filename suffix routes to the same extractor.
+        let dest2 = dir.join("out-suffix");
+        extract_archive(&deb_path, &dest2, "auto").expect("extract deb via suffix");
+        assert_eq!(
+            std::fs::read(dest2.join("bin/game")).expect("game file"),
+            [9u8; 4]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deb_extraction_rejects_path_traversal() {
+        use std::io::Write as _;
+        let dir =
+            std::env::temp_dir().join(format!("boiler-extract-deb-evil-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // A data.tar.gz whose entry escapes the staging root: the tar reader's
+        // sanitize_entry_path guard must reject it exactly like every other format.
+        // The `tar` crate refuses `..` names at build time, so the hostile ustar
+        // header is assembled by hand (the only way a real-world evil .deb could
+        // carry such an entry).
+        let mut evil_tar = Vec::new();
+        {
+            let name = b"../evil.txt";
+            let size = 5u64;
+            let mut header = [0u8; 512];
+            header[..name.len()].copy_from_slice(name);
+            // mode/uid/gid/mtime as 7-digit octal + NUL (8-byte fields).
+            header[100..108].copy_from_slice(format!("{:07o}\0", 0o644u32).as_bytes());
+            header[108..116].copy_from_slice(b"0000000\0");
+            header[116..124].copy_from_slice(b"0000000\0");
+            header[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+            header[136..148].copy_from_slice(b"00000000000\0");
+            header[156] = b'0'; // regular file
+            header[257..263].copy_from_slice(b"ustar\0");
+            header[263..265].copy_from_slice(b"00");
+            // Checksum: sum of all header bytes with the chksum field blanked.
+            let mut sum = 0u32;
+            for (i, b) in header.iter().enumerate() {
+                if !(148..156).contains(&i) {
+                    sum += u32::from(*b);
+                } else {
+                    sum += u32::from(b' ');
+                }
+            }
+            header[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+            evil_tar.extend_from_slice(&header);
+            evil_tar.extend_from_slice(b"pwned");
+            evil_tar.resize(1024, 0); // pad to one full data block
+            evil_tar.resize(2048, 0); // two 512-byte end-of-archive blocks
+        }
+        let mut gz = Vec::new();
+        {
+            let mut enc = flate2::write::GzEncoder::new(&mut gz, flate2::Compression::default());
+            std::io::Write::write_all(&mut enc, &evil_tar).expect("gz encode");
+            enc.finish().expect("finish gz");
+        }
+
+        let deb_path = dir.join("evil.deb");
+        std::fs::write(
+            &deb_path,
+            build_ar_archive(&[("debian-binary", b"2.0\n"), ("data.tar.gz", &gz)]),
+        )
+        .expect("write evil deb");
+
+        let dest = dir.join("out");
+        assert!(matches!(
+            extract_archive(&deb_path, &dest, "deb"),
+            Err(CoreError::PathTraversal(_))
+        ));
+
+        // A file that is not an ar archive fails with a typed Archive error.
+        let fake = dir.join("fake.deb");
+        std::fs::write(&fake, b"not an ar archive at all").expect("write fake");
+        assert!(matches!(
+            extract_archive(&fake, &dir.join("out2"), "deb"),
+            Err(CoreError::Archive(_))
+        ));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -996,6 +996,46 @@ fn import_scan_candidate(exec_path: String) -> Result<library::LocalGameEntry, S
         .map_err(|e| e.to_string())
 }
 
+/// Fast, bounded sweep of standard OS install locations for games installed
+/// outside OpenBoiler (via "Get Installer", distro packages, manual copies)
+/// whose executable names are declared by the bundled seed catalog. Detected
+/// installs can be adopted into the Library with [`adopt_external_install`].
+#[tauri::command]
+fn detect_external_installs() -> Result<Vec<scan::ExternalInstall>, String> {
+    let root = effective_games_root();
+    scan::scan_standard_install_locations(&root).map_err(|e| e.to_string())
+}
+
+/// Adopt a detected external installation into the Library so it becomes
+/// launchable ("Play (Detected)") alongside installed and imported games.
+#[tauri::command]
+fn adopt_external_install(exec_path: String) -> Result<library::LocalGameEntry, String> {
+    let root = effective_games_root();
+    // Re-run detection so id/title/kind/duplicate state stay fresh.
+    let installs = scan::scan_standard_install_locations(&root).map_err(|e| e.to_string())?;
+    let install = installs
+        .into_iter()
+        .find(|i| i.exec_path == exec_path)
+        .ok_or_else(|| "detected installation no longer found".to_owned())?;
+    if install.duplicate {
+        return Err(format!(
+            "already in the library ({}); remove it first",
+            install.duplicate_reason
+        ));
+    }
+    let entry = library::LocalGameEntry {
+        game_id: install.game_id.clone(),
+        title: install.title.clone(),
+        exec_path: install.exec_path.clone(),
+        kind: install.kind,
+        args: Vec::new(),
+        env: Default::default(),
+        icon_path: None,
+        imported_at_unix: 0,
+    };
+    library::import_local_game(&root, entry).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Guided feed authoring (Create & Sign Feed wizard)
 // ---------------------------------------------------------------------------
@@ -2137,6 +2177,8 @@ fn main() {
             queue_clear,
             scan_folder,
             import_scan_candidate,
+            detect_external_installs,
+            adopt_external_install,
             scaffold_feed,
             generate_feed_key,
             sign_feed_manifest,

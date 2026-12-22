@@ -146,9 +146,16 @@ pub struct TargetArtifact {
     /// Archive format tag. One of `zip`, `jar`, `tar`, `tar.gz`/`tgz`,
     /// `tar.zst`, `tar.xz`/`txz`, `tar.bz2`/`tbz2`, `7z`, `nsis` for an NSIS
     /// `.exe` installer container that is unpacked with the external 7-Zip CLI
-    /// (never executed), or `binary` for a single verified portable executable
-    /// / AppImage that is copied into the install directory as-is (no archive
-    /// extraction).
+    /// (never executed), `deb` for a Debian package whose `data.tar.*` payload
+    /// is parsed in pure Rust (no root required), `dmg` for a macOS disk image
+    /// mounted read-only via `hdiutil`, `msi` for a Windows Installer package
+    /// unpacked administratively via `msiexec /a` (never executed), `inno` for
+    /// an InnoSetup `.exe` container unpacked with the external `innoextract`
+    /// tool (never executed; falls back to `"external installer"` playability
+    /// when the tool is absent), or `binary` for a single verified portable
+    /// executable / AppImage that is copied into the install directory as-is
+    /// (no archive extraction). Every container format extracts behind the
+    /// identical path-boundary/symlink guards.
     pub archive: String,
     pub exec: String,
     #[serde(default)]
@@ -340,6 +347,12 @@ pub fn resolve_playability(artifact: &TargetArtifact, target_key: &str, host: &s
     }
     if artifact.exec.to_ascii_lowercase().ends_with(".jar") {
         return Playability::Java;
+    }
+    // InnoSetup containers need the external `innoextract` tool to unpack;
+    // without it the target degrades cleanly to "external installer" instead
+    // of offering a one-click install that could only fail.
+    if artifact.archive == "inno" && !crate::extract::innoextract_available() {
+        return Playability::External;
     }
     Playability::OneClick
 }

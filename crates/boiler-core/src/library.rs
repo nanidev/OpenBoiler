@@ -348,6 +348,19 @@ pub fn launch_local_game(games_root: &Path, entry: &LocalGameEntry) -> Result<st
         // Native binaries, AppImages, and native Windows .exe files all run
         // directly from the executable's parent directory.
         LocalGameKind::Binary | LocalGameKind::AppImage | LocalGameKind::NativeExe => {
+            #[cfg(unix)]
+            if matches!(entry.kind, LocalGameKind::Binary | LocalGameKind::AppImage) {
+                // Adopted/externally installed files may lack the executable
+                // bit (downloads, copied AppImages): ensure 0o755 before spawn.
+                use std::os::unix::fs::PermissionsExt as _;
+                if let Ok(meta) = std::fs::metadata(&exec) {
+                    let mut perms = meta.permissions();
+                    if perms.mode() & 0o111 == 0 {
+                        perms.set_mode(0o755);
+                        let _ = std::fs::set_permissions(&exec, perms);
+                    }
+                }
+            }
             let mut c = std::process::Command::new(&exec);
             c.args(&entry.args);
             c.current_dir(exec.parent().unwrap_or(Path::new("/")));
@@ -364,6 +377,20 @@ pub fn launch_local_game(games_root: &Path, entry: &LocalGameEntry) -> Result<st
     };
     for (key, value) in &entry.env {
         command.env(key, value);
+    }
+    // AppImage FUSE resilience: when /dev/fuse is unavailable the runtime's
+    // self-mount fails; APPIMAGE_EXTRACT_AND_RUN=1 makes it extract to a temp
+    // dir and run instead. Explicit entry env values take precedence.
+    if matches!(entry.kind, LocalGameKind::AppImage)
+        && !entry.env.contains_key("APPIMAGE_EXTRACT_AND_RUN")
+    {
+        if let Some(appimage_env) =
+            runner::appimage_extract_and_run_env(&exec, runner::appimage_fuse_available())
+        {
+            for (key, value) in appimage_env {
+                command.env(key, value);
+            }
+        }
     }
     Ok(command.spawn()?)
 }

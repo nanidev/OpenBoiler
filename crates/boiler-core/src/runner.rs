@@ -204,6 +204,18 @@ pub fn plan_launch_with_overrides(
             let mut env = BTreeMap::new();
             let mut args = record.args.clone();
             apply_overrides(&mut env, &mut args, overrides, gamescope_args(overrides));
+            // Linux AppImage FUSE resilience: when `/dev/fuse` is unavailable
+            // (Ubuntu 24.04+ without libfuse2, containers, minimal installs),
+            // force the runtime's built-in extract-and-run fallback so
+            // `.AppImage` games launch out of the box. An explicit user/env
+            // value for APPIMAGE_EXTRACT_AND_RUN always wins.
+            if let Some(appimage_env) =
+                appimage_extract_and_run_env(&exec_path, appimage_fuse_available())
+            {
+                for (key, value) in appimage_env {
+                    env.entry(key).or_insert(value);
+                }
+            }
             // `.jar` artifacts launch through the Java runtime: `java -jar ...`.
             // The resolved interpreter (PATH or JAVA_HOME) becomes the program;
             // when no JDK/JRE is installed we still plan `java` so pre-flight
@@ -817,6 +829,48 @@ pub fn java_available() -> bool {
     find_java().is_some()
 }
 
+/// True when AppImage FUSE mounts can work on this host: `/dev/fuse` must be
+/// present (and, historically, `libfuse2` installed). Ubuntu 24.04+, current
+/// Fedora/Arch releases, and most containers ship without it, so a missing
+/// device node is the reliable "FUSE will fail" signal. Non-Linux hosts always
+/// report `true` (AppImages are a Linux-only concern; no fallback needed).
+pub fn appimage_fuse_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::path::Path::new("/dev/fuse").exists()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+/// Decide the `APPIMAGE_EXTRACT_AND_RUN` launch-environment overlay for an
+/// `.AppImage` executable. Pure and cross-platform testable: the caller passes
+/// in the host fact ([`appimage_fuse_available`]). When FUSE is unavailable,
+/// AppImages cannot self-mount; setting `APPIMAGE_EXTRACT_AND_RUN=1` makes the
+/// AppImage runtime extract its payload to a temp dir and run from there, so
+/// games launch out of the box with zero manual `libfuse2` setup. Returns
+/// `None` for non-AppImage executables or when FUSE works normally.
+pub fn appimage_extract_and_run_env(
+    exec_path: &Path,
+    fuse_available: bool,
+) -> Option<BTreeMap<String, String>> {
+    if !exec_path
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .ends_with(".appimage")
+    {
+        return None;
+    }
+    if fuse_available {
+        return None;
+    }
+    let mut env = BTreeMap::new();
+    env.insert("APPIMAGE_EXTRACT_AND_RUN".to_owned(), "1".to_owned());
+    Some(env)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -915,6 +969,54 @@ mod tests {
         });
         let back: LaunchPlan = serde_json::from_value(legacy_json).expect("legacy plan parses");
         assert!(back.cwd.is_none());
+    }
+
+    /// The pure AppImage fallback decision: `APPIMAGE_EXTRACT_AND_RUN=1` only
+    /// for `.AppImage` executables when FUSE is unavailable (case-insensitive
+    /// suffix; non-AppImage execs never get the overlay).
+    #[test]
+    fn appimage_extract_and_run_env_only_without_fuse() {
+        let exec = Path::new("/games/tool/Tool.AppImage");
+        let env = appimage_extract_and_run_env(exec, false).expect("fallback env when no FUSE");
+        assert_eq!(
+            env.get("APPIMAGE_EXTRACT_AND_RUN").map(String::as_str),
+            Some("1")
+        );
+
+        // Working FUSE: normal self-mount launch, no overlay.
+        assert!(appimage_extract_and_run_env(exec, true).is_none());
+
+        // Non-AppImage executables are untouched even without FUSE.
+        assert!(appimage_extract_and_run_env(Path::new("/games/tool/Tool.exe"), false).is_none());
+        assert!(appimage_extract_and_run_env(Path::new("/games/tool/tool"), false).is_none());
+
+        // Suffix matching is case-insensitive (.APPIMAGE / .AppImage).
+        assert!(
+            appimage_extract_and_run_env(Path::new("/games/tool/TOOL.APPIMAGE"), false).is_some()
+        );
+    }
+
+    /// Plan-level wiring: a forced-Native `.AppImage` plan carries the
+    /// extract-and-run overlay exactly when this host lacks `/dev/fuse`.
+    #[test]
+    fn native_appimage_plan_carries_extract_and_run_when_fuse_missing() {
+        let root = Path::new("/games");
+        let mut rec = record("linux-x86_64");
+        rec.exec = "Tool.AppImage".into();
+        let overrides = RunnerOverrides {
+            profile: Some(RunnerProfile::Native),
+            ..RunnerOverrides::default()
+        };
+        let plan = plan_launch_with_overrides(root, &rec, None, &overrides);
+        assert_eq!(plan.profile, RunnerProfile::Native);
+        if appimage_fuse_available() {
+            assert!(!plan.env.contains_key("APPIMAGE_EXTRACT_AND_RUN"));
+        } else {
+            assert_eq!(
+                plan.env.get("APPIMAGE_EXTRACT_AND_RUN").map(String::as_str),
+                Some("1")
+            );
+        }
     }
 
     #[cfg(target_os = "linux")]

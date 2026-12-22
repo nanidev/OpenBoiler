@@ -23,6 +23,7 @@ const state = {
   cancelling: new Set(),  // gameIds with a Cancel in flight (row shows "Cancelling…", clicks ignored)
   pausing: new Set(),     // gameIds with a Pause in flight (row shows "Pausing…", clicks ignored)
   pendingInstalls: new Set(), // gameIds whose install_game call is still starting (pre-queue.json window)
+  externalInstalls: [],   // ExternalInstall[] detected in standard OS install locations
   pointerHeld: false,     // true while any mouse/touch button is pressed (see click-clobber guard)
   isWindows: false,       // host OS gate for Windows-only affordances (firewall UX)
   catalogFilter: { playability: "all", genre: "", sort: "featured" },
@@ -227,6 +228,18 @@ function isInstalled(gameId) {
   return state.installed.some((r) => r.game_id === gameId);
 }
 
+// True when the game was adopted/imported into the local Library (launchable
+// even without a digest-verified in-app install).
+function isInLibrary(gameId) {
+  return state.rows.some((r) => r.game_id === gameId);
+}
+
+// First non-duplicate external installation detected for a catalog game id
+// (from detect_external_installs: standard OS install locations sweep).
+function detectedInstallFor(gameId) {
+  return state.externalInstalls.find((i) => i.game_id === gameId && !i.duplicate) || null;
+}
+
 // Placeholder/demo sources (example.org URLs) are labeled, never silently trusted.
 function isDemoSource(url) {
   return /example\.(org|com|net)/i.test(String(url || ""));
@@ -408,13 +421,22 @@ function gameStatusPill(gameId) {
 // download that would trip `BLAKE3 digest mismatch: expected , got ...`).
 function primaryInstallButton(g) {
   if (isInstalled(g.id)) return '<span class="pill green">&#x2713; installed</span>';
+  // Adopted external installs are launchable from the Library view.
+  if (isInLibrary(g.id)) return '<span class="pill green">&#x2713; in library</span>';
   const eff = effectiveTarget(g);
   if (!eff) {
     const url = externalUrlFor(g);
     const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
-    return url
+    // Externally installed game detected on this host: offer one-click adoption.
+    const detected = detectedInstallFor(g.id);
+    const adoptBtn = detected
+      ? `<button class="btn" data-adopt="${escapeHtml(detected.exec_path)}" title="Found at ${escapeHtml(detected.exec_path)} — adopt into the Library and play">&#9654; Play (Detected)</button>`
+      : "";
+    const getLink = url
       ? `<a class="btn secondary ext-link" href="${escapeHtml(url)}"${note}>Get Installer &#8599;</a>`
-      : '<button class="btn" disabled title="No download link available">Install</button>';
+      : "";
+    if (adoptBtn || getLink) return adoptBtn + getLink;
+    return '<button class="btn" disabled title="No download link available">Install</button>';
   }
   const via = eff.viaRunner && g.fallback_playability
     ? ` title="${escapeHtml(g.fallback_playability)}: ${escapeHtml(eff.key)} build installed and launched through the detected runner"`
@@ -497,6 +519,18 @@ function renderCatalog() {
   });
   grid.querySelectorAll("[data-install]").forEach((btn) => {
     btn.addEventListener("click", () => startInstall(btn.dataset.install));
+  });
+  // Adopt a detected external installation into the Library and launch it.
+  grid.querySelectorAll("[data-adopt]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        const entry = await invoke("adopt_external_install", { execPath: btn.dataset.adopt });
+        toast(`Adopted ${entry.game_id} into the Library`, "success");
+        await refreshInstalled();
+        renderAll();
+        await launchInstalledGame(entry.game_id);
+      } catch (e) { toast(String(e), "error"); }
+    });
   });
   // The card click handler skips buttons, so wire the Details button explicitly.
   grid.querySelectorAll("[data-details]").forEach((btn) => {
@@ -1396,6 +1430,10 @@ async function refreshInstalled() {
   catch { state.library = []; }
   try { state.rows = await invoke("list_library") || []; }
   catch { state.rows = []; }
+  // Bounded sweep of standard OS install locations for externally installed
+  // games (best-effort: detection failures never block the Library refresh).
+  try { state.externalInstalls = await invoke("detect_external_installs") || []; }
+  catch { state.externalInstalls = []; }
 }
 
 // ---------- settings view ----------

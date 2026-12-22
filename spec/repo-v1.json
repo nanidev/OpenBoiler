@@ -69,6 +69,38 @@
           "args": []
         }
       }
+    },
+    {
+      "id": "package-demo",
+      "title": "Package Demo",
+      "version": "1.0.0",
+      "tags": ["demo"],
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://mirror.example.org/package-demo-1.0.0-amd64.deb",
+          "size": 42000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "deb",
+          "exec": "usr/games/package-demo",
+          "args": []
+        },
+        "windows-x86_64": {
+          "url": "https://mirror.example.org/package-demo-1.0.0-setup.msi",
+          "size": 44000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "msi",
+          "exec": "package-demo.exe",
+          "args": []
+        },
+        "macos-universal": {
+          "url": "https://mirror.example.org/package-demo-1.0.0-universal.dmg",
+          "size": 46000000,
+          "blake3": "<lowercase-hex-blake3-of-archive>",
+          "archive": "dmg",
+          "exec": "package-demo.app/Contents/MacOS/package-demo",
+          "args": []
+        }
+      }
     }
   ]
 }

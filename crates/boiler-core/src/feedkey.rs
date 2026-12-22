@@ -224,6 +224,8 @@ fn infer_archive_tag(file: &Path) -> String {
         .unwrap_or_default();
     for tag in [
         "tar.zst", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "7z", "zip", "jar",
+        // Platform package containers unpacked by boiler-core's extract module.
+        "dmg", "msi", "deb",
     ] {
         if name.ends_with(&format!(".{tag}")) {
             return tag.to_owned();
@@ -641,6 +643,21 @@ mod tests {
     use super::*;
     use crate::GameEntry;
     use std::collections::BTreeMap;
+
+    /// publish-bundle/verify-feed auto-detect: platform package containers
+    /// (.dmg/.msi/.deb) get their own archive tags; portable executables and
+    /// AppImages stay `"binary"`; unknown extensions fall through to the suffix.
+    #[test]
+    fn infers_archive_tags_for_platform_packages() {
+        assert_eq!(infer_archive_tag(Path::new("Game-1.0.dmg")), "dmg");
+        assert_eq!(infer_archive_tag(Path::new("Game-1.0.msi")), "msi");
+        assert_eq!(infer_archive_tag(Path::new("game_1.0_amd64.deb")), "deb");
+        // Existing behavior preserved:
+        assert_eq!(infer_archive_tag(Path::new("g.tar.zst")), "tar.zst");
+        assert_eq!(infer_archive_tag(Path::new("Tool.AppImage")), "binary");
+        assert_eq!(infer_archive_tag(Path::new("Setup.exe")), "binary");
+        assert_eq!(infer_archive_tag(Path::new("thing.rar")), "rar");
+    }
 
     fn sample_manifest() -> RepoManifest {
         RepoManifest {
