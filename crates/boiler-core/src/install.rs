@@ -323,7 +323,12 @@ pub fn install_from_archive_with_phases(
     cleanup(&old_dir)?;
     if final_dir.exists() {
         std::fs::rename(&final_dir, &old_dir)?;
-        retain_revision(games_root, &game_id, &version, &old_dir)?;
+        if let Err(e) = retain_revision(games_root, &game_id, &version, &old_dir) {
+            // Restore the previous install before surfacing the error so a
+            // failed revision retention never leaves the game uninstalled.
+            let _ = std::fs::rename(&old_dir, &final_dir);
+            return Err(e);
+        }
     }
     if let Err(e) = std::fs::rename(&staging, &final_dir) {
         // Roll back: restore the previous install if we moved it aside.
@@ -812,6 +817,70 @@ mod tests {
                 "bad exec {bad_exec:?} should be rejected, got {outcome:?}"
             );
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reinstall_retains_revision_and_cleans_up_on_failure() {
+        let dir = std::env::temp_dir().join("boiler-install-revision-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        let payload = b"revision-payload";
+        let archive_path = dir.join("game.exe");
+        std::fs::write(&archive_path, payload).expect("write artifact");
+        let blake3 = crate::crypto::blake3_hex(payload);
+        let (manifest, game) = binary_manifest("Game.bin", &blake3);
+        let games_root = dir.join("games");
+
+        // First install lands normally.
+        install_from_archive(&games_root, &manifest, &game, "linux-x86_64", &archive_path)
+            .expect("first install");
+
+        // Reinstalling replaces the game and retains the previous version as a
+        // revision for rollback.
+        std::fs::write(&archive_path, payload).expect("rewrite artifact");
+        install_from_archive(&games_root, &manifest, &game, "linux-x86_64", &archive_path)
+            .expect("reinstall");
+        let rev = games_root
+            .join(REVISIONS_DIR)
+            .join("bin-game")
+            .join(game.version.clone());
+        assert!(
+            rev.is_dir(),
+            "previous install should be retained as a revision"
+        );
+
+        // A failed reinstall (digest mismatch) must leave the current install
+        // untouched and clean up staging/temp artifacts.
+        let (_bad_manifest, bad_game) = binary_manifest("Game.bin", &"f".repeat(64));
+        std::fs::write(&archive_path, payload).expect("rewrite artifact");
+        assert!(install_from_archive(
+            &games_root,
+            &_bad_manifest,
+            &bad_game,
+            "linux-x86_64",
+            &archive_path
+        )
+        .is_err());
+        assert!(
+            games_root
+                .join("bin-game")
+                .join(INSTALL_RECORD_FILE)
+                .is_file(),
+            "current install must survive a failed reinstall"
+        );
+        let leftovers: Vec<_> = std::fs::read_dir(&games_root)
+            .expect("read games root")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(".old-") || n.starts_with(".staging"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "no temp dirs should remain: {leftovers:?}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

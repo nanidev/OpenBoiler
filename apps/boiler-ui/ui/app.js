@@ -639,6 +639,7 @@ function renderCatalog() {
     countEl.textContent = `Showing ${games.length} of ${total} games`;
     countEl.classList.toggle("hidden", total === 0);
   }
+  syncFavoritePills();
   const grid = $("catalog-grid");
   $("empty-state").classList.toggle("hidden", games.length > 0);
   grid.classList.toggle("grid", state.mode === "shelf");
@@ -660,7 +661,8 @@ function renderCatalog() {
     scheduleCatalogBatches(catalogRenderToken);
     ensureCatalogSentinel();
   }
-  // Keep the Big Picture focus ring valid when filters shrink the list.
+  // Keep the Big Picture focus ring valid when filters shrink the list; with an
+  // empty result set the hero banner hides so no stale game art lingers.
   state.bpFocusIndex = Math.min(state.bpFocusIndex, Math.max(0, games.length - 1));
   applyBigPictureFocus();
 }
@@ -678,7 +680,32 @@ function compatSummary(record) {
 
 function metaFor(gameId) {
   const row = state.rows.find((r) => r.game_id === gameId);
-  return (row && row.meta) || { favorite: false, hidden: false, tags: [], play_seconds: 0 };
+  return (row && row.meta) || { favorite: false, hidden: false, tags: [], play_seconds: 0, last_played_unix: 0 };
+}
+
+// Human playtime for hero/library surfaces: "12.4 hrs" / "45 mins" / "< 1 min".
+function formatPlaytimeShort(seconds) {
+  const s = Number(seconds) || 0;
+  if (s <= 0) return "";
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} mins`;
+  return `${(s / 3600).toFixed(1)} hrs`;
+}
+
+// Relative "Last Played" label from a unix timestamp; "" when never played.
+function formatLastPlayed(unixSeconds) {
+  const ts = Number(unixSeconds) || 0;
+  if (ts <= 0) return "";
+  const deltaSec = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (deltaSec < 90) return "just now";
+  if (deltaSec < 5400) return `${Math.round(deltaSec / 60)} mins ago`;
+  if (deltaSec < 172800) return `${Math.round(deltaSec / 3600)} hrs ago`;
+  const days = Math.round(deltaSec / 86400);
+  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
+  try {
+    return new Date(ts * 1000).toLocaleDateString();
+  } catch (_) {
+    return "";
+  }
 }
 
 function formatPlaytime(seconds) {
@@ -753,7 +780,7 @@ function renderLibrary() {
           ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
         </h3>
         <div class="meta">source: ${escapeHtml(r.source_id)} · exec: ${escapeHtml(r.exec)} · blake3: ${escapeHtml((r.blake3 || "").slice(0, 16))}… · compat: ${compatSummary(r)}</div>
-        <div class="meta">${formatPlaytime(meta.play_seconds)}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}</div>
+        <div class="meta">${formatPlaytime(meta.play_seconds)}${meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(meta.last_played_unix))}` : ""}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}</div>
         ${wine_prefix ? `<div class="meta">prefix: ${escapeHtml(wine_prefix)}</div>` : ""}
         ${(health.issues || []).length ? `<div class="meta" style="color:var(--warn,#e0a030)">${health.issues.map(escapeHtml).join("<br/>")}</div>` : ""}
       </div>
@@ -770,7 +797,7 @@ function renderLibrary() {
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${r.meta.favorite ? "&#9733;" : ""} <span class="pill amber" title="Locally imported">local · ${escapeHtml(r.kind)}</span></h3>
         <div class="meta">${escapeHtml(r.title)} · exec: ${escapeHtml(r.exec_path)}</div>
-        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}</div>
+        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${r.meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(r.meta.last_played_unix))}` : ""}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}</div>
       </div>
       ${libraryActions(r.game_id, `
       <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
@@ -921,7 +948,7 @@ function renderDownloads() {
         <h3>${escapeHtml(job.game_id)} ${jobStateBadge(job)}
           <span class="pill" title="Transport mode">${job.transport === "torrent" ? "BitTorrent" : "HTTPS mirror"}</span>
         </h3>
-        <div class="meta">${phaseLabel ?? `${formatBytes(job.done_bytes)} / ${job.total_bytes > 0 ? formatBytes(job.total_bytes) : "?"}${speed ? ` · ${speed}` : ""}${eta ? ` · ETA ${eta}` : ""}`} · source: ${escapeHtml(job.source_id)}</div>
+        <div class="meta">${phaseLabel ?? `${formatBytes(job.done_bytes)} / ${job.total_bytes > 0 ? formatBytes(job.total_bytes) : "?"}${speed ? ` · ${speed}` : ""}${eta ? ` · ETA ${eta}` : ""}`} · source: ${escapeHtml(job.source_id)}${job.state === "done" && job.digest_verified ? ' · <span class="pill green" title="BLAKE3/SHA-256 verified after download">&#x2713; digest verified</span>' : ""}</div>
         ${job.error ? `<div class="meta" style="color:var(--red,#e5534b)">${escapeHtml(job.error)}</div>` : ""}
         ${mirrorErrors}
         ${phaseLabel ? `
@@ -934,9 +961,15 @@ function renderDownloads() {
       ${cancelling ? `<button class="btn secondary" disabled>Cancelling&hellip;</button>` : ""}
       ${job.state === "paused" ? `<button class="btn secondary" data-queue-resume="${escapeHtml(job.game_id)}">Resume</button>` : ""}
       ${retryable && !cancelling ? `<button class="btn" data-queue-retry="${escapeHtml(job.game_id)}" title="Re-queue this transfer">&#x21bb; Retry</button>` : ""}
+      ${job.state === "done" ? `<button class="btn secondary" data-open-folder="${escapeHtml(job.game_id)}" title="Show the installed game's folder">Open Install Folder</button>` : ""}
       ${!["done", "cancelled"].includes(job.state) ? `<button class="btn danger" data-queue-cancel="${escapeHtml(job.game_id)}"${cancelling ? " disabled" : ""}>Cancel</button>` : ""}
     </div>`;
   }).join("");
+
+  list.querySelectorAll("[data-open-folder]").forEach((b) => b.addEventListener("click", async () => {
+    try { await invoke("open_install_folder", { gameId: b.dataset.openFolder }); }
+    catch (e) { toast(String(e), "error"); }
+  }));
 
   list.querySelectorAll("[data-queue-pause]").forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.queuePause;
@@ -1094,6 +1127,27 @@ function renderAll() {
 
 // ---------- detail drawer (catalog) ----------
 
+// Big Picture focus transitions: remember what had DOM focus before a modal
+// opens so closing it (button, backdrop click, or Escape/B) returns focus to
+// the invoking element instead of dropping it on <body>.
+let lastFocusedEl = null;
+
+function showOverlay(id) {
+  const overlay = $(id);
+  if (overlay.classList.contains("hidden")) {
+    lastFocusedEl = document.activeElement;
+  }
+  overlay.classList.remove("hidden");
+}
+
+function restoreOverlayFocus() {
+  const el = lastFocusedEl;
+  lastFocusedEl = null;
+  if (el && typeof el.focus === "function" && document.contains(el)) {
+    try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+  }
+}
+
 function openDetail(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   if (!g) return;
@@ -1126,9 +1180,31 @@ function openDetail(gameId) {
       <tr><th>Redistribution</th><td>${escapeHtml(prov.redistribution)}</td></tr>
     </table>` : "";
 
+  // Steam-style hero sheet header: cover art (same resolution as grid cards),
+  // favorite toggle, and playtime/last-played stats for installed games.
+  const meta = metaFor(g.id);
+  const owned = isInstalled(g.id) || isInLibrary(g.id);
+  const heroCover = resolveCoverImage(g);
+  const playBits = [];
+  if (owned && meta.play_seconds > 0) playBits.push(formatPlaytimeShort(meta.play_seconds));
+  if (owned && meta.last_played_unix > 0) {
+    const last = formatLastPlayed(meta.last_played_unix);
+    if (last) playBits.push(`Last played ${last}`);
+  }
+  const heroStats = owned
+    ? `<div class="hero-stats">${playBits.length
+        ? playBits.map((b) => `<span class="pill">${escapeHtml(b)}</span>`).join("")
+        : '<span class="pill">Not played yet</span>'}</div>`
+    : "";
+
   $("detail-panel").innerHTML = `
     <span class="close-x" id="detail-close">&#x2715;</span>
-    <h2>${escapeHtml(g.title)}</h2>
+    ${heroCover ? `<img class="hero-cover" src="${escapeHtml(heroCover)}" alt="" loading="eager" decoding="async" onerror="this.remove()" />` : ""}
+    <div class="hero-title-row">
+      <h2>${escapeHtml(g.title)}</h2>
+      ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
+    </div>
+    ${heroStats}
     <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
     <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
     <div style="display:flex;gap:8px;margin-bottom:6px">
@@ -1148,8 +1224,16 @@ function openDetail(gameId) {
       <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
     </div>`;
 
-  $("detail-overlay").classList.remove("hidden");
+  showOverlay("detail-overlay");
   $("detail-close").addEventListener("click", closeDetail);
+  const favBtn = $("detail-favorite");
+  if (favBtn) favBtn.addEventListener("click", async () => {
+    try {
+      await invoke("set_favorite", { gameId: g.id, favorite: !meta.favorite });
+      await refreshInstalled();
+      openDetail(g.id); // re-render the sheet with the new star state
+    } catch (err) { toast(`Favorite failed: ${err}`, "error"); }
+  });
   const installBtn = $("detail-install");
   if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); startInstall(g.id); });
   const launchBtn = $("detail-launch");
@@ -1171,7 +1255,7 @@ async function openRunnerGuideModal() {
     <h2>Runners &amp; Runtimes Quick Setup Guide</h2>
     <div class="meta">OpenBoiler uses these automatically once installed — zero manual configuration. Detected status is probed live on this machine.</div>
     <div style="margin-top:12px">${renderRunnerGuideRows(caps)}</div>`;
-  $("detail-overlay").classList.remove("hidden");
+  showOverlay("detail-overlay");
   $("guide-close").addEventListener("click", closeDetail);
 }
 
@@ -1191,8 +1275,11 @@ function renderRunnerGuideRows(caps) {
 }
 
 function closeDetail() {
-  $("detail-overlay").classList.add("hidden");
+  const overlay = $("detail-overlay");
+  if (overlay.classList.contains("hidden")) return; // nothing open: no focus churn
+  overlay.classList.add("hidden");
   state.selectedGame = null;
+  restoreOverlayFocus();
 }
 
 // ---------- configure drawer (installed + local games) ----------
@@ -1287,7 +1374,7 @@ async function openConfigure(gameId) {
       </div>
     </form>`;
 
-  $("detail-overlay").classList.remove("hidden");
+  showOverlay("detail-overlay");
   $("configure-close").addEventListener("click", closeDetail);
 
   const saveConfig = async () => {
@@ -1429,6 +1516,7 @@ async function startInstall(gameId) {
   state.queueDismissed = false; // new activity re-opens the drawer
   renderQueue();
   refreshQueueUi(); // show the pending row in Downloads / Transfers right away
+  toast(`Download queued: ${g.title}`);
   try {
     // Runner-fallback installs (e.g. a verified Windows build on Linux via
     // Wine/Proton) pass the fallback target key explicitly; native installs
@@ -1475,13 +1563,53 @@ function renderQueue() {
 
 // ---------- toasts ----------
 
+// Unified toast center: bottom-right on desktop, top-right above the Big
+// Picture glyph bar in BP mode. Identical messages within a short window are
+// deduped (counter badge) instead of stacking; toasts auto-dismiss with a
+// slide-out animation and can be clicked away early.
+const TOAST_DEDUPE_MS = 2500;
+let lastToast = { message: "", at: 0, el: null };
+
 function toast(message, kind = "") {
+  const host = $("toasts");
+  const now = Date.now();
+
+  // Dedupe: an identical live toast just bumps its counter.
+  if (lastToast.el && lastToast.el.isConnected && lastToast.message === message
+      && now - lastToast.at < TOAST_DEDUPE_MS) {
+    lastToast.at = now;
+    let badge = lastToast.el.querySelector(".toast-count");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "toast-count";
+      lastToast.el.appendChild(badge);
+    }
+    badge.textContent = `\u00d7${Number(badge.textContent.replace("\u00d7", "")) + 1}`;
+    return;
+  }
+
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
   el.textContent = message;
-  $("toasts").appendChild(el);
-  setTimeout(() => el.remove(), 4200);
+  el.title = "Click to dismiss";
+  el.addEventListener("click", () => dismissToast(el));
+  host.appendChild(el);
+  lastToast = { message, at: now, el };
+
+  const life = kind === "error" ? 6500 : 4200;
+  setTimeout(() => dismissToast(el), life);
 }
+
+function dismissToast(el) {
+  if (!el || !el.isConnected || el.classList.contains("out")) return;
+  el.classList.add("out");
+  setTimeout(() => el.remove(), 320);
+  if (lastToast.el === el) lastToast = { message: "", at: 0, el: null };
+}
+
+// Public for gamepad.js so controller connect/disconnect notices flow through
+// the same toast center instead of a separate host.
+window.toast = toast;
 
 // ---------- command palette ----------
 
@@ -1501,7 +1629,7 @@ function paletteCommands() {
 }
 
 function openPalette() {
-  $("palette-overlay").classList.remove("hidden");
+  showOverlay("palette-overlay");
   const input = $("palette-input");
   input.value = "";
   paletteIndex = 0;
@@ -1510,7 +1638,10 @@ function openPalette() {
 }
 
 function closePalette() {
-  $("palette-overlay").classList.add("hidden");
+  const overlay = $("palette-overlay");
+  if (overlay.classList.contains("hidden")) return; // nothing open: no focus churn
+  overlay.classList.add("hidden");
+  restoreOverlayFocus();
 }
 
 function renderPalette(query) {
@@ -2031,6 +2162,36 @@ $("src-preview-btn").addEventListener("click", async () => {
   }
 });
 
+// Developer workflow: pick a local repo-v1.json and preview it without saving.
+// Unsigned scaffolds preview with an explicit warning instead of failing.
+$("src-local-feed-btn").addEventListener("click", async () => {
+  const status = $("src-preview-status");
+  const out = $("src-preview-result");
+  let path = "";
+  try {
+    path = await invoke("pick_path", { title: "Select repo-v1.json", mode: "file" });
+  } catch (err) { toast(String(err), "error"); return; }
+  if (!path) return; // dialog cancelled
+  status.textContent = "Testing local file…";
+  out.hidden = true;
+  try {
+    const p = await invoke("preview_local_feed", { manifestPath: path, pubkeyEd25519: "" });
+    const lines = [
+      `Feed: ${p.name || "(unnamed)"}${p.source_id ? `  [id: ${p.source_id}]` : ""}`,
+      `Games: ${p.total_games} total · ${p.games_for_host_os} support your OS (${p.host_os})`,
+    ];
+    if (p.games_for_host_os === 0) lines.push("\u26a0 No games target this OS — install will find nothing here.");
+    for (const w of p.trust_warnings || []) lines.push(`\u26a0 ${w}`);
+    out.textContent = lines.join("\n");
+    out.hidden = false;
+    status.textContent = "Local preview OK";
+  } catch (err) {
+    status.textContent = "\u2717 Local preview failed";
+    out.textContent = String(err);
+    out.hidden = false;
+  }
+});
+
 $("import-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pubkey = $("import-pubkey").value.trim();
@@ -2295,6 +2456,20 @@ $("runner-guide-btn").addEventListener("click", openRunnerGuideModal);
 
 $("lib-show-hidden").addEventListener("change", (e) => { state.filters.showHidden = e.target.checked; renderLibrary(); });
 $("lib-favorites-only").addEventListener("change", (e) => { state.filters.favoritesOnly = e.target.checked; renderLibrary(); });
+
+// Catalog Favorites pill: mirrors the Library "Favorites only" filter so both
+// surfaces stay in sync and favorites are one click away from the catalog.
+function syncFavoritePills() {
+  const on = !!state.filters.favoritesOnly;
+  $("catalog-favorites-pill").classList.toggle("active", on);
+  $("lib-favorites-only").checked = on;
+}
+$("catalog-favorites-pill").addEventListener("click", () => {
+  state.filters.favoritesOnly = !state.filters.favoritesOnly;
+  syncFavoritePills();
+  renderCatalog();
+  renderLibrary();
+});
 $("lib-tag-filter").addEventListener("change", (e) => { state.filters.tag = e.target.value; renderLibrary(); });
 
 $("local-import-form").addEventListener("submit", async (e) => {
