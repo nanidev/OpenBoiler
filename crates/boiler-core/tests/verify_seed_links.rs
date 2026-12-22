@@ -225,6 +225,7 @@ fn probe_not_soft_404(url: &str) -> Result<(), String> {
         "whoops, we can't find that page",
         "page not found",
         "404 not found",
+        "there aren't any releases here",
     ] {
         if head.contains(marker) {
             return Err(format!(

@@ -793,15 +793,16 @@
         },
         "linux-x86_64": {
           "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1.glibc2.43-x86_64.AppImage",
-          "size": 0,
-          "blake3": "",
-          "archive": "AppImage",
-          "exec": "",
+          "size": 304126456,
+          "blake3": "7664f08fc09f55304e190ec61855f193b54c6caa0213fed75ada6c3c9ee75c74",
+          "sha256": "910bb0995e8e4b674ee383d73ead0128ec315eb5af76399d1b0e8d508b5151e5",
+          "archive": "binary",
+          "exec": "SuperTux-v0.7.0.1.glibc2.43-x86_64.AppImage",
           "args": [],
           "availability": {
             "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "Upstream publishes Linux only as AppImage/Flatpak (no portable zip/tar archive); OpenBoiler's extractor supports zip/tar archives only, so this target is listed for reference and manual installation."
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded AppImage on 2026-12-22; installed as a single-file binary artifact (AppImage)."
           }
         },
         "macos-aarch64": {
@@ -1316,7 +1317,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/ilovelamp1337/qfusion-warfork/releases",
+          "url": "https://warfork.com/",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1326,7 +1327,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "External installer: Warfork's qfusion engine builds are community-hosted on GitHub releases; the official download page is offered instead."
+            "note": "External installer: the community GitHub releases mirror is gone; the official warfork.com download page (HTTP 200 confirmed 2026-12-22) is offered instead."
           }
         }
       }
@@ -1734,7 +1735,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/yeKcim/warmux",
+          "url": "https://github.com/flathub/org.gna.Warmux",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -1742,9 +1743,9 @@
           "exec": "",
           "args": [],
           "availability": {
-            "checked_unix": 1797896287,
+            "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream's gna.org host is offline; the project lives on GitHub now (official repo page, HTTP 200 confirmed 2026-12-21). No portable Windows build is published upstream: external installer / manual installation."
+            "note": "Upstream's gna.org host and warmux.free.fr are offline and the GitHub repo publishes no release assets; the community Flathub build (org.gna.Warmux) is offered instead. External installer / manual installation."
           }
         }
       }
@@ -2653,7 +2654,7 @@
           }
         },
         "linux-x86_64": {
-          "url": "https://github.com/stuntrally/stuntrally/",
+          "url": "https://github.com/stuntrally/stuntrally",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2855,7 +2856,7 @@
       },
       "targets": {
         "windows-x86_64": {
-          "url": "https://github.com/frogatto/frogatto/releases",
+          "url": "https://www.frogatto.com/",
           "size": 0,
           "blake3": "",
           "sha256": "",
@@ -2865,7 +2866,7 @@
           "availability": {
             "checked_unix": 1798000000,
             "status": "unverified",
-            "note": "Upstream distributes Frogatto primarily through Steam and its download page; the GitHub repository publishes source without portable release assets, so this target is listed for reference and manual installation."
+            "note": "Upstream distributes Frogatto primarily through Steam and its download page; the GitHub releases page is empty (soft-404), so the official frogatto.com site (HTTP 200 confirmed 2026-12-22) is offered instead."
           }
         }
       }
@@ -3260,12 +3261,12 @@
           "blake3": "3a65f5c89feb64964a0e0cd23e06a785f048145fe7165056d19e40ee7757c072",
           "sha256": "cf7af7199966942a8663e6fe7106def98de7e2b901bcb3f54ef51db67a8b4482",
           "archive": "zip",
-          "exec": "",
+          "exec": "pokerth-linux-binary/bin/pokerth_client",
           "args": [],
           "availability": {
             "checked_unix": 1798000000,
-            "status": "unverified",
-            "note": "The Linux zip nests a pokerth-linux-binary/ tree (exec: pokerth-linux-binary/bin/pokerth_client); digests were computed from the downloaded artifact on 2026-12-22, but the bundled Qt layout needs manual extraction, so this target is listed for reference and manual installation."
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed inside the archive (the Linux zip nests a pokerth-linux-binary/ tree)."
           }
         },
         "macos-aarch64": {

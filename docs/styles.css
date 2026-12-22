@@ -166,11 +166,14 @@ h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.06; margin: 0 0 16px; let
 }
 .demo-card:hover { border-color: var(--accent); transform: translateY(-2px); }
 /* Artwork slot: deterministic SVG fallback underneath, official cover PNG on
-   top (removed on load error) — same layering as the desktop app. */
+   top (removed on load error) — same layering as the desktop app. Explicit
+   z-index layers keep the cover above the fallback even when :hover promotes
+   the card into its own stacking context (transform), so hovering can never
+   "reset" a loaded 16:9 cover back to the single-letter placeholder art. */
 .demo-art-slot { position: relative; aspect-ratio: 16 / 9; width: 100%; background: var(--panel-2); overflow: hidden; }
-.demo-art-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.demo-art-slot img { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .demo-art { aspect-ratio: 16 / 9; width: 100%; display: block; }
-.demo-art-slot .demo-art { position: absolute; inset: 0; height: 100%; }
+.demo-art-slot .demo-art { position: absolute; inset: 0; z-index: 1; height: 100%; pointer-events: none; }
 .demo-card-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 5px; }
 .demo-card h4 { margin: 0; font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
 .demo-card .meta { color: var(--muted); font-size: 10.5px; }
@@ -191,8 +194,8 @@ h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.06; margin: 0 0 16px; let
   position: relative; width: 72px; height: 40px; flex: 0 0 auto;
   border-radius: 6px; overflow: hidden; background: var(--panel-2); display: block;
 }
-.demo-thumb .demo-art { width: 100%; height: 100%; aspect-ratio: auto; }
-.demo-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.demo-thumb .demo-art { width: 100%; height: 100%; aspect-ratio: auto; position: relative; z-index: 1; pointer-events: none; }
+.demo-thumb img { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 /* Frosted status pills stay crisp over bright artwork. */
 .pill.frosted { backdrop-filter: blur(8px); background: rgba(11, 16, 26, 0.84); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 

@@ -154,15 +154,28 @@ function gameArtSvg(game) {
 const GAMES_WITHOUT_BUNDLED_COVERS = new Set();
 const LOCAL_COVER_IDS = new Set(SEED_GAMES.filter((g) => !GAMES_WITHOUT_BUNDLED_COVERS.has(g.id)).map((g) => g.id));
 
+// One persistent capture-phase listener degrades failed cover PNGs (the SVG
+// fallback underneath shows through). Unlike inline onerror attributes, this
+// survives every catalog re-render and never races hover/layer-promotion
+// repaints — a loaded 16:9 cover can never be "reset" to the letter art.
+document.addEventListener(
+  "error",
+  (e) => {
+    const t = e.target;
+    if (t && t.tagName === "IMG" && t.closest(".demo-art-slot, .demo-thumb")) t.remove();
+  },
+  true
+);
+
 function gameArt(game) {
   const svg = gameArtSvg(game);
   if (!LOCAL_COVER_IDS.has(game.id)) return svg;
-  return `<div class="demo-art-slot">${svg}<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy" onerror="this.remove()"></div>`;
+  return `<div class="demo-art-slot">${svg}<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy"></div>`;
 }
 
 // Small dense-row cover thumbnail (real PNG over the deterministic SVG).
 function gameThumb(game) {
-  return `<span class="demo-thumb">${gameArtSvg(game)}${LOCAL_COVER_IDS.has(game.id) ? `<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+  return `<span class="demo-thumb">${gameArtSvg(game)}${LOCAL_COVER_IDS.has(game.id) ? `<img src="./assets/covers/${escapeHtml(game.id)}.png" alt="" loading="lazy">` : ""}</span>`;
 }
 
 // ============================================================================
@@ -338,6 +351,8 @@ function initAudienceSwitcher() {
     let active = null;
     for (const p of pills) {
       const on = p.dataset.audience === name;
+      // Toggle both the highlight class and aria-pressed so exactly one pill
+      // is ever active, no matter which button was clicked.
       p.classList.toggle("active", on);
       p.setAttribute("aria-pressed", String(on));
       if (on) active = p;
@@ -347,7 +362,9 @@ function initAudienceSwitcher() {
       const target = document.querySelector(`[data-audience-section="${name}"]`);
       if (target) {
         target.scrollIntoView({ behavior: "smooth", block: "start" });
-        active.focus({ preventScroll: true });
+        // Defer focus by a frame so it can never interrupt the smooth scroll
+        // animation in Firefox/older engines.
+        requestAnimationFrame(() => active.focus({ preventScroll: true }));
       }
     }
   }
@@ -505,4 +522,21 @@ document.addEventListener("DOMContentLoaded", () => {
   initInviteBuilder();
   initQuickstartTabs();
   initCopyButtons();
+  initBackToTop();
 });
+
+// ============================================================================
+// Back to top: #top lives on <body> (the sticky header's id would make the
+// browser scroll to the header's *stuck* position instead of the document
+// top), and every a[href="#top"] gets an explicit smooth-scroll handler.
+// ============================================================================
+function initBackToTop() {
+  $$('a[href="#top"]').forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      // Keep the URL clean without re-triggering fragment navigation.
+      if (history.replaceState) history.replaceState(null, "", location.pathname + location.search);
+    });
+  });
+}
