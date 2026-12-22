@@ -316,6 +316,17 @@ pub fn install_from_archive_with_phases(
         serde_json::to_vec_pretty(&record)?,
     )?;
 
+    // Carry per-game library metadata (playtime, last_played_unix, favorites,
+    // tags) across upgrades: boiler-meta.json lives inside the game directory
+    // that is about to be replaced, so copy it into staging first. Best effort —
+    // a missing or unreadable meta file never blocks an upgrade.
+    let carried_meta = final_dir.join(crate::library::GAME_META_FILE);
+    if carried_meta.is_file() {
+        if let Ok(bytes) = std::fs::read(&carried_meta) {
+            let _ = std::fs::write(staging.join(crate::library::GAME_META_FILE), bytes);
+        }
+    }
+
     // 5. Staged atomic swap with revision retention: move any existing install
     //    into `.revisions/<game_id>/<version>` (keeping it for rollback), then
     //    rename staging into place. Both renames are same-volume.
