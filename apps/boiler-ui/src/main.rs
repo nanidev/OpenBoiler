@@ -85,6 +85,29 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
 }
 
+/// Reveal an installed game's folder in the system file manager. The path is
+/// resolved server-side from the sanitized game id (never a raw UI-supplied
+/// path), so this can only ever open a directory under the games root.
+#[tauri::command]
+fn open_install_folder(game_id: String) -> Result<(), String> {
+    let safe_id = boiler_core::install::sanitize_component(&game_id).map_err(|e| e.to_string())?;
+    let dir = effective_games_root().join(&safe_id);
+    if !dir.is_dir() {
+        return Err(format!("'{safe_id}' is not installed"));
+    }
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("explorer").arg(&dir).status();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(&dir).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = std::process::Command::new("xdg-open").arg(&dir).status();
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("file manager exited with {s}")),
+        Err(e) => Err(format!("failed to launch file manager: {e}")),
+    }
+}
+
 /// Catalog entry enriched with host-support and verification status.
 #[derive(Clone, Serialize)]
 struct CatalogGame {
@@ -1209,6 +1232,8 @@ fn publish_feed_bundle(options: serde_json::Value) -> Result<serde_json::Value, 
                     .collect()
             })
             .unwrap_or_default(),
+        controller_support: str_field("controller_support"),
+        inner_archive: str_field("inner_archive"),
         out_dir: Some(out_dir),
     };
 
@@ -1424,12 +1449,17 @@ fn detach_and_track_playtime(
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
     GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // Stamp recency immediately so "Last Played" shows even for very short runs.
+    let _ = library::mark_played(&root, &game_id);
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();
         GAME_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         let elapsed = started.elapsed().as_secs();
         if elapsed > 0 {
+            // Re-stamp recency at session end too (a long run should count as
+            // played "now"), then accrue the playtime.
+            let _ = library::mark_played(&root, &game_id);
             let _ = library::add_play_seconds(&root, &game_id, elapsed);
         }
     });
@@ -1993,6 +2023,19 @@ fn preview_feed(manifest_url: String, pubkey_ed25519: String) -> Result<serde_js
     serde_json::to_value(&preview).map_err(|e| e.to_string())
 }
 
+/// "Test Local Feed File…" preflight: parse + summarize a local repo-v1.json
+/// (signed or unsigned scaffold) for the developer feed workflow. Read-only —
+/// nothing is installed, saved, or trusted here.
+#[tauri::command]
+fn preview_local_feed(
+    manifest_path: String,
+    pubkey_ed25519: String,
+) -> Result<serde_json::Value, String> {
+    let preview = boiler_core::sources::preview_local_feed(&manifest_path, &pubkey_ed25519)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_value(&preview).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Settings + diagnostics (typed IPC for the Settings view)
 // ---------------------------------------------------------------------------
@@ -2432,6 +2475,8 @@ fn main() {
             torrent_clients,
             pick_path,
             open_external_url,
+            open_install_folder,
+            preview_local_feed,
             app_csp,
             bundled_seed_provenance,
             queue_list,

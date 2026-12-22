@@ -156,6 +156,23 @@
     }
   }
 
+  // X-button favorite toggle for the focused catalog card. Resolves through
+  // app.js helpers so it works in both desktop and Big Picture modes.
+  async function toggleFavoriteBpFocus() {
+    const s = app().state;
+    if (!s || s.view !== "catalog") return;
+    // bpFocusedGame() is the app's own accessor for the focused catalog card.
+    const g = window.bpFocusedGame ? window.bpFocusedGame() : null;
+    if (!g) return;
+    try {
+      const meta = window.metaFor(g.id);
+      await window.__TAURI__.core.invoke("set_favorite", { gameId: g.id, favorite: !meta.favorite });
+      await window.refreshInstalled();
+      window.renderAll();
+      window.toast(meta.favorite ? `Removed ${g.title} from favorites` : `Added ${g.title} to favorites`, "success");
+    } catch (_) { /* backend unavailable (plain browser dev) */ }
+  }
+
   // ---------- Quick Overlay button navigation ----------
 
   function overlayButtons() {
@@ -226,6 +243,10 @@
     // --- LB / RB cycle Catalog → Library → Downloads in both modes.
     if (pressed("lb")) { app().cycleBpView(-1); return; }
     if (pressed("rb")) { app().cycleBpView(1); return; }
+
+    // --- X toggles favorite on the focused catalog card (both modes), with a
+    //     toast confirming the new state.
+    if (pressed("x")) { toggleFavoriteBpFocus(); return; }
 
     // --- Y shows details for the focused game (both modes).
     if (pressed("y")) { app().detailsBpFocus(); return; }
@@ -323,23 +344,10 @@
 
   // ---------- connect / disconnect toasts ----------
 
-  // Sleek slide-in corner toast (top-right), independent of the bottom-center
-  // status toasts in app.js so connect/disconnect notices never queue behind them.
+  // Controller notices flow through the unified toast center in app.js so they
+  // share dedupe/auto-dismiss behavior and reposition for Big Picture Mode.
   function toastController(message) {
-    let host = document.getElementById("gamepad-toasts");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "gamepad-toasts";
-      document.body.appendChild(host);
-    }
-    const el = document.createElement("div");
-    el.className = "toast controller-toast";
-    el.textContent = message;
-    host.appendChild(el);
-    setTimeout(() => {
-      el.classList.add("out");
-      setTimeout(() => el.remove(), 320);
-    }, 3200);
+    try { window.toast(message); } catch (_) { /* app.js not ready yet */ }
     // Refresh the glyph bar labels for the (possibly new) pad vendor.
     try { if (app().state && app().state.bigPicture) app().renderGlyphBar(); } catch (_) {}
   }
