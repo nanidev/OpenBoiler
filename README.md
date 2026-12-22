@@ -31,6 +31,8 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 - **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
 - **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
 - **Ninety-six games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Big Picture Mode & full gamepad support** — press `F11` (or launch with `--big-picture`) for a console-style 10-foot UI with hero banner, focus rings and a Quick Overlay; navigate the whole app with a controller via native Windows XInput plus the HTML5 Gamepad API, with per-game Steam/SDL mapping injected through `SDL_GAMECONTROLLERCONFIG`.
+- **Favorites, Collections & playtime** — star favorites, organize games into custom collections, and track playtime with `last played` sorting; all metadata persists locally and survives game upgrades.
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
 - **Linux gaming built in** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and Gamescope/MangoHud toggles.
 

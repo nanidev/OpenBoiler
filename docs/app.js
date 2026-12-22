@@ -350,6 +350,35 @@ function initDemoWindow() {
     modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { modal.classList.add("hidden"); openBtn.focus(); } });
   }
 
+  // Big Picture Mode preview: mirrors the desktop app's F11 / --big-picture
+  // mode — hero banner for the focused game, focus ring, controller glyph bar.
+  const bp = $("#demo-bigpicture");
+  const bpBtn = $("#demo-big-picture");
+  if (bp && bpBtn) {
+    const hero = $("#bp-hero");
+    if (hero) {
+      const g = SEED_GAMES[3]; // Xonotic — same showcase pick as the downloads demo
+      hero.innerHTML = `
+        <div class="bp-art">${gameArt(g)}</div>
+        <div class="bp-info">
+          <h4>${escapeHtml(g.title)}</h4>
+          <span class="meta">v${escapeHtml(g.version)} · ${formatSize(g.sizeBytes)} · ${escapeHtml(g.license)}</span>
+          <div class="demo-tags">${g.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+        </div>`;
+    }
+    // Focus the overlay itself so Esc/Backspace keydowns land on it (mirrors
+    // the desktop app's global controller-Esc handling).
+    const showBp = () => {
+      bp.classList.remove("hidden");
+      bpBtn.setAttribute("aria-pressed", "true");
+      bp.tabIndex = -1;
+      bp.focus();
+    };
+    const hideBp = () => { bp.classList.add("hidden"); bpBtn.setAttribute("aria-pressed", "false"); bpBtn.focus(); };
+    bpBtn.addEventListener("click", () => (bp.classList.contains("hidden") ? showBp() : hideBp()));
+    bp.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Backspace") hideBp(); });
+  }
+
   renderCatalog();
   renderLibrary();
   startDownloadSimulation();
