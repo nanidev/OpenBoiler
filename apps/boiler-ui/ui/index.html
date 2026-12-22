@@ -43,6 +43,7 @@
 	  <!-- Catalog filter bar: playability pills, genre select, sort, live count. -->
 	  <div id="catalog-filters" class="filter-bar">
 		<div id="playability-pills" class="pill-group" role="group" aria-label="Playability filter"></div>
+		<button id="catalog-favorites-pill" class="pill toggle-pill" type="button" title="Show only favorited games">&#9734; Favorites</button>
 		<select id="genre-filter" class="compact-select" aria-label="Genre / tag filter">
 		  <option value="">All Genres</option>
 		</select>
@@ -166,6 +167,7 @@
 		  <label>Extra trusted keys (comma-separated base64, optional) <input id="src-extra-keys" type="text" /></label>
 		  <div class="row">
 			<button class="btn" type="button" id="src-preview-btn">Test &amp; Preview</button>
+			<button class="btn secondary" type="button" id="src-local-feed-btn" title="Parse and summarize a local repo-v1.json (signed or unsigned scaffold) — developer workflow, nothing is saved">Test Local Feed File&hellip;</button>
 			<span class="meta" id="src-preview-status"></span>
 		  </div>
 		  <pre id="src-preview-result" class="meta" hidden></pre>

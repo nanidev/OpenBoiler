@@ -180,6 +180,12 @@ pub struct BundleOptions {
     /// install and never part of the trust chain (clients fall back to local
     /// deterministic art when it is absent or unreachable).
     pub cover_url: Option<String>,
+    /// Controller support label surfaced on the game card (`"full"` / `"partial"`).
+    pub controller_support: Option<String>,
+    /// Optional inner archive path inside a wrapped outer artifact (e.g. a
+    /// platform zip inside a universal bundle). Unpacked behind the same
+    /// path-boundary guards as top-level archives; never bypasses verification.
+    pub inner_archive: Option<String>,
     /// Where to write the bundle (defaults to a `./<source_id>-feed` folder).
     pub out_dir: Option<std::path::PathBuf>,
 }
@@ -316,7 +322,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
                 archive: infer_archive_tag(&art.file_path),
                 exec,
                 args: Vec::new(),
-                inner_archive: None,
+                inner_archive: opts.inner_archive.clone(),
                 torrent_url: opts.torrent_url.clone(),
                 magnet_uri: opts.magnet_uri.clone(),
                 infohash_v1: None,
@@ -343,7 +349,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
             tags: Vec::new(),
             compat: None,
             cover_url: opts.cover_url.clone(),
-            controller_support: None,
+            controller_support: opts.controller_support.clone(),
             targets,
         }],
     };

@@ -1178,6 +1178,17 @@ fn cmd_init_feed(args: &Args) -> Result<()> {
         );
     }
     println!("  public key:  {}", keypair.public_key_b64());
+    println!();
+    println!("next steps:");
+    println!(
+        "  1. Edit repo-v1.json: add games with per-target artifacts (url, size, archive, exec)"
+    );
+    println!("     optional fields: controller_support (full|partial), inner_archive (<path/inside/outer.zip>)");
+    println!(
+        "  2. Compute digests + sign:  boiler-cli sign-feed --manifest {} [--digest <target-key>=<file>]",
+        manifest_path.display()
+    );
+    println!("  3. Verify the signed feed:  boiler-cli verify-feed --manifest repo-v1.json --pubkey <public-key>");
     Ok(())
 }
 
@@ -1259,6 +1270,14 @@ fn cmd_sign_feed(args: &Args) -> Result<()> {
         );
     }
     println!("public key: {}", keypair.public_key_b64());
+    println!();
+    println!("next steps:");
+    println!("  1. Host the signed manifest over HTTPS alongside your artifact archives");
+    println!(
+        "  2. Verify locally first:  boiler-cli verify-feed --manifest {} --pubkey <public-key>",
+        out_path.display()
+    );
+    println!("  3. Add it in OpenBoiler ? Sources (or `boiler-cli sources add`) and share the public key out-of-band");
     Ok(())
 }
 
@@ -1285,6 +1304,10 @@ fn cmd_publish_bundle(args: &Args) -> Result<()> {
     if artifacts.is_empty() {
         bail!("at least one --artifact <target-key>=<file> is required");
     }
+    // Captured before `artifacts` moves into BundleOptions (used for the tip below).
+    let has_universal_target = artifacts
+        .iter()
+        .any(|a| a.target_key.ends_with("universal"));
 
     let out_dir = flag(args, "out-dir")
         .map(PathBuf::from)
@@ -1315,6 +1338,8 @@ fn cmd_publish_bundle(args: &Args) -> Result<()> {
         artifacts,
         base_url: flag(args, "base-url").map(str::to_owned),
         cover_url: flag(args, "cover-url").map(str::to_owned),
+        controller_support: flag(args, "controller-support").map(str::to_owned),
+        inner_archive: flag(args, "inner-archive").map(str::to_owned),
         torrent_url: flag(args, "torrent-url").map(str::to_owned),
         magnet_uri: flag(args, "magnet").map(str::to_owned),
         web_seeds: args
@@ -1373,6 +1398,27 @@ fn cmd_publish_bundle(args: &Args) -> Result<()> {
         "self-verification: all {} checks passed",
         report.checks.len()
     );
+
+    // Clear next steps so a first-time publisher knows exactly what to do.
+    println!();
+    println!("next steps:");
+    println!("  1. Upload the artifact archive(s) and repo-v1.json to an https host");
+    if opts.base_url.is_none() {
+        println!("     (then re-run with --base-url https://your-host so URLs are real), or edit the manifest URLs by hand");
+    }
+    println!(
+        "  2. Verify the published feed:   boiler-cli verify-feed --manifest {} --pubkey <public-key>",
+        report.manifest_path
+    );
+    println!("  3. Add it in OpenBoiler ? Sources (paste the share link above; recipients confirm trust)");
+    if opts.controller_support.is_none() {
+        println!(
+            "  tip: --controller-support full|partial labels controller support on the game card"
+        );
+    }
+    if opts.inner_archive.is_none() && has_universal_target {
+        println!("  tip: wrapped bundles can declare --inner-archive <path/inside/outer.zip>");
+    }
     Ok(())
 }
 
@@ -1396,6 +1442,13 @@ fn cmd_verify_feed(args: &Args) -> Result<()> {
         std::process::exit(1);
     }
     println!("feed verified: all {} checks passed", checks.len());
+    println!();
+    println!("next steps:");
+    println!(
+        "  1. Host repo-v1.json + artifact archives over HTTPS (URLs in the manifest must match)"
+    );
+    println!("  2. Share the public key out-of-band so clients can pin it");
+    println!("  3. Add the source in OpenBoiler ? Sources, or: boiler-cli sources add --source-id <id> --manifest-url <https://.../repo-v1.json> --pubkey <public-key>");
     Ok(())
 }
 

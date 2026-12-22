@@ -583,6 +583,77 @@ pub fn preview_remote_feed(
     })
 }
 
+/// Preview a LOCAL manifest file (developer workflow): parse + summarize it,
+/// verifying the Ed25519 signature when `pubkey_ed25519_b64` is supplied. An
+/// unsigned scaffold previews with an explicit warning instead of failing, so
+/// publishers can sanity-check their work-in-progress before signing. Read-only:
+/// nothing is installed or trusted by this call.
+pub fn preview_local_feed(
+    manifest_path: &str,
+    pubkey_ed25519_b64: &str,
+) -> crate::error::Result<FeedPreview> {
+    let path = std::path::Path::new(manifest_path.trim());
+    if !path.is_file() {
+        return Err(invite_error(format!(
+            "manifest file not found: {}",
+            path.display()
+        )));
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| invite_error(format!("reading {}: {e}", path.display())))?;
+
+    // Accept both the signed document and a bare unsigned RepoManifest scaffold.
+    let (manifest, signature_verified): (crate::RepoManifest, bool) = if let Ok(signed) =
+        serde_json::from_str::<SignedRepoManifest>(&text)
+    {
+        match pubkey_ed25519_b64.trim() {
+            "" => (signed.manifest.clone(), false),
+            key => {
+                signed.verify(key).map_err(|_| {
+                        invite_error(
+                            "Ed25519 signature mismatch — verify the publisher's public key out-of-band",
+                        )
+                    })?;
+                (signed.manifest.clone(), true)
+            }
+        }
+    } else {
+        let bare: crate::RepoManifest = serde_json::from_str(&text).map_err(|e| {
+            invite_error(format!(
+                "manifest is not a valid repo-v1.json document (signed or unsigned): {e}"
+            ))
+        })?;
+        (bare, false)
+    };
+
+    let host_os = std::env::consts::OS.to_owned();
+    let games_for_host_os = manifest
+        .games
+        .iter()
+        .filter(|g| g.targets.keys().any(|k| k.starts_with(&host_os)))
+        .count();
+
+    // Unsigned local previews are a developer convenience, never trust: say so.
+    let mut trust_warnings = Vec::new();
+    if !signature_verified {
+        trust_warnings.push(TrustWarning {
+            key: "primary".to_owned(),
+            message: "unsigned manifest — preview only; sign with `boiler-cli sign-feed` and \
+                      verify with the publisher's public key before publishing"
+                .to_owned(),
+        });
+    }
+
+    Ok(FeedPreview {
+        name: manifest.name.clone(),
+        source_id: manifest.source_id.clone(),
+        total_games: manifest.games.len(),
+        games_for_host_os,
+        host_os,
+        trust_warnings,
+    })
+}
+
 /// Count manifest game entries (as raw JSON values) that ship a target for
 /// the given OS key (`windows` / `linux` / `macos`).
 fn count_games_for_os(games: &[serde_json::Value], host_os: &str) -> usize {
@@ -1028,6 +1099,84 @@ mod tests {
         assert_eq!(loaded.custom_sources.len(), 1);
         assert_eq!(loaded.custom_sources[0].source_id, "beta");
         assert_eq!(loaded.custom_sources[0].extra_pubkey_ed25519, vec!["EXTRA"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preview_local_feed_handles_unsigned_and_signed_manifests() {
+        use crate::feedkey::FeedKeypair;
+
+        let dir = std::env::temp_dir().join("boiler-preview-local-test");
+        std::fs::create_dir_all(&dir).expect("tmp");
+
+        // Unsigned scaffold: previews with an explicit trust warning.
+        let manifest = crate::RepoManifest {
+            version: 1,
+            source_id: "dev-feed".to_owned(),
+            name: "Dev Feed".to_owned(),
+            games: vec![crate::GameEntry {
+                id: "g".to_owned(),
+                title: "G".to_owned(),
+                version: "1.0.0".to_owned(),
+                tags: vec![],
+                compat: None,
+                cover_url: None,
+                controller_support: None,
+                targets: [(
+                    "linux-x86_64".to_owned(),
+                    crate::TargetArtifact {
+                        url: "https://example.invalid/g.zip".to_owned(),
+                        size: 1,
+                        blake3: "ab".repeat(32),
+                        sha256: None,
+                        archive: "zip".to_owned(),
+                        exec: "g".to_owned(),
+                        args: vec![],
+                        inner_archive: None,
+                        torrent_url: None,
+                        magnet_uri: None,
+                        infohash_v1: None,
+                        infohash_v2: None,
+                        web_seeds: vec![],
+                        mirrors: vec![],
+                        availability: None,
+                    },
+                )]
+                .into_iter()
+                .collect(),
+            }],
+        };
+        let path = dir.join("repo-v1.json");
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&manifest).expect("serialize"),
+        )
+        .expect("write");
+
+        let preview = preview_local_feed(path.to_str().unwrap(), "").expect("unsigned preview");
+        assert_eq!(preview.source_id, "dev-feed");
+        assert_eq!(preview.total_games, 1);
+        assert!(
+            !preview.trust_warnings.is_empty(),
+            "unsigned previews must warn"
+        );
+
+        // Signed manifest + correct key: verifies cleanly with no warnings.
+        let kp = FeedKeypair::generate();
+        let signed = kp.sign_manifest(&manifest).expect("sign");
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&signed).expect("serialize"),
+        )
+        .expect("rewrite");
+        let preview = preview_local_feed(path.to_str().unwrap(), &kp.public_key_b64())
+            .expect("signed preview");
+        assert!(preview.trust_warnings.is_empty());
+
+        // Signed manifest + wrong key: fails loudly.
+        let other = FeedKeypair::generate();
+        assert!(preview_local_feed(path.to_str().unwrap(), &other.public_key_b64()).is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
