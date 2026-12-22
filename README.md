@@ -130,7 +130,7 @@ Grab the installer for your platform from the [latest release](https://github.co
 - **WinGet (Windows):** submitted and pending review — [`microsoft/winget-pkgs#512621`](https://github.com/microsoft/winget-pkgs/pull/512621); `winget install nanidev.OpenBoiler` becomes available once the PR merges. Manifest lives in [`packaging/winget/`](packaging/winget/).
 - **Flathub (Linux):** packaging is ready in [`packaging/flathub/`](packaging/flathub/) (tag-pinned manifest + offline `cargo-sources.json`). The first submission ([`flathub/flathub#11714`](https://github.com/flathub/flathub/pull/11714)) was auto-closed by Flathub's submission checker because the repository does not yet meet the [development-history requirement](https://docs.flathub.org/docs/for-app-authors/requirements#insufficient-development-history) (2+ months of activity). It will be resubmitted through the official template once the project is eligible.
 
-In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.2.0 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.0).
+In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.2.4 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.4).
 
 ### Run from source
 ```powershell

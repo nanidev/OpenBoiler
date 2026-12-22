@@ -1629,7 +1629,6 @@ mod tests {
 
     /// Build a minimal `ar` archive (the `.deb` outer container) from members.
     fn build_ar_archive(members: &[(&str, &[u8])]) -> Vec<u8> {
-        use std::io::Write as _;
         let mut out = Vec::new();
         out.extend_from_slice(b"!<arch>\n");
         for (name, data) in members {
@@ -1651,7 +1650,6 @@ mod tests {
 
     /// Gzip-encode a tar containing `bin/game` (mode 0755 on unix).
     fn build_data_tar_gz() -> Vec<u8> {
-        use std::io::Write as _;
         let mut tar_bytes = Vec::new();
         {
             let mut builder = tar::Builder::new(&mut tar_bytes);
@@ -1717,7 +1715,6 @@ mod tests {
 
     #[test]
     fn deb_extraction_rejects_path_traversal() {
-        use std::io::Write as _;
         let dir =
             std::env::temp_dir().join(format!("boiler-extract-deb-evil-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

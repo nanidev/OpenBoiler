@@ -42,6 +42,20 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.4" date="2026-12-22">
+      <description>
+        <p>
+          Universal cross-platform package extraction (.deb, .dmg, .msi,
+          InnoSetup, .7z, .tar.xz, .tar.bz2, single-binary/AppImage, and
+          nested inner archives), automatic Linux AppImage FUSE resilience,
+          external-install adoption with "Play (Detected)", third-party
+          runner/runtime auto-detection with a quick setup guide, catalog
+          playability/genre/sort filters, "Get Installer" external links,
+          all 72 custom 16:9 game covers, and openboiler.net SEO plus
+          sitemap foundations.
+        </p>
+      </description>
+    </release>
     <release version="1.2.3" date="2026-12-21">
       <description>
         <p>

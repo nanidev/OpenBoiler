@@ -2,6 +2,17 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.4] - 2026-12-22
+
+### Added
+- **Universal cross-platform package extraction** — the install engine now understands `.deb` (pure-Rust `ar` + `data.tar.*`, no root), macOS `.dmg` (read-only `hdiutil` mount with guaranteed detach), Windows `.msi` (administrative `msiexec /a` unpack, installer code never executed), InnoSetup `.exe` (via external `innoextract`), plus `.7z`, `.tar.xz`, `.tar.bz2`, single-binary/`.AppImage` artifacts, and nested `inner_archive` bundles — all behind the identical path-boundary/symlink guards and atomic install pipeline.
+- **Automatic Linux AppImage FUSE resilience** — when `/dev/fuse` is unavailable, Native launch plans automatically carry `APPIMAGE_EXTRACT_AND_RUN=1` so AppImages extract-and-run without manual `libfuse2` setup; a missing executable bit is repaired before spawn.
+- **Automatic external-install adoption** — a fast bounded sweep of standard OS install locations (`C:\Program Files*`, `%LOCALAPPDATA%`, `/Applications`, `/usr/games`, `/opt`, …) surfaces externally installed games as **▶ Play (Detected)** with one-click adopt actions in the Library.
+- **Third-party runner/runtime auto-detection & quick setup guide** — structured `RunnerCapability` reporting (Wine/Umu/WSL2/7-Zip/Java/DOSBox/ScummVM/gamescope/MangoHud per OS) rendered as a live Detected vs Not Installed guide with official HTTPS download links.
+- **Catalog playability, genre & sort filters** — playability pills with live counts (1-Click Install / Playable incl. Runners / External Installer / Installed), a genre dropdown, Featured/A→Z/size sorting, and a "Showing X of Y games" badge; unverified targets offer an honest **"Get Installer ↗"** external link through the validated URL gate instead of a broken in-app download.
+- **All 72 custom 16:9 game covers** ship in both the desktop app and the website, with deterministic SVG fallbacks for anything missing.
+- **`openboiler.net` SEO & sitemap foundations** — robots.txt, `sitemap.xml`, canonical URL, OpenGraph/Twitter cards, and SoftwareApplication JSON-LD structured data.
+
 ## [1.2.3] - 2026-12-21
 
 ### Added
@@ -62,6 +73,7 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 - Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
 - Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
 
+[1.2.4]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.4
 [1.2.3]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.3
 [1.2.2]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.2
 [1.2.1]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.1
