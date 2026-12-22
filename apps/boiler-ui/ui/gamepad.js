@@ -86,6 +86,17 @@
     return Math.abs(v) < DEADZONE ? 0 : v;
   }
 
+  // Controller input is paused while OpenBoiler's window is unfocused OR a
+  // launched game is currently running, so playing a game with the same pad
+  // never sends ghost D-Pad/A clicks to OpenBoiler in the background. The
+  // native XInput poller (main.rs) applies the same pause on its side; this
+  // guard covers the HTML5 Gamepad API feed and any stale native events.
+  function controllerInputPaused() {
+    try { if (!document.hasFocus()) return true; } catch (_) { /* headless */ }
+    const s = app().state;
+    return !!(s && s.gameRunning);
+  }
+
   // ---------- controller-presence bookkeeping ----------
 
   // Marks that a pad is alive: flips the desktop focus ring on and parks the
@@ -169,6 +180,10 @@
   function handleFrame(pressed, dirX, dirY) {
     const s = app().state;
     if (!s) return;
+    // Unfocused window or a running game: drop the frame entirely. Callers
+    // keep snapshotting button/axis state while paused, so no stale edges fire
+    // when input resumes.
+    if (controllerInputPaused()) return;
 
     // --- Quick Overlay open: up/down + A navigate its actions, B closes it.
     if (app().quickOverlayOpen()) {
@@ -339,9 +354,28 @@
 
   // ---------- main loop ----------
 
+  // Poll the backend's live game-process count (~2 Hz) so `state.gameRunning`
+  // is fresh even when a game was launched from another surface. Failures are
+  // silent: without the Tauri bridge (plain browser dev) nothing is running.
+  let lastRunPollAt = 0;
+  function pollGameRunning(now) {
+    if (now - lastRunPollAt < 500) return;
+    lastRunPollAt = now;
+    const s = app().state;
+    if (!s) return;
+    try {
+      const tauri = window.__TAURI__;
+      if (tauri && tauri.core && typeof tauri.core.invoke === "function") {
+        tauri.core.invoke("game_running_count").then((n) => { s.gameRunning = Number(n) > 0; }).catch(() => {});
+      }
+    } catch (_) { /* no Tauri bridge */ }
+  }
+
   // Continuous polling: never waits for `gamepadconnected`, so a pad plugged in
   // before OpenBoiler launched is picked up on the very first frame.
   function tick() {
+    const now = performance.now();
+    pollGameRunning(now);
     let pads = [];
     try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (_) {}
     for (const pad of pads) handleHtml5Pad(pad);

@@ -31,6 +31,7 @@ const state = {
   bigPicture: false,      // Steam-style 10-foot couch layout (F11 / topbar button / --big-picture)
   bpFocusIndex: 0,        // focused card index while Big Picture mode is active
   gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
+  gameRunning: false,     // a launched game process is alive; pauses controller input (gamepad.js)
 };
 
 // gamepad.js reads this via `window.state`: top-level const/let bindings live
@@ -290,6 +291,10 @@ function availabilityBadge(g) {
 let bannerSeq = 0;
 
 function pushBanner(banner) {
+  // Deduplicate identical active banners (same kind + title): a rapid-fire
+  // action like launching a game must never stack multiple copies of the same
+  // tip/error banner on top of each other.
+  if (state.banners.some((b) => b.kind === banner.kind && b.title === banner.title)) return;
   const id = `banner-${++bannerSeq}`;
   state.banners.push({ id, ...banner });
   renderBanners();
@@ -398,6 +403,13 @@ const LOCAL_COVER_IDS = new Set([
   "ddnet", "aaaaxy", "tsc", "frogatto", "cdogs-sdl", "chromium-bsu",
   "astromenace", "the-powder-toy", "pingus", "frozen-bubble", "lbreakouthd",
   "stepmania", "pokerth",
+  // Catalog expansion to 96 games (covers/<id>.png loads when present on disk;
+  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
+  "mindustry", "space-station-14", "osu-lazer", "shapez", "hypersomnia",
+  "angband", "sil-q", "ur-quan-masters", "cytopia", "opengolf",
+  "tanks-of-freedom-2", "cubyz", "thrive", "freeorion", "openhv",
+  "hedgewars", "opensoldat", "star-ruler-2", "opendungeons", "hyperrogue",
+  "dust-racing-2d", "zaz", "egregoria", "performous",
 ]);
 
 // Shared cover resolution used by BOTH the grid cards and the Big Picture hero
@@ -707,8 +719,11 @@ async function launchInstalledGame(gameId) {
     });
     try { await invoke("mark_first_launched", { gameId }); } catch (_) { /* tip may repeat next launch */ }
   }
+  // Mark a game as running immediately so controller input pauses at once;
+  // gamepad.js's poller clears the flag once the backend process exits.
+  state.gameRunning = true;
   try { await invoke("launch_game", { gameId }); toast(`Launching ${gameId}`, "success"); }
-  catch (e) { toast(String(e), "error"); }
+  catch (e) { state.gameRunning = false; toast(String(e), "error"); }
 }
 
 function libraryActions(gameId, extraButtons) {
@@ -1865,9 +1880,25 @@ function moveBpFocus(dx, dy) {
   }
   let next = state.bpFocusIndex + dx + dy * cols;
   next = Math.max(0, Math.min(next, catalogBatchGames.length - 1));
-  if (next === state.bpFocusIndex && (dx || dy)) return;
+  // Landing back on the top row (index < columns): scroll the main container
+  // cleanly to the very top so the Big Picture hero banner / filter bar comes
+  // fully back into view instead of stopping short. Also fires when Up is
+  // pressed while already parked on the top row.
+  const reachedTopRow = next < cols;
+  if (next === state.bpFocusIndex && (dx || dy)) {
+    if (reachedTopRow) scrollCatalogToTop();
+    return;
+  }
   state.bpFocusIndex = next;
   applyBigPictureFocus();
+  if (reachedTopRow) scrollCatalogToTop();
+}
+
+// Scroll the catalog view container to the absolute top (smooth). Used when
+// controller focus returns to the first row of cards.
+function scrollCatalogToTop() {
+  const scrollEl = $("catalog-view");
+  if (scrollEl) scrollEl.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // Activate the focused card: installed → launch, in-library → launch,

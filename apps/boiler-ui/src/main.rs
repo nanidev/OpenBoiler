@@ -1414,22 +1414,33 @@ fn launch_game(game_id: String) -> Result<(), String> {
     detach_and_track_playtime(child, root, game_id)
 }
 
-/// Detach a spawned game process and record its wall-clock playtime.
+/// Detach a spawned game process and record its wall-clock playtime. Also
+/// tracks the live game count so the native controller poller can pause input
+/// while any game is running (no ghost D-Pad/A clicks into OpenBoiler).
 fn detach_and_track_playtime(
     mut child: std::process::Child,
     root: std::path::PathBuf,
     game_id: String,
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
+    GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();
+        GAME_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         let elapsed = started.elapsed().as_secs();
         if elapsed > 0 {
             let _ = library::add_play_seconds(&root, &game_id, elapsed);
         }
     });
     Ok(())
+}
+
+/// Number of launched game processes currently alive. The UI polls this to
+/// pause controller navigation while a game is running (see gamepad.js).
+#[tauri::command]
+fn game_running_count() -> u32 {
+    GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Persist that a game has launched at least once (drives the one-time
@@ -2158,20 +2169,26 @@ struct GamepadInputState {
     guide: bool,
 }
 
+/// Live count of launched game processes. While > 0 the native XInput poller
+/// stays silent so controller input never leaks into OpenBoiler as ghost clicks.
+static GAME_RUNNING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Spawn the native XInput polling thread (Windows only). A no-op elsewhere —
 /// on Linux/macOS the HTML5 Gamepad API backend in gamepad.js covers every pad.
+/// The main window handle lets the poller pause input while OpenBoiler is
+/// unfocused (e.g. a launched game has focus).
 #[cfg(target_os = "windows")]
-fn spawn_native_gamepad_poller(app: tauri::AppHandle) {
-    std::thread::spawn(move || unsafe { native_gamepad_loop(app) });
+fn spawn_native_gamepad_poller(app: tauri::AppHandle, window: Option<tauri::WebviewWindow>) {
+    std::thread::spawn(move || unsafe { native_gamepad_loop(app, window) });
 }
 
 #[cfg(not(target_os = "windows"))]
-fn spawn_native_gamepad_poller(_app: tauri::AppHandle) {}
+fn spawn_native_gamepad_poller(_app: tauri::AppHandle, _window: Option<tauri::WebviewWindow>) {}
 
 /// ~60 Hz XInput poll loop. Emits `boiler://gamepad-input` whenever any of the
 /// four slots changes state (buttons, sticks past deadzone, connect/disconnect).
 #[cfg(target_os = "windows")]
-unsafe fn native_gamepad_loop(app: tauri::AppHandle) {
+unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::WebviewWindow>) {
     use std::ffi::c_void;
 
     type XInputGetStateFn = unsafe extern "system" fn(u32, *mut c_void) -> u32;
@@ -2261,16 +2278,39 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle) {
                 xinput_get_state(slot, &mut state as *mut XInputState as *mut c_void) == 0;
 
             // Directional inputs: D-pad buttons plus the left stick past deadzone.
+            // XInput's thumbstick Y axis is positive UP (sThumbLY > 0 = pushed up),
+            // matching screen-up focus movement — the opposite sign of most HTML5
+            // Gamepad API pads, so the comparisons must NOT be mirrored here.
             let (up, down, left, right) = if connected {
                 (
-                    state.w_buttons & 0x0001 != 0 || state.s_thumb_ly < -DEADZONE,
-                    state.w_buttons & 0x0002 != 0 || state.s_thumb_ly > DEADZONE,
+                    state.w_buttons & 0x0001 != 0 || state.s_thumb_ly > DEADZONE,
+                    state.w_buttons & 0x0002 != 0 || state.s_thumb_ly < -DEADZONE,
                     state.w_buttons & 0x0004 != 0 || state.s_thumb_lx < -DEADZONE,
                     state.w_buttons & 0x0008 != 0 || state.s_thumb_lx > DEADZONE,
                 )
             } else {
                 (false, false, false, false)
             };
+
+            // Pause controller input while a launched game is running or the
+            // OpenBoiler window is unfocused: playing a game with the same pad
+            // must never send ghost D-Pad/A clicks to OpenBoiler in the background.
+            // The snapshot still tracks live state so inputs held across the
+            // pause do not re-fire as fresh edges when focus returns.
+            let paused = GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) > 0
+                || poll_window
+                    .as_ref()
+                    .map(|w| !w.is_focused().unwrap_or(true))
+                    .unwrap_or(false);
+            if paused {
+                prev[slot as usize] = SlotSnapshot {
+                    connected,
+                    buttons: if connected { state.w_buttons } else { 0 },
+                    dx: left || right,
+                    dy: up || down,
+                };
+                continue;
+            }
 
             let snap = SlotSnapshot {
                 connected,
@@ -2331,8 +2371,9 @@ fn main() {
             }
             // Native XInput poller (~60 Hz, Windows only): makes controllers that
             // were plugged in before launch work immediately despite WebView2's
-            // flaky `gamepadconnected` delivery. No-op on other platforms.
-            spawn_native_gamepad_poller(app.handle().clone());
+            // flaky `gamepadconnected` delivery. No-op on other platforms. The
+            // window handle lets the poller pause while OpenBoiler is unfocused.
+            spawn_native_gamepad_poller(app.handle().clone(), app.get_webview_window("main"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2350,6 +2391,7 @@ fn main() {
             rollback_game,
             launch_game,
             launch_dry_run,
+            game_running_count,
             mark_first_launched,
             host_platform,
             set_big_picture,
