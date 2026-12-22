@@ -12,7 +12,8 @@ const state = {
   installed: [],
   library: [],            // LibraryGame[] with health/profile/prefix/compat
   rows: [],               // unified LibraryRow[] (installed + local imports, with meta)
-  filters: { showHidden: false, favoritesOnly: false, tag: "" },
+  filters: { showHidden: false, favoritesOnly: false, tag: "", collection: "" },
+  collections: [],         // custom Collections / Shelves (localStorage-persisted)
   settings: null,
   selectedGame: null,     // catalog game being viewed in detail
   queue: new Map(),       // gameId -> { bytesDone, bytesTotal } (live progress events)
@@ -178,6 +179,7 @@ function filteredGames() {
     if (!gameMatchesGenre(g, f.genre)) return false;
     // The catalog "★ Favorites" pill mirrors the Library favorites-only filter.
     if (state.filters.favoritesOnly && !metaFor(g.id).favorite) return false;
+    if (state.filters.collection && !inCollection(g.id, state.filters.collection)) return false;
     const bucket = playabilityBucket(g);
     switch (f.playability) {
       case "oneclick": return bucket === "oneclick";
@@ -722,7 +724,100 @@ function passesFilters(gameId) {
   if (meta.hidden && !f.showHidden) return false;
   if (f.favoritesOnly && !meta.favorite) return false;
   if (f.tag && !meta.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
+  if (f.collection && !inCollection(gameId, f.collection)) return false;
   return true;
+}
+
+// ---------- custom Collections / Shelves (localStorage-persisted) ----------
+// User-defined shelves ("Couch Co-op", "Weekend Roguelikes", …) that group any
+// catalog or library game by id. Pure UI-layer state: stored under one versioned
+// localStorage key so it survives restarts without touching backend records.
+
+const COLLECTIONS_KEY = "ogl.collections.v1";
+
+function loadCollections() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(COLLECTIONS_KEY) || "null");
+    if (!parsed || !Array.isArray(parsed.collections)) return [];
+    // Defensive shape repair: only well-formed shelves are kept.
+    return parsed.collections
+      .filter((c) => c && typeof c.id === "string" && typeof c.name === "string")
+      .map((c) => ({ id: c.id, name: c.name, games: Array.isArray(c.games) ? c.games.filter((g) => typeof g === "string") : [] }));
+  } catch (_) { return []; }
+}
+
+function saveCollections() {
+  try { localStorage.setItem(COLLECTIONS_KEY, JSON.stringify({ version: 1, collections: state.collections })); }
+  catch (_) { /* storage blocked/full: shelves stay session-only */ }
+}
+
+function collectionById(id) {
+  return state.collections.find((c) => c.id === id) || null;
+}
+
+function inCollection(gameId, colId) {
+  const c = collectionById(colId);
+  return !!c && c.games.includes(gameId);
+}
+
+function gameCollectionIds(gameId) {
+  return state.collections.filter((c) => c.games.includes(gameId)).map((c) => c.id);
+}
+
+// Create a shelf (case-insensitive duplicate names are rejected). When gameId
+// is given the new shelf starts out holding that game.
+function createCollection(name, gameId = null) {
+  const clean = String(name || "").trim();
+  if (!clean) return null;
+  if (state.collections.some((c) => c.name.toLowerCase() === clean.toLowerCase())) {
+    toast(`Collection "${clean}" already exists`, "error");
+    return null;
+  }
+  const col = { id: "col-" + Date.now().toString(36), name: clean, games: gameId ? [gameId] : [] };
+  state.collections.push(col);
+  saveCollections();
+  renderAll();
+  toast(`Created collection "${clean}"`, "success");
+  return col;
+}
+
+function toggleGameInCollection(gameId, colId) {
+  const col = collectionById(colId);
+  if (!col) return;
+  const i = col.games.indexOf(gameId);
+  if (i >= 0) col.games.splice(i, 1); else col.games.push(gameId);
+  saveCollections();
+}
+
+// Repopulate both Collection filter selects (Catalog + Library), preserving the
+// current selection and dropping ids whose shelf was removed.
+function renderCollectionFilterOptions() {
+  const current = state.filters.collection;
+  if (current && !collectionById(current)) {
+    state.filters.collection = "";
+    syncCollectionSelects();
+  }
+  for (const id of ["collection-filter", "lib-collection-filter"]) {
+    const sel = $(id);
+    if (!sel) continue;
+    sel.innerHTML = '<option value="">All Collections</option>' +
+      state.collections.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+    sel.value = state.filters.collection;
+  }
+}
+
+function syncCollectionSelects() {
+  for (const id of ["collection-filter", "lib-collection-filter"]) {
+    const sel = $(id);
+    if (sel) sel.value = state.filters.collection;
+  }
+}
+
+// Small read-only shelf badges shown on Library rows.
+function collectionChipsFor(gameId) {
+  const cols = state.collections.filter((c) => c.games.includes(gameId));
+  if (!cols.length) return "";
+  return ` · shelves: ${cols.map((c) => escapeHtml(c.name)).join(", ")}`;
 }
 
 function renderTagFilterOptions() {
@@ -782,7 +877,7 @@ function renderLibrary() {
           ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
         </h3>
         <div class="meta">source: ${escapeHtml(r.source_id)} · exec: ${escapeHtml(r.exec)} · blake3: ${escapeHtml((r.blake3 || "").slice(0, 16))}… · compat: ${compatSummary(r)}</div>
-        <div class="meta">${formatPlaytime(meta.play_seconds)}${meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(meta.last_played_unix))}` : ""}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}</div>
+        <div class="meta">${formatPlaytime(meta.play_seconds)}${meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(meta.last_played_unix))}` : ""}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}${collectionChipsFor(r.game_id)}</div>
         ${wine_prefix ? `<div class="meta">prefix: ${escapeHtml(wine_prefix)}</div>` : ""}
         ${(health.issues || []).length ? `<div class="meta" style="color:var(--warn,#e0a030)">${health.issues.map(escapeHtml).join("<br/>")}</div>` : ""}
       </div>
@@ -799,7 +894,7 @@ function renderLibrary() {
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${r.meta.favorite ? "&#9733;" : ""} <span class="pill amber" title="Locally imported">local · ${escapeHtml(r.kind)}</span></h3>
         <div class="meta">${escapeHtml(r.title)} · exec: ${escapeHtml(r.exec_path)}</div>
-        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${r.meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(r.meta.last_played_unix))}` : ""}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}</div>
+        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${r.meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(r.meta.last_played_unix))}` : ""}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}${collectionChipsFor(r.game_id)}</div>
       </div>
       ${libraryActions(r.game_id, `
       <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
@@ -1117,6 +1212,7 @@ function renderSources() {
 }
 
 function renderAll() {
+  renderCollectionFilterOptions();
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   $(`${state.view}-view`).classList.add("active");
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
@@ -1209,6 +1305,16 @@ function openDetail(gameId) {
     ${heroStats}
     <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
     <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+    <div class="collections-row" id="detail-collections">
+      <span class="meta collections-label">Collections:</span>
+      ${state.collections.length
+        ? state.collections.map((c) => `<label class="check-row collection-chip"><input type="checkbox" data-col-toggle="${escapeHtml(c.id)}"${gameCollectionIds(g.id).includes(c.id) ? " checked" : ""} /><span>${escapeHtml(c.name)}</span></label>`).join("")
+        : '<span class="meta">none yet — create your first shelf below</span>'}
+      <span class="collections-create">
+        <input id="detail-new-collection" type="text" placeholder="New collection name…" maxlength="40" aria-label="New collection name" />
+        <button class="btn secondary" id="detail-create-collection" type="button" title="Create a collection and add this game to it">+ Create</button>
+      </span>
+    </div>
     <div style="display:flex;gap:8px;margin-bottom:6px">
       ${g.signature_verified ? '<span class="pill green">&#x2713; Ed25519 signature verified</span>' : ""}
       ${isBundledSeedSource(g.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — provenance shown, no remote signature yet">seed · bundled</span>' : ""}
@@ -1241,6 +1347,25 @@ function openDetail(gameId) {
   const launchBtn = $("detail-launch");
   if (launchBtn) launchBtn.addEventListener("click", () => launchInstalledGame(g.id));
   $("detail-runner-guide").addEventListener("click", openRunnerGuideModal);
+
+  // Collections / Shelves: checkbox chips toggle membership, the inline form
+  // creates a new shelf that starts out holding this game.
+  const sheet = $("detail-panel");
+  sheet.querySelectorAll("[data-col-toggle]").forEach((cb) =>
+    cb.addEventListener("change", () => {
+      toggleGameInCollection(g.id, cb.dataset.colToggle);
+      renderAll();
+      openDetail(g.id); // re-render the sheet so chips reflect the new state
+    }));
+  const newColInput = $("detail-new-collection");
+  const createFromSheet = () => {
+    const col = createCollection(newColInput.value, g.id);
+    if (col) openDetail(g.id);
+  };
+  $("detail-create-collection").addEventListener("click", createFromSheet);
+  newColInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); createFromSheet(); }
+  });
 }
 
 // "Runners & Runtimes Quick Setup Guide" modal: live Detected / Not Installed
@@ -2477,6 +2602,16 @@ $("catalog-favorites-pill").addEventListener("click", () => {
 });
 $("lib-tag-filter").addEventListener("change", (e) => { state.filters.tag = e.target.value; renderLibrary(); });
 
+// Collection filter selects (Catalog + Library) share one filter value so both
+// surfaces always browse the same shelf.
+for (const id of ["collection-filter", "lib-collection-filter"]) {
+  $(id).addEventListener("change", (e) => {
+    state.filters.collection = e.target.value;
+    syncCollectionSelects();
+    renderAll();
+  });
+}
+
 $("local-import-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -2548,6 +2683,9 @@ listen("boiler://download-progress", (event) => {
 });
 
 (async function init() {
+  // Custom Collections / Shelves load synchronously from localStorage so the
+  // first paint already shows shelf chips and filter options.
+  state.collections = loadCollections();
   try { state.isWindows = (await invoke("host_platform")) === "windows"; }
   catch { state.isWindows = /Windows/i.test(navigator.userAgent); }
   // Default the local-import runner to a native .exe on Windows hosts.

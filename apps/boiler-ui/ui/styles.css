@@ -573,6 +573,37 @@ body[data-theme="light"] { background: radial-gradient(circle at 15% -10%, #e8ed
 .check-row:hover { background: var(--panel-2); }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
 
+/* Collections / Shelves row in the Game Detail sheet */
+.collections-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.collections-label { font-weight: 600; }
+.collection-chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 12px 4px 8px;
+  background: var(--panel-2);
+}
+.collections-create { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.collections-create input[type="text"] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 13px;
+  width: 170px;
+}
+.collections-create input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* Library filter + import rows */
 .filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .import-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
