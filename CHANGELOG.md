@@ -2,6 +2,18 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2026-12-22
+
+### Fixed
+- **Repaired external download URLs** for Warfork, Frogatto, Stunt Rally, and Warmux — the "Get Installer" links now resolve to live upstream release assets instead of dead pages.
+- **`openboiler.net` interaction fixes** — cover hover overlay layering no longer clips artwork, audience pill highlight state persists correctly after filtering, and `#top` anchor navigation scrolls smoothly again.
+
+### Changed
+- **Linux SuperTux AppImage and Linux PokerTH promoted to verified 1-click installs** — both targets now carry real digests and pass the full download/verify pipeline instead of being labeled external installers.
+
+### Security
+- **Hardened `verify_seed_links` against empty GitHub `/releases` pages** — transient API responses with zero assets are treated as soft failures for re-checking rather than silently passing or falsely dead-linking entries.
+
 ## [1.2.4] - 2026-12-22
 
 ### Added
@@ -73,6 +85,7 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 - Cross-platform desktop client and headless CLI for discovering, verifying, downloading, and launching games from independent HTTPS repositories.
 - Signed `repo-v1.json` catalogs, digest-checked downloads, atomic installs, and launch dry-run plans.
 
+[1.2.5]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.5
 [1.2.4]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.4
 [1.2.3]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.3
 [1.2.2]: https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.2

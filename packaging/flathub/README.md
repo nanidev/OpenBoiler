@@ -6,7 +6,7 @@ Packaging files for submitting OpenBoiler to [Flathub](https://flathub.org).
 | --- | --- |
 | `net.openboiler.OpenBoiler.yml` | `flatpak-builder` manifest (GNOME 48 runtime + Rust SDK extension) |
 | `net.openboiler.OpenBoiler.desktop` | XDG desktop entry (`Exec=boiler-ui`, `MimeType=x-scheme-handler/boiler;`) |
-| `net.openboiler.OpenBoiler.metainfo.xml` | AppStream metadata (release 1.2.4) |
+| `net.openboiler.OpenBoiler.metainfo.xml` | AppStream metadata (release 1.2.5) |
 | `cargo-sources.json` | Vendored crate sources for offline builds (generated, committed) |
 | `128x128.png`, `256x256.png` | Refreshed app icons installed into `hicolor` |
 

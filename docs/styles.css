@@ -61,6 +61,9 @@ a { color: var(--accent); }
   padding: 7px 11px; border-radius: 8px;
 }
 .nav-links a:hover, .nav-links a:focus-visible { background: var(--panel-2); color: var(--text); }
+/* Audience nav links: muted by default, full opacity when the section is active. */
+.nav-links a[href="#for-players"], .nav-links a[href="#for-developers"] { opacity: 0.55; transition: opacity 180ms ease; }
+.nav-links a.is-active { opacity: 1; color: var(--text); background: var(--panel-2); }
 .nav-ctas { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ============================== Buttons ================================= */

@@ -519,11 +519,84 @@ document.addEventListener("DOMContentLoaded", () => {
   wireConfig();
   initDemoWindow();
   initAudienceSwitcher();
+  initNavSectionHighlight();
   initInviteBuilder();
   initQuickstartTabs();
   initCopyButtons();
   initBackToTop();
 });
+
+// ============================================================================
+// Sticky nav section highlight: the "For Players" / "For Developers" links
+// mirror the audience switcher. Clicking either link (or scrolling into its
+// section) toggles .is-active + aria-current="page" so exactly one of the two
+// is highlighted; scrolling elsewhere clears both back to muted.
+// ============================================================================
+function initNavSectionHighlight() {
+  const links = $$('.nav-links a[href="#for-players"], .nav-links a[href="#for-developers"]');
+  if (!links.length) return;
+
+  function sectionFor(link) {
+    return document.querySelector(link.getAttribute("href"));
+  }
+
+  function setActive(name) {
+    for (const link of links) {
+      const on = name !== null && link.getAttribute("href") === "#" + name;
+      link.classList.toggle("is-active", on);
+      if (on) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  // Clicking a nav link switches the highlight immediately and keeps the
+  // audience switcher in sync with the section we are heading to.
+  for (const link of links) {
+    link.addEventListener("click", () => {
+      const name = link.getAttribute("href") === "#for-players" ? "gamers" : "devs";
+      setActive(name);
+      document.body.dataset.audience = name;
+      for (const p of $$(".toggle-pill")) {
+        const on = p.dataset.audience === name;
+        p.classList.toggle("active", on);
+        p.setAttribute("aria-pressed", String(on));
+      }
+    });
+  }
+
+  // Scroll-driven sync: whichever audience section is currently under the
+  // sticky header owns the highlight; none visible clears both links.
+  const sections = [sectionFor(links[0]), sectionFor(links[1])].filter(Boolean);
+  if (!sections.length || !("IntersectionObserver" in window)) return;
+
+  function syncFromScroll() {
+    let current = null;
+    for (const link of links) {
+      const section = sectionFor(link);
+      if (!section) continue;
+      const rect = section.getBoundingClientRect();
+      // A section counts as "current" while it overlaps the viewport below
+      // the sticky header.
+      if (rect.bottom > 80 && rect.top < window.innerHeight - 80) {
+        current = link.getAttribute("href").slice(1);
+        break;
+      }
+    }
+    setActive(current);
+  }
+
+  let ticking = false;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => { syncFromScroll(); ticking = false; });
+    },
+    { passive: true }
+  );
+  syncFromScroll();
+}
 
 // ============================================================================
 // Back to top: #top lives on <body> (the sticky header's id would make the

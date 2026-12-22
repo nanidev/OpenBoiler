@@ -42,6 +42,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.5" date="2026-12-22">
+      <description>
+        <p>
+          Repaired external download URLs for Warfork, Frogatto, Stunt
+          Rally, and Warmux; promoted the Linux SuperTux AppImage and
+          Linux PokerTH to verified 1-click installs; hardened seed-link
+          verification against empty GitHub releases pages; fixed
+          openboiler.net cover hover layering, audience pill highlight
+          state, and #top smooth scrolling.
+        </p>
+      </description>
+    </release>
     <release version="1.2.4" date="2026-12-22">
       <description>
         <p>
