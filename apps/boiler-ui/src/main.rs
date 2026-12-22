@@ -1891,6 +1891,50 @@ fn generate_desktop_entry(
     }))
 }
 
+/// Create a native desktop shortcut (Windows .lnk / Linux .desktop / macOS
+/// command launcher) for a library entry and return the written path.
+#[tauri::command]
+fn create_desktop_shortcut(game_id: String) -> Result<String, String> {
+    let root = effective_games_root();
+    let rows = library::list_library(&root).map_err(|e| e.to_string())?;
+    let row = rows
+        .into_iter()
+        .find(|r| match &r.source {
+            library::LibrarySource::Installed(rec) => rec.game_id == game_id,
+            library::LibrarySource::Local(e) => e.game_id == game_id,
+        })
+        .ok_or_else(|| format!("game '{game_id}' not found in the library"))?;
+
+    let (title, exec_path, args, work_dir) = match &row.source {
+        library::LibrarySource::Installed(rec) => {
+            let dir = root.join(&rec.game_id);
+            let wd = if dir.is_dir() { Some(dir) } else { None };
+            (
+                rec.game_id.clone(),
+                std::path::PathBuf::from(&rec.exec),
+                rec.args.clone(),
+                wd,
+            )
+        }
+        library::LibrarySource::Local(e) => {
+            let exec = std::path::PathBuf::from(&e.exec_path);
+            let wd = exec.parent().map(|p| p.to_path_buf());
+            (e.title.clone(), exec, e.args.clone(), wd)
+        }
+    };
+
+    let spec = desktop::ShortcutSpec {
+        game_id: &game_id,
+        title: &title,
+        exec_path: &exec_path,
+        args: &args,
+        work_dir: work_dir.as_deref(),
+    };
+    desktop::create_desktop_shortcut(&spec)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
 /// Compare installed games against each enabled source's verified manifest.
 #[tauri::command]
 fn check_updates() -> Result<serde_json::Value, String> {
@@ -2483,6 +2527,7 @@ fn main() {
             export_save_snapshot,
             import_save_snapshot,
             generate_desktop_entry,
+            create_desktop_shortcut,
             upsert_source,
             delete_source,
             set_source_enabled,

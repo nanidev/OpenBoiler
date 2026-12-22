@@ -936,12 +936,53 @@ function libraryActions(gameId, extraButtons) {
       <button class="btn secondary" data-desktop="${escapeHtml(gameId)}" title="Generate .desktop shortcut">Shortcut</button>`;
 }
 
+// ---------- Library summary ribbon (installed count / disk / playtime) ----------
+
+const libDiskCache = new Map(); // gameId -> total bytes (game dir + prefix + shader cache)
+let libDiskToken = 0;           // guards against out-of-order async disk reports
+
+function renderLibrarySummary(installedVisible, localRows) {
+  const bar = $("library-summary");
+  if (!bar) return;
+  const total = installedVisible.length + localRows.length;
+  bar.classList.toggle("hidden", total === 0);
+  if (total === 0) return;
+  let playSeconds = 0;
+  for (const { record } of installedVisible) playSeconds += metaFor(record.game_id).play_seconds || 0;
+  for (const r of localRows) playSeconds += r.meta.play_seconds || 0;
+  $("lib-sum-games").textContent = `${total} game${total === 1 ? "" : "s"}`;
+  $("lib-sum-playtime").textContent = playSeconds > 0
+    ? `⏱ ${formatPlaytimeShort(playSeconds)} played`
+    : "⏱ no playtime yet";
+  refreshLibraryDiskSummary(installedVisible);
+}
+
+async function refreshLibraryDiskSummary(installedVisible) {
+  const pill = $("lib-sum-disk");
+  if (!pill) return;
+  const token = ++libDiskToken;
+  const ids = installedVisible.map(({ record }) => record.game_id);
+  let bytes = 0;
+  for (const id of ids) {
+    if (libDiskCache.has(id)) { bytes += libDiskCache.get(id); continue; }
+    try {
+      const usage = await invoke("disk_usage", { gameId: id });
+      const b = (usage.game_dir_bytes || 0) + (usage.prefix_bytes || 0) + (usage.shader_cache_bytes || 0);
+      libDiskCache.set(id, b);
+      bytes += b;
+    } catch (_) { /* disk usage unavailable for this game; skip */ }
+  }
+  if (token !== libDiskToken) return; // a newer render superseded this pass
+  pill.textContent = ids.length > 0 ? `💾 ${formatBytes(bytes)} on disk` : "💾 measuring…";
+}
+
 function renderLibrary() {
   const list = $("library-list");
   renderTagFilterOptions();
   const installedVisible = state.library.filter(({ record }) => passesFilters(record.game_id));
   const localRows = state.rows.filter((r) => r.entry_kind === "local" && passesFilters(r.game_id));
   $("library-empty").classList.toggle("hidden", installedVisible.length + localRows.length > 0);
+  renderLibrarySummary(installedVisible, localRows);
   list.innerHTML = [
     ...installedVisible.map(({ record: r, health, profile, wine_prefix }) => {
       const meta = metaFor(r.game_id);
@@ -1568,6 +1609,7 @@ async function openConfigure(gameId) {
       <div class="meta">${formatPlaytime(meta.play_seconds)}</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;">
         <button class="btn secondary" type="button" id="cfg-play-15">+15 min playtime</button>
+        <button class="btn secondary" type="button" id="cfg-desktop-shortcut" title="Writes a native launcher to your Desktop (.lnk on Windows, .desktop on Linux, .command on macOS)">Create Desktop Shortcut</button>
         <button class="btn secondary" type="button" id="cfg-desktop">Generate .desktop shortcut</button>
       </div>
 
@@ -1689,6 +1731,12 @@ async function openConfigure(gameId) {
     try {
       const info = await invoke("generate_desktop_entry", { gameId, destDir: null });
       toast(`Shortcut written to ${info.path} · deep link ${info.deep_link}`, "success");
+    } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-desktop-shortcut").addEventListener("click", async () => {
+    try {
+      const path = await invoke("create_desktop_shortcut", { gameId });
+      toast(`Desktop shortcut created: ${path}`, "success");
     } catch (err) { toast(String(err), "error"); }
   });
 }
@@ -1906,6 +1954,8 @@ async function refreshCatalogs() {
 }
 
 async function refreshInstalled() {
+  // Install/uninstall changes disk footprint, so the summary cache is stale.
+  libDiskCache.clear();
   try { state.installed = await invoke("list_installed") || []; }
   catch { state.installed = []; }
   try { state.library = await invoke("library") || []; }
@@ -2665,6 +2715,28 @@ $("add-scan-toggle").addEventListener("click", () => {
   const drawer = $("add-scan-drawer");
   const open = drawer.classList.toggle("hidden");
   $("add-scan-toggle").setAttribute("aria-expanded", String(!open));
+});
+
+// Library summary ribbon: "Check All for Updates" sweeps every enabled source.
+$("lib-check-updates")?.addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget;
+  btn.disabled = true;
+  try {
+    const results = await invoke("check_updates") || [];
+    const updates = results.filter((r) => r.game_id);
+    const errors = results.filter((r) => r.error);
+    if (updates.length === 0 && errors.length === 0) toast("All installed games are up to date", "success");
+    else if (updates.length > 0) {
+      pushBanner({
+        kind: "source-error",
+        title: `${updates.length} update${updates.length === 1 ? "" : "s"} available`,
+        body: updates.map((u) => `${u.game_id}: v${u.installed_version} → v${u.latest_version}`).join("\n"),
+        remediation: "Reinstall the game from the Catalog to update it.",
+      });
+    }
+    for (const e of errors.slice(0, 3)) toast(`Update check failed for ${e.source_id}: ${e.error}`, "error");
+  } catch (err) { toast(String(err), "error"); }
+  finally { btn.disabled = false; }
 });
 
 // Empty-library state shortcuts: jump to the Catalog, or open the scan drawer.
