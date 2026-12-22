@@ -878,6 +878,33 @@ body.big-picture { font-size: 17px; }
   padding: 12px 22px;
 }
 .bp-hero-btn .glyph-key { font-family: inherit; }
+/* Pill row under the hero title: version / source / license / controller /
+   playtime-status badges. Wraps cleanly at 720p and 1080p widths. */
+.bp-hero-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; }
+
+/* Big Picture quick filter ribbon: large, high-contrast 10-foot pills (All /
+   Installed / Favorites / Controller Friendly / 1-Click Install). Focus ring is
+   purely box-shadow so moving between pills never shifts the layout. */
+#bp-filter-ribbon {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+}
+.bp-filter-pill {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.bp-filter-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bp-filter-pill.bp-focus,
+.big-picture .bp-filter-pill.bp-focus {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 32px rgba(78, 168, 222, 0.5);
+  position: relative;
+  z-index: 5;
+}
 
 /* Persistent bottom controller glyph bar (Big Picture only). */
 #bp-glyphbar {
@@ -902,6 +929,7 @@ body.big-picture { font-size: 17px; }
 #bp-glyphbar .glyph-key { color: var(--text); font-weight: 700; }
 #bp-glyphbar .glyph-a { color: var(--green); }
 #bp-glyphbar .glyph-b { color: var(--red); }
+#bp-glyphbar .glyph-x { color: var(--accent); }
 #bp-glyphbar .glyph-y { color: var(--amber); }
 #bp-glyphbar .vendor { opacity: 0.7; font-style: italic; }
 
@@ -911,6 +939,17 @@ body.big-picture { font-size: 17px; }
 body.big-picture .view {
   padding-bottom: 72px;
   scroll-padding-bottom: 80px;
+}
+
+/* Scroll ergonomics: every focusable card / button in Big Picture Mode keeps a
+   generous bottom margin when `scrollIntoView` lands on it, so the fixed glyph
+   bar can never cover a focused card or action pill. Reduced-motion users get
+   instant jumps (see uiScrollBehavior in app.js); this is layout-only. */
+.big-picture .card,
+.big-picture .row,
+.big-picture .btn,
+.big-picture #bp-filter-ribbon .pill {
+  scroll-margin-bottom: 96px;
 }
 
 /* Big Picture Quick Overlay (Start / Guide or Esc). */

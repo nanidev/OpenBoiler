@@ -151,19 +151,24 @@
       const rect = focused.getBoundingClientRect();
       if (rect.bottom > window.innerHeight - NAV_EDGE_MARGIN * 4 ||
           rect.top < NAV_EDGE_MARGIN) {
-        focused.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        // Honor prefers-reduced-motion via app.js's shared helper.
+        let behavior = "smooth";
+        try { if (typeof window.uiScrollBehavior === "function") behavior = window.uiScrollBehavior(); } catch (_) {}
+        focused.scrollIntoView({ block: "nearest", behavior });
       }
     }
   }
 
-  // X-button favorite toggle for the focused catalog card. Resolves through
-  // app.js helpers so it works in both desktop and Big Picture modes.
+  // X-button favorite toggle for the focused catalog card. Delegates to app.js's
+  // shared `toggleFavoriteGame` so the hero [X] pill and controller X button can
+  // never drift apart; works in both desktop and Big Picture modes.
   async function toggleFavoriteBpFocus() {
     const s = app().state;
     if (!s || s.view !== "catalog") return;
     // bpFocusedGame() is the app's own accessor for the focused catalog card.
     const g = window.bpFocusedGame ? window.bpFocusedGame() : null;
     if (!g) return;
+    if (typeof window.toggleFavoriteGame === "function") { await window.toggleFavoriteGame(g.id); return; }
     try {
       const meta = window.metaFor(g.id);
       await window.__TAURI__.core.invoke("set_favorite", { gameId: g.id, favorite: !meta.favorite });
@@ -244,6 +249,14 @@
     if (pressed("lb")) { app().cycleBpView(-1); return; }
     if (pressed("rb")) { app().cycleBpView(1); return; }
 
+    // --- LT / RT cycle the Big Picture quick filter ribbon (catalog only), so
+    //     couch users can narrow down games without ever touching the ribbon's
+    //     D-Pad Up entry point.
+    if (s.view === "catalog" && typeof app().cycleBpFilter === "function") {
+      if (pressed("lt")) { app().cycleBpFilter(-1); return; }
+      if (pressed("rt")) { app().cycleBpFilter(1); return; }
+    }
+
     // --- X toggles favorite on the focused catalog card (both modes), with a
     //     toast confirming the new state.
     if (pressed("x")) { toggleFavoriteBpFocus(); return; }
@@ -299,7 +312,8 @@
       (name) => ({
         up: jp(DPAD.UP), down: jp(DPAD.DOWN), left: jp(DPAD.LEFT), right: jp(DPAD.RIGHT),
         a: jp(BTN.A), b: jp(BTN.B), x: jp(BTN.X), y: jp(BTN.Y),
-        lb: jp(BTN.LB), rb: jp(BTN.RB), back: jp(BTN.BACK), start: jp(BTN.START),
+        lb: jp(BTN.LB), rb: jp(BTN.RB), lt: jp(BTN.LT), rt: jp(BTN.RT),
+        back: jp(BTN.BACK), start: jp(BTN.START),
         guide: jp(BTN.GUIDE) || jp(BTN.GUIDE_ALT),
       }[name]),
       dx, dy,
@@ -322,7 +336,8 @@
     prevNative = {
       up: !!p.up, down: !!p.down, left: !!p.left, right: !!p.right,
       a: !!p.a, b: !!p.b, x: !!p.x, y: !!p.y,
-      lb: !!p.lb, rb: !!p.rb, back: !!p.back, start: !!p.start, guide: !!p.guide,
+      lb: !!p.lb, rb: !!p.rb, lt: !!p.lt, rt: !!p.rt,
+      back: !!p.back, start: !!p.start, guide: !!p.guide,
     };
 
     let dx = 0, dy = 0;

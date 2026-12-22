@@ -31,6 +31,8 @@ const state = {
   runnerCaps: null,       // RunnerCapability[] from the backend (Settings guide + badges)
   bigPicture: false,      // Steam-style 10-foot couch layout (F11 / topbar button / --big-picture)
   bpFocusIndex: 0,        // focused card index while Big Picture mode is active
+  bpRibbonFocus: false,   // focus sits on the Big Picture quick filter ribbon (D-Pad Up from top row)
+  bpRibbonIndex: 0,       // focused pill index inside the ribbon
   gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
   gameRunning: false,     // a launched game process is alive; pauses controller input (gamepad.js)
 };
@@ -204,11 +206,10 @@ function filteredGames() {
   return games;
 }
 
-// Live counts for the playability pills (computed over the query+genre-filtered
-// set so pill numbers stay consistent with what the user is looking at).
-function renderPlayabilityPills() {
-  const box = $("playability-pills");
-  if (!box) return;
+// Live counts for the playability pills AND the Big Picture quick filter ribbon
+// (computed over the query+genre-filtered set so pill numbers stay consistent
+// with what the user is looking at).
+function catalogPillCounts() {
   const f = state.catalogFilter;
   const q = state.query.trim().toLowerCase();
   const base = allGames().filter((g) => {
@@ -216,7 +217,7 @@ function renderPlayabilityPills() {
       .join(" ").toLowerCase().includes(q)) return false;
     return gameMatchesGenre(g, f.genre);
   });
-  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0 };
+  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0, favorites: 0 };
   for (const g of base) {
     const b = playabilityBucket(g);
     if (b === "oneclick") { counts.oneclick++; counts.playable++; }
@@ -224,7 +225,16 @@ function renderPlayabilityPills() {
     else if (b === "external") counts.external++;
     else if (b === "installed") counts.installed++;
     if (g.controller_support === "full" || g.controller_support === "partial") counts.controller++;
+    if (metaFor(g.id).favorite) counts.favorites++;
   }
+  return counts;
+}
+
+function renderPlayabilityPills() {
+  const box = $("playability-pills");
+  if (!box) return;
+  const f = state.catalogFilter;
+  const counts = catalogPillCounts();
   const pills = [
     ["all", `All (${counts.all})`],
     ["oneclick", `1-Click Install (${counts.oneclick})`],
@@ -241,6 +251,72 @@ function renderPlayabilityPills() {
       state.catalogFilter.playability = btn.dataset.playfilter;
       renderCatalog();
     }));
+}
+
+// ---------- Big Picture quick filter ribbon (10-foot, controller-first) ----------
+// Large high-contrast pills mirroring the desktop playability filters so couch /
+// handheld users never need a mouse or keyboard to narrow down games. Reachable
+// with D-Pad Up from the top card row; [LT / RT] cycle through them directly.
+
+const BP_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "installed", label: "Installed" },
+  { key: "favorites", label: "Favorites" },
+  { key: "controller", label: "Controller Friendly" },
+  { key: "oneclick", label: "1-Click Install" },
+];
+
+// The ribbon's active pill derives from the shared catalog filter state, so the
+// desktop pills / Library favorites checkbox and the ribbon never disagree.
+function bpFilterKey() {
+  const f = state.catalogFilter;
+  if (state.filters.favoritesOnly) return "favorites";
+  if (f.playability === "installed" || f.playability === "controller" || f.playability === "oneclick") {
+    return f.playability;
+  }
+  return "all";
+}
+
+function applyBpFilter(key) {
+  state.filters.favoritesOnly = key === "favorites";
+  state.catalogFilter.playability = key === "favorites" ? "all" : key;
+  state.bpFocusIndex = 0;
+  renderCatalog();
+}
+
+// [LT / RT] trigger cycling through the ribbon pills (wraps around).
+function cycleBpFilter(dir) {
+  const keys = BP_FILTERS.map((f) => f.key);
+  const i = Math.max(0, keys.indexOf(bpFilterKey()));
+  applyBpFilter(keys[(i + dir + keys.length) % keys.length]);
+}
+
+function renderBpFilterRibbon() {
+  const ribbon = $("bp-filter-ribbon");
+  if (!ribbon) return;
+  // Ribbon lives only in Big Picture Mode's catalog view.
+  if (!state.bigPicture || state.view !== "catalog") {
+    ribbon.classList.add("hidden");
+    ribbon.innerHTML = "";
+    return;
+  }
+  const counts = catalogPillCounts();
+  const activeKey = bpFilterKey();
+  ribbon.innerHTML = BP_FILTERS.map((f, i) => {
+    const count = f.key === "all" ? counts.all : counts[f.key] ?? 0;
+    const cls = [
+      "pill", "bp-filter-pill",
+      activeKey === f.key ? "active" : "",
+      state.bpRibbonFocus && state.bpRibbonIndex === i ? "bp-focus" : "",
+    ].filter(Boolean).join(" ");
+    return `<button type="button" class="${cls}" data-bp-filter="${f.key}">${escapeHtml(f.label)} (${count})</button>`;
+  }).join("");
+  ribbon.querySelectorAll("[data-bp-filter]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.bpRibbonFocus = false;
+      applyBpFilter(btn.dataset.bpFilter);
+    }));
+  ribbon.classList.remove("hidden");
 }
 
 function isInstalled(gameId) {
@@ -1962,6 +2038,9 @@ function renderSelfCheck(rows) {
 
 function switchView(view) {
   state.view = view;
+  // The quick filter ribbon only exists in the catalog: leaving it always drops
+  // ribbon focus so card navigation resumes immediately.
+  if (view !== "catalog") state.bpRibbonFocus = false;
   renderAll();
 }
 
@@ -1984,6 +2063,14 @@ function bpFocusedGame() {
   return catalogBatchGames[state.bpFocusIndex] || null;
 }
 
+// Scroll behavior honoring the user's reduced-motion preference: smooth focus
+// scrolling for everyone else, instant jumps when `prefers-reduced-motion` is on.
+function uiScrollBehavior() {
+  try {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  } catch (_) { return "smooth"; }
+}
+
 // High-contrast focus ring on the active card + hero banner refresh. Called
 // after every catalog render and whenever controller/keyboard focus moves.
 function applyBigPictureFocus() {
@@ -1992,17 +2079,23 @@ function applyBigPictureFocus() {
   const cards = [...grid.querySelectorAll("[data-game]")];
   // The glowing focus ring shows in Big Picture Mode always, and in normal
   // desktop mode as soon as a controller is detected so D-Pad navigation is
-  // visibly tracked on the grid.
-  const showRing = state.bigPicture || state.gamepadActive;
+  // visibly tracked on the grid. While the quick filter ribbon holds focus the
+  // card ring steps aside so exactly one surface is ever highlighted.
+  const showRing = (state.bigPicture || state.gamepadActive) && !state.bpRibbonFocus;
   cards.forEach((el, i) => el.classList.toggle("bp-focus", showRing && i === state.bpFocusIndex));
   const focused = cards[state.bpFocusIndex];
   if (focused && showRing) {
-    focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
     // Nearing the bottom of the rendered list: pull the next batch in early so
     // controller navigation never hits an unrendered gap.
     if (catalogBatchIndex < catalogBatchGames.length && state.bpFocusIndex >= cards.length - 4) {
       scheduleCatalogBatches(catalogRenderToken);
     }
+  }
+  renderBpFilterRibbon();
+  if (state.bpRibbonFocus) {
+    const pill = $("bp-filter-ribbon")?.querySelectorAll("[data-bp-filter]")[state.bpRibbonIndex];
+    if (pill) pill.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
   }
   renderBigPictureHero();
 }
@@ -2025,24 +2118,62 @@ function renderBigPictureHero() {
        <img class="bp-hero-art" src="${coverSrc}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
     : fallbackCoverSvg(g);
   const launchable = isInstalled(g.id) || isInLibrary(g.id);
+  // License pill from the owning source's provenance metadata (optional field).
+  const src = state.sources.find((s) => s.source_id === g.source_id);
+  const licensePill = src && src.license ? `<span class="pill" title="License declared by the feed">&#x2696; ${escapeHtml(src.license)}</span>` : "";
+  // Controller-support pill: full / partial / none metadata from the manifest.
+  const controllerPill = g.controller_support === "full"
+    ? '<span class="pill green" title="Full controller support declared">&#x1F3AE; controller friendly</span>'
+    : g.controller_support === "partial"
+      ? '<span class="pill amber" title="Playable with a controller; some menus may need keyboard/mouse">&#x1F3AE; partial controller</span>'
+      : "";
+  // Playtime / status badge: installed state plus recorded play history.
+  const meta = metaFor(g.id);
+  const playtime = formatPlaytimeShort(meta.play_seconds);
+  const statusPill = isInstalled(g.id)
+    ? '<span class="pill green" title="Installed and ready to play">&#x2713; installed</span>'
+    : isInLibrary(g.id)
+      ? '<span class="pill green" title="In your local library">&#x2713; in library</span>'
+      : '<span class="pill" title="Not installed yet">not installed</span>';
+  const playPill = playtime
+    ? `<span class="pill amber" title="Recorded playtime">&#x23F1; ${escapeHtml(playtime)}</span>`
+    : "";
   hero.innerHTML = `
     <div class="bp-hero-inner">
       ${art}
       <div class="bp-hero-info">
         <h1>${escapeHtml(g.title)}</h1>
-        <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}${g.controller_support === "full" ? " · &#x1F3AE; controller friendly" : ""}</div>
+        <div class="bp-hero-pills">
+          <span class="pill" title="Catalog version">v${escapeHtml(g.version)}</span>
+          <span class="pill" title="Feed source">${escapeHtml(g.source_id)}</span>
+          ${licensePill}${controllerPill}${statusPill}${playPill}
+        </div>
         <div>${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
         <div class="bp-hero-actions">
           <button type="button" class="btn bp-hero-btn" data-bp-hero="activate"><b class="glyph-key glyph-a">[A]</b> ${launchable ? "Play" : "Install"}</button>
+          <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="favorite"><b class="glyph-key glyph-x">[X]</b> ${meta.favorite ? "Unfavorite" : "Favorite"}</button>
           <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="details"><b class="glyph-key glyph-y">[Y]</b> Details</button>
         </div>
       </div>
     </div>`;
   hero.querySelectorAll("[data-bp-hero]").forEach((btn) => btn.addEventListener("click", () => {
     if (btn.dataset.bpHero === "activate") activateBpFocus();
+    else if (btn.dataset.bpHero === "favorite") toggleFavoriteGame(g.id);
     else detailsBpFocus();
   }));
   hero.classList.remove("hidden");
+}
+
+// Shared favorite toggle used by the hero [X] pill, the controller X button and
+// any other surface: flips the flag, refreshes library state, re-renders.
+async function toggleFavoriteGame(gameId) {
+  const meta = metaFor(gameId);
+  try {
+    await invoke("set_favorite", { gameId, favorite: !meta.favorite });
+    await refreshInstalled();
+    renderAll();
+    toast(meta.favorite ? `Removed ${gameId} from favorites` : `Added ${gameId} to favorites`, "success");
+  } catch (_) { /* backend unavailable (plain browser dev) */ }
 }
 
 // Persistent bottom controller glyph bar. Glyphs adapt to the connected pad
@@ -2059,6 +2190,7 @@ function renderGlyphBar() {
     <span class="glyph"><b class="glyph-key glyph-b">[${escapeHtml(g.b)}]</b> Back</span>
     <span class="glyph"><b class="glyph-key glyph-y">[${escapeHtml(g.y)}]</b> Details</span>
     <span class="glyph"><b class="glyph-key">[LB / RB]</b> Switch View</span>
+    <span class="glyph"><b class="glyph-key">[LT / RT]</b> Filter Games</span>
     <span class="glyph"><b class="glyph-key">[Select / Guide]</b> Toggle Big Picture</span>
     <span class="glyph"><b class="glyph-key">[Start]</b> Menu</span>
     ${g.vendor ? `<span class="glyph vendor" title="${escapeHtml(g.vendor)}">${escapeHtml(g.vendor)}</span>` : ""}`;
@@ -2080,8 +2212,10 @@ async function setBigPicture(on, syncNative = true) {
   }
   closeQuickOverlay();
   // Fresh Big Picture session: park the focus ring on the first visible card so
-  // D-Pad / stick input moves visibly from the very first press.
-  if (entering) state.bpFocusIndex = 0;
+  // D-Pad / stick input moves visibly from the very first press. Leaving BP mode
+  // also drops any ribbon focus so desktop navigation starts clean.
+  if (entering) { state.bpFocusIndex = 0; state.bpRibbonFocus = false; state.bpRibbonIndex = 0; }
+  if (!on) state.bpRibbonFocus = false;
   if (state.view !== "catalog") switchView("catalog"); else renderCatalog();
 }
 
@@ -2127,8 +2261,26 @@ function cycleBpView(dir) {
 // Keyboard/controller focus movement inside the catalog grid (2D spatial nav).
 // Works in BOTH normal desktop mode and Big Picture Mode: any detected
 // controller can drive card navigation without entering Big Picture first.
+// In Big Picture Mode, Up from the top card row moves focus onto the quick
+// filter ribbon; Left/Right then walk the pills and Down drops back to cards.
 function moveBpFocus(dx, dy) {
   if (state.view !== "catalog") return;
+
+  // --- Quick filter ribbon holds focus: horizontal pill walking + drop down.
+  if (state.bpRibbonFocus) {
+    const count = BP_FILTERS.length;
+    if (dy > 0 || (dx === 0 && dy === 0)) {
+      state.bpRibbonFocus = false;
+      state.bpFocusIndex = 0;
+      applyBigPictureFocus();
+      return;
+    }
+    if (dy < 0) return; // already at the top of the UI
+    state.bpRibbonIndex = (state.bpRibbonIndex + dx + count) % count;
+    applyBigPictureFocus();
+    return;
+  }
+
   const grid = $("catalog-grid");
   const cards = [...grid.querySelectorAll("[data-game]")];
   if (!cards.length) return;
@@ -2142,12 +2294,17 @@ function moveBpFocus(dx, dy) {
   let next = state.bpFocusIndex + dx + dy * cols;
   next = Math.max(0, Math.min(next, catalogBatchGames.length - 1));
   // Landing back on the top row (index < columns): scroll the main container
-  // cleanly to the very top so the Big Picture hero banner / filter bar comes
+  // cleanly to the very top so the Big Picture hero banner / filter ribbon comes
   // fully back into view instead of stopping short. Also fires when Up is
   // pressed while already parked on the top row.
   const reachedTopRow = next < cols;
   if (next === state.bpFocusIndex && (dx || dy)) {
-    if (reachedTopRow) scrollCatalogToTop();
+    // Big Picture: another Up press from the top row climbs onto the quick
+    // filter ribbon so couch users can reach it without a mouse.
+    if (reachedTopRow) {
+      if (state.bigPicture) enterBpRibbon();
+      else scrollCatalogToTop();
+    }
     return;
   }
   state.bpFocusIndex = next;
@@ -2155,11 +2312,22 @@ function moveBpFocus(dx, dy) {
   if (reachedTopRow) scrollCatalogToTop();
 }
 
-// Scroll the catalog view container to the absolute top (smooth). Used when
-// controller focus returns to the first row of cards.
+// Move focus from the top card row onto the Big Picture quick filter ribbon.
+function enterBpRibbon() {
+  state.bpRibbonFocus = true;
+  // Park the ring on the currently active pill so it never lands on a random one.
+  const keys = BP_FILTERS.map((f) => f.key);
+  const i = keys.indexOf(bpFilterKey());
+  state.bpRibbonIndex = Math.max(0, i);
+  applyBigPictureFocus();
+  scrollCatalogToTop();
+}
+
+// Scroll the catalog view container to the absolute top. Used when controller
+// focus returns to the first row of cards or climbs onto the filter ribbon.
 function scrollCatalogToTop() {
   const scrollEl = $("catalog-view");
-  if (scrollEl) scrollEl.scrollTo({ top: 0, behavior: "smooth" });
+  if (scrollEl) scrollEl.scrollTo({ top: 0, behavior: uiScrollBehavior() });
 }
 
 // Activate the focused card: installed → launch, in-library → launch,

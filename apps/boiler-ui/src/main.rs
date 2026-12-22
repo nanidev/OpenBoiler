@@ -2207,6 +2207,8 @@ struct GamepadInputState {
     y: bool,
     lb: bool,
     rb: bool,
+    lt: bool,
+    rt: bool,
     back: bool,
     start: bool,
     guide: bool,
@@ -2265,6 +2267,10 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
     // Thumbstick deadzone matching the HTML5 backend in gamepad.js.
     const DEADZONE: i16 = (0.35 * i16::MAX as f32) as i16;
 
+    // Analog trigger press threshold (XInput triggers are 0..=255). Past this
+    // the trigger counts as pressed for the [LT / RT] Big Picture filter cycle.
+    const TRIGGER_PRESSED: u8 = 30;
+
     #[link(name = "kernel32")]
     extern "system" {
         fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
@@ -2311,6 +2317,8 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
         buttons: u16,
         dx: bool,
         dy: bool,
+        lt: bool,
+        rt: bool,
     }
 
     let mut prev = [SlotSnapshot::default(); 4];
@@ -2345,12 +2353,24 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
                     .as_ref()
                     .map(|w| !w.is_focused().unwrap_or(true))
                     .unwrap_or(false);
+            // Analog triggers past the press threshold ([LT / RT] filter cycle).
+            let (lt, rt) = if connected {
+                (
+                    state.b_left_trigger >= TRIGGER_PRESSED,
+                    state.b_right_trigger >= TRIGGER_PRESSED,
+                )
+            } else {
+                (false, false)
+            };
+
             if paused {
                 prev[slot as usize] = SlotSnapshot {
                     connected,
                     buttons: if connected { state.w_buttons } else { 0 },
                     dx: left || right,
                     dy: up || down,
+                    lt,
+                    rt,
                 };
                 continue;
             }
@@ -2360,6 +2380,8 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
                 buttons: if connected { state.w_buttons } else { 0 },
                 dx: left || right,
                 dy: up || down,
+                lt,
+                rt,
             };
             if snap == prev[slot as usize] {
                 continue; // no change in this slot: stay quiet until something moves.
@@ -2379,6 +2401,8 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
                 y: connected && state.w_buttons & BTN_Y != 0,
                 lb: connected && state.w_buttons & BTN_LB != 0,
                 rb: connected && state.w_buttons & BTN_RB != 0,
+                lt,
+                rt,
                 back: connected && state.w_buttons & BTN_BACK != 0,
                 start: connected && state.w_buttons & BTN_START != 0,
                 guide: connected && state.w_buttons & BTN_GUIDE != 0,
