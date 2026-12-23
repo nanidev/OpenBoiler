@@ -392,9 +392,11 @@ let catalogObserver = null;
 let catalogBatchGames = [];   // filtered list the current batches are appending from
 let catalogBatchIndex = 0;    // next card index to append
 
-function shelfCardHtml(g, priority) {
+function shelfCardHtml(g, priority, stagger = -1) {
+  // `stagger` drives the cascaded entrance animation (capped at the first 16
+  // visible cards so scrolling stays instant).
   return `
-      <article class="card" data-game="${escapeHtml(g.id)}" tabindex="-1">
+      <article class="card" data-game="${escapeHtml(g.id)}" tabindex="-1"${stagger >= 0 ? ` style="--stagger:${stagger}"` : ""}>
         <div class="card-art">
           ${cardArtwork(g, priority)}
           <div class="card-status">${gameStatusPill(g.id)}</div>
@@ -413,10 +415,15 @@ function shelfCardHtml(g, priority) {
       </article>`;
 }
 
-function denseRowHtml(g) {
+function denseRowHtml(g, stagger = -1) {
+  // Real 16:9 cover thumbnail (bundled covers/<id>.png when available); the
+  // deterministic monogram SVG sits underneath and removes itself cleanly on
+  // load error. `stagger` drives the cascaded entrance animation (capped at
+  // the first 16 visible cards so scrolling stays instant).
+  const coverSrc = resolveCoverImage(g);
   return `
-      <div class="row" data-game="${escapeHtml(g.id)}" tabindex="-1">
-        <div class="dense-art">${fallbackCoverSvg(g)}</div>
+      <div class="row" data-game="${escapeHtml(g.id)}" tabindex="-1"${stagger >= 0 ? ` style="--stagger:${stagger}"` : ""}>
+        <div class="dense-art">${fallbackCoverSvg(g)}${coverSrc ? `<img src="${coverSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}</div>
         <div class="grow">
           <h3>${escapeHtml(g.title)}</h3>
           <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)} · ${(g.tags || []).join(", ")}</div>
@@ -480,9 +487,13 @@ function appendCatalogBatch(token) {
   const html = [];
   for (let i = catalogBatchIndex; i < end; i++) {
     // The first 8 visible shelf cards get fetchpriority="high"; everything
-    // else lazy-decodes. Dense rows use the inline SVG fallback only.
+    // else lazy-decodes. Dense rows use real covers when available.
     const priority = shelf && i < 8;
-    html.push(shelf ? shelfCardHtml(catalogBatchGames[i], priority) : denseRowHtml(catalogBatchGames[i]));
+    // Cascaded entrance stagger, capped at the first 16 visible cards.
+    const stagger = i < 16 ? i : -1;
+    html.push(shelf
+      ? shelfCardHtml(catalogBatchGames[i], priority, stagger)
+      : denseRowHtml(catalogBatchGames[i], stagger));
   }
   grid.insertAdjacentHTML("beforeend", html.join(""));
   wireCatalogCards([...grid.children].slice(catalogBatchIndex, end));
@@ -561,17 +572,6 @@ function renderCatalog() {
   applyRovingTabindex();
 }
 
-function compatSummary(record) {
-  const c = record.compat || {};
-  const parts = [];
-  if (c.umu_game_id) parts.push(`umu:${escapeHtml(c.umu_game_id)}`);
-  if (c.store) parts.push(`store:${escapeHtml(c.store)}`);
-  if (c.proton_pref) parts.push(`proton:${escapeHtml(c.proton_pref)}`);
-  if (c.dxvk != null) parts.push(`dxvk:${c.dxvk ? "on" : "off"}`);
-  if (c.vkd3d != null) parts.push(`vkd3d:${c.vkd3d ? "on" : "off"}`);
-  return parts.length ? parts.join(" · ") : "none declared";
-}
-
 function passesFilters(gameId) {
   const meta = metaFor(gameId);
   const f = state.filters;
@@ -612,14 +612,24 @@ async function launchInstalledGame(gameId) {
   catch (e) { state.gameRunning = false; toast(String(e), "error"); }
 }
 
-function libraryActions(gameId, extraButtons) {
+// Streamlined library action cluster: ▶ Launch · ★ · Configure · ⋯ More.
+// The "⋯ More" popover holds the long tail (Verify, Dry run, Snapshot,
+// Shortcut, Hide, Uninstall) so rows stay scannable. `moreItems` is a list of
+// [dataAttr, label, danger?] triples rendered into the popover; every item
+// keeps its original data-* attribute so the existing row wiring applies.
+function libraryActions(gameId, moreItems) {
   const meta = metaFor(gameId);
   return `
+      <button class="btn" data-launch="${escapeHtml(gameId)}">&#9654; Launch</button>
       <button class="btn secondary" data-fav="${escapeHtml(gameId)}" title="Toggle favorite">${meta.favorite ? "&#9733;" : "&#9734;"}</button>
-      <button class="btn secondary" data-hide="${escapeHtml(gameId)}" title="Toggle hidden">${meta.hidden ? "Unhide" : "Hide"}</button>
-      ${extraButtons}
       <button class="btn secondary" data-configure="${escapeHtml(gameId)}" title="Details / configure">Configure</button>
-      <button class="btn secondary" data-desktop="${escapeHtml(gameId)}" title="Generate .desktop shortcut">Shortcut</button>`;
+      <span class="more-wrap">
+        <button class="btn secondary" data-more="${escapeHtml(gameId)}" aria-haspopup="true" aria-expanded="false" title="More actions">&#8943;</button>
+        <div class="more-menu hidden" role="menu">
+          ${moreItems.map(([attr, label, danger]) =>
+            `<button type="button" role="menuitem" class="${danger ? "danger-item" : ""}" data-${attr}="${escapeHtml(gameId)}">${label}</button>`).join("")}
+        </div>
+      </span>`;
 }
 
 // ---------- Library summary ribbon (installed count / disk / playtime) ----------
@@ -670,43 +680,70 @@ function renderLibrary() {
   $("library-empty").classList.toggle("hidden", installedVisible.length + localRows.length > 0);
   renderLibrarySummary(installedVisible, localRows);
   list.innerHTML = [
-    ...installedVisible.map(({ record: r, health, profile, wine_prefix }) => {
+    ...installedVisible.map(({ record: r, health }) => {
       const meta = metaFor(r.game_id);
-      // Trailer badge mirrors the catalog entry when this game exists there.
+      // Trailer / controller badges mirror the catalog entry when it exists.
       const catGame = allGames().find((x) => x.id === r.game_id);
+      const coverSrc = resolveCoverImage(catGame || { id: r.game_id, title: r.game_id });
+      const playBits = [];
+      if (meta.play_seconds > 0) playBits.push(formatPlaytimeShort(meta.play_seconds));
+      if (meta.last_played_unix > 0) {
+        const last = formatLastPlayed(meta.last_played_unix);
+        if (last) playBits.push(`Last played ${escapeHtml(last)}`);
+      }
       return `
     <div class="row" data-librow="${escapeHtml(r.game_id)}" tabindex="-1">
+      <div class="lib-thumb">${fallbackCoverSvg(catGame || { id: r.game_id, title: r.game_id })}${coverSrc ? `<img src="${coverSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}</div>
       <div class="grow">
-        <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span>
-          <span class="pill" title="Runner profile">runner: ${escapeHtml(profile)}</span>
+        <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span></h3>
+        <div class="lib-badges">
           ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
+          ${catGame && catGame.controller_support === "full" ? '<span class="pill green" title="Full controller support declared">&#x1F3AE; controller</span>' : ""}
           ${trailerBadge(catGame)}
-        </h3>
-        <div class="meta">source: ${escapeHtml(r.source_id)} · exec: ${escapeHtml(r.exec)} · blake3: ${escapeHtml((r.blake3 || "").slice(0, 16))}… · compat: ${compatSummary(r)}</div>
-        <div class="meta">${formatPlaytime(meta.play_seconds)}${meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(meta.last_played_unix))}` : ""}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}${collectionChipsFor(r.game_id)}</div>
-        ${wine_prefix ? `<div class="meta">prefix: ${escapeHtml(wine_prefix)}</div>` : ""}
+        </div>
+        <div class="meta">${playBits.length ? playBits.join(" · ") : "Not played yet"} · source: ${escapeHtml(r.source_id)} · disk: <span data-disk="${escapeHtml(r.game_id)}">measuring…</span></div>
         ${(health.issues || []).length ? `<div class="meta" style="color:var(--warn,#e0a030)">${health.issues.map(escapeHtml).join("<br/>")}</div>` : ""}
       </div>
-      <button class="btn secondary" data-verify="${escapeHtml(r.game_id)}">Verify</button>
-      <button class="btn secondary" data-dryrun="${escapeHtml(r.game_id)}" title="Show launch plan without spawning">Dry run</button>
-      ${libraryActions(r.game_id, `
-      <button class="btn secondary" data-snapexport="${escapeHtml(r.game_id)}" title="Export save snapshot zip">Snapshot</button>
-      <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
-      <button class="btn danger" data-uninstall="${escapeHtml(r.game_id)}">Uninstall</button>`)}
+      ${libraryActions(r.game_id, [
+        ["verify", "&#x2713; Verify"],
+        ["dryrun", "Dry run"],
+        ["snapexport", "Snapshot"],
+        ["desktop", "Shortcut"],
+        [`hide`, meta.hidden ? "Unhide" : "Hide"],
+        ["uninstall", "Uninstall", true],
+      ])}
     </div>`;
     }),
-    ...localRows.map((r) => `
+    ...localRows.map((r) => {
+      const coverSrc = resolveCoverImage({ id: r.game_id, title: r.title || r.game_id });
+      const playBits = [];
+      if (r.meta.play_seconds > 0) playBits.push(formatPlaytimeShort(r.meta.play_seconds));
+      if (r.meta.last_played_unix > 0) {
+        const last = formatLastPlayed(r.meta.last_played_unix);
+        if (last) playBits.push(`Last played ${escapeHtml(last)}`);
+      }
+      return `
     <div class="row" data-librow="${escapeHtml(r.game_id)}" tabindex="-1">
+      <div class="lib-thumb">${fallbackCoverSvg({ id: r.game_id, title: r.title || r.game_id })}${coverSrc ? `<img src="${coverSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}</div>
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${r.meta.favorite ? "&#9733;" : ""} <span class="pill amber" title="Locally imported">local · ${escapeHtml(r.kind)}</span></h3>
-        <div class="meta">${escapeHtml(r.title)} · exec: ${escapeHtml(r.exec_path)}</div>
-        <div class="meta">${formatPlaytime(r.meta.play_seconds)}${r.meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(r.meta.last_played_unix))}` : ""}${(r.meta.tags || []).length ? " · tags: " + r.meta.tags.map(escapeHtml).join(", ") : ""}${collectionChipsFor(r.game_id)}</div>
+        <div class="lib-badges">
+          <span class="pill" title="${escapeHtml(r.exec_path)}">&#x1F4C1; local import</span>
+        </div>
+        <div class="meta">${playBits.length ? playBits.join(" · ") : "Not played yet"} · ${escapeHtml(r.title || r.game_id)}</div>
       </div>
-      ${libraryActions(r.game_id, `
-      <button class="btn" data-launch="${escapeHtml(r.game_id)}">Launch</button>
-      <button class="btn danger" data-remove-local="${escapeHtml(r.game_id)}">Remove</button>`)}
-    </div>`),
+      ${libraryActions(r.game_id, [
+        ["desktop", "Shortcut"],
+        [`hide`, r.meta.hidden ? "Unhide" : "Hide"],
+        ["remove-local", "Remove", true],
+      ])}
+    </div>`;
+    }),
   ].join("");
+
+  // Lazy per-row disk size fill (cached; out-of-order responses guarded).
+  refreshLibraryRowDisk(list);
+  wireMoreMenus(list);
 
   list.querySelectorAll("[data-verify]").forEach((b) => b.addEventListener("click", async () => {
     try {
@@ -761,6 +798,60 @@ function renderLibrary() {
   }));
   applyRovingTabindex(); // one tabbable library row for arrow-key navigation
 }
+
+// ---------- Library row helpers (disk fill + "⋯ More" popover) ----------
+
+// Fills each row's `disk:` placeholder from disk_usage (best-effort, cached in
+// libDiskCache). A token guards against out-of-order async reports.
+let libRowDiskToken = 0;
+async function refreshLibraryRowDisk(list) {
+  const token = ++libRowDiskToken;
+  for (const el of list.querySelectorAll("[data-disk]")) {
+    const id = el.dataset.disk;
+    let bytes = libDiskCache.get(id);
+    if (bytes == null) {
+      try {
+        const usage = await invoke("disk_usage", { gameId: id });
+        bytes = (usage.game_dir_bytes || 0) + (usage.prefix_bytes || 0) + (usage.shader_cache_bytes || 0);
+        libDiskCache.set(id, bytes);
+      } catch (_) {
+        if (token === libRowDiskToken) el.textContent = "unavailable";
+        continue;
+      }
+    }
+    if (token === libRowDiskToken && el.isConnected) el.textContent = formatBytes(bytes);
+  }
+}
+
+// One open "⋯ More" popover at a time; closes on outside click / Escape and
+// after any menu-item activation.
+function wireMoreMenus(scope) {
+  for (const btn of scope.querySelectorAll("[data-more]")) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = "1";
+    const menu = btn.parentElement.querySelector(".more-menu");
+    if (!menu) continue;
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const open = menu.classList.contains("hidden");
+      closeAllMoreMenus();
+      if (open) {
+        menu.classList.remove("hidden");
+        btn.setAttribute("aria-expanded", "true");
+      }
+    });
+    for (const item of menu.querySelectorAll("button")) {
+      item.addEventListener("click", (ev) => { ev.stopPropagation(); closeAllMoreMenus(); });
+    }
+  }
+}
+
+function closeAllMoreMenus() {
+  document.querySelectorAll(".more-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+  document.querySelectorAll('[data-more][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+document.addEventListener("click", () => closeAllMoreMenus());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAllMoreMenus(); });
 
 // ---------- Downloads / Transfers view ----------
 
@@ -1040,8 +1131,10 @@ function openDetail(gameId) {
   const targetRows = Object.entries(g.targets || {}).map(([key, t]) => {
     // Never advertise a BLAKE3 digest we do not have: unverified/empty-digest
     // targets show an explicit marker instead of "?" or "Install (0 B)".
+    // Present digests as a compact truncated monospace pill with one-click Copy
+    // instead of a multi-line hex wall.
     const digestCell = t.blake3
-      ? escapeHtml(t.blake3)
+      ? `<span class="digest-pill"><span class="digest-text" title="${escapeHtml(t.blake3)}">${escapeHtml(`${t.blake3.slice(0, 8)}\u2026${t.blake3.slice(-6)}`)}</span><button type="button" class="digest-copy" data-copy-digest="${escapeHtml(t.blake3)}" title="Copy BLAKE3 digest">Copy</button></span>`
       : '<span class="pill amber">no digest - external download</span>';
     const note = key === host && t.availability?.note
       ? ` <span class="meta">${escapeHtml(t.availability.note)}</span>`
@@ -1124,6 +1217,24 @@ function openDetail(gameId) {
     </div>`;
 
   showOverlay("detail-overlay");
+  // One-click digest copy (clipboard API with a textarea fallback).
+  for (const btn of $("detail-panel").querySelectorAll("[data-copy-digest]")) {
+    btn.addEventListener("click", async () => {
+      const text = btn.dataset.copyDigest;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+        else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        toast("BLAKE3 digest copied", "success");
+      } catch (_) { toast("Copy failed", "error"); }
+    });
+  }
   $("detail-close").addEventListener("click", closeDetail);
   // ▶ Watch Trailer / ✕ Show Cover are handled by ONE delegated listener on
   // #detail-overlay (trailer.js `wireTrailerControls`, installed at startup),
@@ -1297,7 +1408,7 @@ async function openConfigure(gameId) {
     <h2>${escapeHtml(isLocal ? row.title : gameId)}</h2>
     <div class="meta" style="color:var(--muted)">${escapeHtml(gameId)} · ${isLocal ? "local import" : "catalog install"}${row.kind ? ` · ${escapeHtml(row.kind)}` : ""}</div>
 
-    <h3 class="section-title">Launch</h3>
+      <h3 class="section-title">Launch</h3>
     <form id="configure-form" class="settings-form">
       <label>Executable / working dir override
         <span class="path-field">
@@ -1305,6 +1416,7 @@ async function openConfigure(gameId) {
           ${isLocal ? '<button class="btn secondary pick-btn" type="button" data-pick="file" data-target="cfg-exec" title="Browse">…</button>' : ""}
         </span>
       </label>
+      ${!isLocal && row.blake3 ? `<div class="meta">blake3: <code>${escapeHtml(row.blake3)}</code></div>` : ""}
       <label>Runner profile
         <select id="cfg-profile">
           <option value="">auto (planned default)</option>
@@ -1697,12 +1809,24 @@ async function refreshInstalled() {
 }
 
 function switchView(view) {
+  const changed = state.view !== view;
   state.view = view;
   // The quick filter ribbon only exists in the catalog: leaving it always drops
   // ribbon focus so card navigation resumes immediately.
   if (view !== "catalog") state.bpRibbonFocus = false;
   renderAll();
   syncBpViewSwitcher(); // slide the Big Picture tracker highlight to the new view
+  // Smooth fade + subtle upward slide on every view switch (sidebar click,
+  // [LB / RB], palette). GPU-composited transform/opacity only; the global
+  // prefers-reduced-motion block collapses it for motion-sensitive users.
+  if (changed) {
+    const el = $(`${view}-view`);
+    if (el) {
+      el.classList.remove("view-enter");
+      void el.offsetWidth; // restart the animation on rapid repeats
+      el.classList.add("view-enter");
+    }
+  }
 }
 
 function toggleMode() {
@@ -1800,6 +1924,15 @@ function renderBigPictureHero() {
       : fallbackCoverSvg(g)
   }</div>`;
   const launchable = isInstalled(g.id) || isInLibrary(g.id);
+  // Concise 1-2 line tagline: first tags joined into a readable summary line
+  // (games rarely ship a prose description in the manifest schema).
+  const tagline = (g.tags || []).length
+    ? escapeHtml((g.tags || []).slice(0, 4).join(" · "))
+    : "";
+  // Subtle ▶ Watch Trailer pill: only when this game has a playable trailer.
+  const watchTrailerPill = resolveTrailer(g)
+    ? '<button type="button" class="bp-hero-watch" data-bp-hero="trailer">&#9654; Watch Trailer</button>'
+    : "";
   // License pill from the owning source's provenance metadata (optional field).
   const src = state.sources.find((s) => s.source_id === g.source_id);
   const licensePill = src && src.license ? `<span class="pill" title="License declared by the feed">&#x2696; ${escapeHtml(src.license)}</span>` : "";
@@ -1832,7 +1965,7 @@ function renderBigPictureHero() {
         ${coverCard}
         <div class="bp-hero-info">
           <h1>${escapeHtml(g.title)}</h1>
-          <div class="bp-hero-tags">${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+          ${tagline ? `<p class="bp-hero-tagline">${tagline}</p>` : ""}
           <div class="bp-hero-pills">
             <span class="pill" title="Catalog version">v${escapeHtml(g.version)}</span>
             <span class="pill" title="Feed source">${escapeHtml(g.source_id)}</span>
@@ -1842,6 +1975,7 @@ function renderBigPictureHero() {
             <button type="button" class="btn bp-hero-btn" data-bp-hero="activate"><b class="glyph-key glyph-a">[A]</b> ${launchable ? "Play" : "Install"}</button>
             <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="favorite"><b class="glyph-key glyph-x">[X]</b> ${meta.favorite ? "Unfavorite" : "Favorite"}</button>
             <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="details"><b class="glyph-key glyph-y">[Y]</b> Details</button>
+            ${watchTrailerPill}
           </div>
         </div>
       </div>
@@ -1849,6 +1983,7 @@ function renderBigPictureHero() {
   hero.querySelectorAll("[data-bp-hero]").forEach((btn) => btn.addEventListener("click", () => {
     if (btn.dataset.bpHero === "activate") activateBpFocus();
     else if (btn.dataset.bpHero === "favorite") toggleFavoriteGame(g.id);
+    // ▶ Watch Trailer opens the Game Detail sheet where playback lives.
     else detailsBpFocus();
   }));
   hero.classList.remove("hidden");
@@ -2619,7 +2754,15 @@ function activateSettingsTab(name, focusTab = false) {
     tab.setAttribute("aria-selected", on ? "true" : "false");
     tab.tabIndex = on ? 0 : -1; // roving tabindex across the tab strip
     const pane = $(`spane-${tab.dataset.settingsTab}`);
-    if (pane) pane.classList.toggle("hidden", !on);
+    if (pane) {
+      pane.classList.toggle("hidden", !on);
+      // Smooth crossfade when a settings tab panel becomes visible.
+      if (on && !pane.classList.contains("hidden")) {
+        pane.classList.remove("pane-enter");
+        void pane.offsetWidth;
+        pane.classList.add("pane-enter");
+      }
+    }
     if (on && focusTab) tab.focus();
     if (on) {
       try { localStorage.setItem("ogl.settings.tab", name); } catch { /* ignore */ }
