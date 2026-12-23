@@ -1576,6 +1576,7 @@ function openDetail(gameId) {
       ${isInstalled(g.id)
         ? '<button class="btn secondary" id="detail-launch">Launch</button>'
         : primaryInstallButton(g)}
+      ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>' : ""}
       <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
     </div>`;
 
@@ -1595,6 +1596,8 @@ function openDetail(gameId) {
   if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); startInstall(g.id); });
   const launchBtn = $("detail-launch");
   if (launchBtn) launchBtn.addEventListener("click", () => launchInstalledGame(g.id));
+  const verifyRepairBtn = $("detail-verify-repair");
+  if (verifyRepairBtn) verifyRepairBtn.addEventListener("click", () => runVerifyRepair(g.id));
   $("detail-runner-guide").addEventListener("click", openRunnerGuideModal);
 
   // Collections / Shelves: checkbox chips toggle membership, the inline form
@@ -1657,6 +1660,26 @@ function closeDetail() {
   overlay.classList.add("hidden");
   state.selectedGame = null;
   restoreOverlayFocus();
+}
+
+// "Verify / Repair Install": re-checks install health (record + executable on
+// disk), reports concrete issues, and offers one-click reinstall when the game
+// is still available in a catalog with verified digests.
+async function runVerifyRepair(gameId) {
+  let report;
+  try {
+    report = await invoke("verify_install_report", { gameId });
+  } catch (e) { toast(String(e), "error"); return; }
+  if (report.healthy) { toast(`${gameId}: integrity OK`, "success"); return; }
+  const issues = (report.issues || []).join("; ") || "install record or executable is missing";
+  const g = allGames().find((x) => x.id === gameId);
+  const canRepair = !!g && !!effectiveTarget(g);
+  if (canRepair && window.confirm(`${gameId} needs repair:\n${issues}\n\nReinstall now?`)) {
+    closeDetail();
+    startInstall(gameId);
+    return;
+  }
+  toast(canRepair ? `${gameId}: ${issues}` : `${gameId}: ${issues} (no verified catalog target to reinstall from)`, "error");
 }
 
 // ---------- configure drawer (installed + local games) ----------
@@ -1725,6 +1748,7 @@ async function openConfigure(gameId) {
       <h3 class="section-title">Disk &amp; maintenance</h3>
       <div class="meta" id="cfg-disk">${disk ? `game dir: ${formatBytes(disk.game_dir_bytes)} · prefix: ${formatBytes(disk.prefix_bytes)} · shader cache: ${formatBytes(disk.shader_cache_bytes)}` : "disk usage unavailable"}</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;">
+        ${isLocal ? "" : '<button class="btn secondary" type="button" id="cfg-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>'}
         <button class="btn secondary" type="button" id="cfg-shader-clear">Clear shader cache</button>
         <button class="btn secondary" type="button" id="cfg-prefix-backup">Backup prefix…</button>
         <button class="btn secondary" type="button" id="cfg-snap-export">Export save snapshot…</button>
@@ -1822,6 +1846,8 @@ async function openConfigure(gameId) {
       toast(`${gameId} runner overrides reset`, "success");
     } catch (err) { toast(String(err), "error"); }
   });
+  const cfgVerifyRepair = $("cfg-verify-repair");
+  if (cfgVerifyRepair) cfgVerifyRepair.addEventListener("click", () => runVerifyRepair(gameId));
   $("cfg-shader-clear").addEventListener("click", async () => {
     try {
       const freed = await invoke("clear_shader_cache", { gameId });
@@ -2067,6 +2093,7 @@ async function refreshCatalogs() {
     // not raw stacked error toasts.
     state.snapshots = (result && result.snapshots) || [];
     const errors = (result && result.errors) || [];
+    const stale = (result && result.stale) || [];
     clearBanners("source-error");
     for (const err of errors) {
       pushBanner({
@@ -2076,6 +2103,16 @@ async function refreshCatalogs() {
         remediation: err.remediation,
         action_label: "Retry all sources",
         on_action: refreshCatalogs,
+      });
+    }
+    // Offline resilience: sources served from the last cached snapshot keep the
+    // Catalog working; badge them so stale data is never mistaken for fresh.
+    for (const sourceId of stale) {
+      pushBanner({
+        kind: "source-error",
+        title: `Showing cached feed: ${sourceId}`,
+        body: "This source could not be reached (offline?). The catalog below is the last successfully refreshed copy.",
+        remediation: "Reconnect and hit Retry all sources to refresh it.",
       });
     }
     renderAll();

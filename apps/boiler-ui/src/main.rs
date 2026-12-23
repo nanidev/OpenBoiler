@@ -109,7 +109,7 @@ fn open_install_folder(game_id: String) -> Result<(), String> {
 }
 
 /// Catalog entry enriched with host-support and verification status.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct CatalogGame {
     #[serde(flatten)]
     entry: GameEntry,
@@ -138,11 +138,41 @@ struct CatalogGame {
 }
 
 /// A fetched + verified catalog for one source.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct CatalogSnapshot {
     source: ResolvedSource,
     games: Vec<CatalogGame>,
     host_target: String,
+}
+
+/// On-disk cache of the last successfully refreshed snapshot per source. When a
+/// remote feed is unreachable (offline), `refresh_all_catalogs` falls back to
+/// these cached feeds so the Catalog keeps working; the bundled seed catalog
+/// always works without network and is never cached here.
+fn catalog_cache_dir() -> std::path::PathBuf {
+    boiler_core::sources::user_config_path().with_file_name("catalog-cache")
+}
+
+fn cache_snapshot(snapshot: &CatalogSnapshot) {
+    if boiler_core::sources::is_bundled_seed(&snapshot.source) {
+        return; // local seed is always fresh; no cache needed
+    }
+    let dir = catalog_cache_dir();
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let safe_id = boiler_core::install::sanitize_component(&snapshot.source.source_id)
+        .unwrap_or_else(|_| "source".to_owned());
+    // Best-effort: a failed cache write never breaks the refresh itself.
+    if let Ok(bytes) = serde_json::to_vec(snapshot) {
+        let _ = std::fs::write(dir.join(format!("{safe_id}.json")), bytes);
+    }
+}
+
+fn load_cached_snapshot(source_id: &str) -> Option<CatalogSnapshot> {
+    let safe_id = boiler_core::install::sanitize_component(source_id).ok()?;
+    let text = std::fs::read_to_string(catalog_cache_dir().join(format!("{safe_id}.json"))).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 /// Progress payload emitted on the `boiler://download-progress` event
@@ -443,6 +473,9 @@ fn import_catalog_file(
 struct RefreshAllResult {
     snapshots: Vec<CatalogSnapshot>,
     errors: Vec<SourceError>,
+    /// Sources that could not be refreshed but were served from the on-disk
+    /// snapshot cache (offline resilience); the UI badges these as stale.
+    stale: Vec<String>,
 }
 
 /// A per-source refresh failure with actionable remediation copy.
@@ -501,13 +534,33 @@ fn refresh_all_catalogs() -> Result<RefreshAllResult, String> {
     let sources = resolved_sources()?;
     let mut snapshots = Vec::new();
     let mut errors = Vec::new();
+    let mut stale = Vec::new();
     for source in sources.into_iter().filter(|s| s.enabled) {
         match refresh_catalog(source.source_id.clone()) {
-            Ok(snapshot) => snapshots.push(snapshot),
-            Err(e) => errors.push(SourceError::from_error(&source.source_id, &e)),
+            Ok(snapshot) => {
+                cache_snapshot(&snapshot);
+                snapshots.push(snapshot);
+            }
+            Err(e) => {
+                // Offline resilience: serve the last successfully refreshed
+                // snapshot for this source instead of dropping it from the
+                // Catalog entirely. Only a hard failure with no cache at all
+                // surfaces as an error banner.
+                match load_cached_snapshot(&source.source_id) {
+                    Some(cached) => {
+                        stale.push(source.source_id.clone());
+                        snapshots.push(cached);
+                    }
+                    None => errors.push(SourceError::from_error(&source.source_id, &e)),
+                }
+            }
         }
     }
-    Ok(RefreshAllResult { snapshots, errors })
+    Ok(RefreshAllResult {
+        snapshots,
+        errors,
+        stale,
+    })
 }
 
 /// Trust warnings (placeholder/malformed/duplicate keys) for one source.
@@ -1335,6 +1388,19 @@ fn sign_feed_manifest(
 #[tauri::command]
 fn verify_installed(game_id: String) -> Result<bool, String> {
     install::verify_installed(&install::default_games_root(), &game_id).map_err(|e| e.to_string())
+}
+
+/// Detailed install-health report for the "Verify / Repair Install" action:
+/// record presence/parseability plus executable presence with human-readable issues.
+#[tauri::command]
+fn verify_install_report(game_id: String) -> Result<InstallHealthView, String> {
+    let health = install::verify_installed_report(&install::default_games_root(), &game_id)
+        .map_err(|e| e.to_string())?;
+    Ok(InstallHealthView {
+        installed: health.installed,
+        healthy: health.healthy,
+        issues: health.issues,
+    })
 }
 
 /// Library entry enriched with health, runner profile, prefix path, and compat.
@@ -2499,6 +2565,7 @@ fn main() {
             list_library,
             install_game,
             verify_installed,
+            verify_install_report,
             uninstall_game,
             rollback_game,
             launch_game,

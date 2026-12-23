@@ -156,7 +156,7 @@ pub fn set_source_extra_keys(
     save_user_config(config)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedSource {
     pub source_id: String,
     pub name: String,
