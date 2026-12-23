@@ -62,6 +62,7 @@ fn build_manifest(archive_size: u64, blake3: String, sha256: String) -> RepoMani
             cover_url: None,
             controller_support: None,
             trailer: None,
+            save_paths: None,
             compat: Some(CompatMetadata {
                 umu_game_id: Some("2358720".to_owned()),
                 store: Some("steam".to_owned()),

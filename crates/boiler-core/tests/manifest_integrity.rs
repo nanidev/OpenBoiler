@@ -37,6 +37,7 @@ fn sample_manifest() -> RepoManifest {
             cover_url: None,
             controller_support: None,
             trailer: None,
+            save_paths: None,
             targets,
         }],
     }

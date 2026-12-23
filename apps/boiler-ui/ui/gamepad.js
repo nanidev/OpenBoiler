@@ -238,6 +238,18 @@
   function handleFrame(pressed, dirX, dirY) {
     const s = app().state;
     if (!s) return;
+
+    // Couch quick-return modal: B / Start / Guide dismisses it (Resume Game).
+    // Checked BEFORE the pause gate because the modal is summoned while a game
+    // is running — i.e. exactly when input would otherwise be dropped.
+    const couchOv = document.getElementById("couch-overlay");
+    if (couchOv && !couchOv.classList.contains("hidden")) {
+      if (pressed("b") || pressed("start") || pressed("guide")) {
+        if (typeof app().closeCouchModal === "function") app().closeCouchModal();
+      }
+      return;
+    }
+
     // Unfocused window or a running game: drop the frame entirely. Callers
     // keep snapshotting button/axis state while paused, so no stale edges fire
     // when input resumes.
@@ -344,6 +356,17 @@
     const was = prevButtons[pad.index] || [];
     const jp = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed && !was[index]);
     prevButtons[pad.index] = pad.buttons.map((b) => b.pressed);
+
+    // Couch Select + Start quick-return chord: rising edge of Back+Start held
+    // together, checked BEFORE the pause/deferral gates so it works even while
+    // a game is running. app.js decides whether the setting enables it; when
+    // the native XInput stream is live it emits the same event from Rust and
+    // openCouchModal() de-duplicates.
+    const backNow = !!(pad.buttons[BTN.BACK] && pad.buttons[BTN.BACK].pressed);
+    const startNow = !!(pad.buttons[BTN.START] && pad.buttons[BTN.START].pressed);
+    if (backNow && startNow && !(was[BTN.BACK] && was[BTN.START])) {
+      try { if (typeof window.onCouchChord === "function") window.onCouchChord(); } catch (_) {}
+    }
 
     if (nativeActive && performance.now() - lastNativeAt < 400) return;
 

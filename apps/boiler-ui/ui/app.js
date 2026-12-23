@@ -1110,6 +1110,7 @@ function openDetail(gameId) {
         : primaryInstallButton(g)}
       ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>' : ""}
       <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
+      ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-backup-saves" title="Zip this game\'s save files into .saves-backups under the games root">Backup Saves (.zip)</button><button class="btn secondary" id="detail-restore-saves" title="Restore the newest local save backup">Restore Saves…</button>' : ""}
     </div>`;
 
   showOverlay("detail-overlay");
@@ -1130,6 +1131,10 @@ function openDetail(gameId) {
   const verifyRepairBtn = $("detail-verify-repair");
   if (verifyRepairBtn) verifyRepairBtn.addEventListener("click", () => runVerifyRepair(g.id));
   $("detail-runner-guide").addEventListener("click", openRunnerGuideModal);
+  const backupSavesBtn = $("detail-backup-saves");
+  if (backupSavesBtn) backupSavesBtn.addEventListener("click", () => backupSavesNow(g.id));
+  const restoreSavesBtn = $("detail-restore-saves");
+  if (restoreSavesBtn) restoreSavesBtn.addEventListener("click", () => restoreSavesNow(g.id));
 
   // Collections / Shelves: checkbox chips toggle membership, the inline form
   // creates a new shelf that starts out holding this game.
@@ -1179,6 +1184,82 @@ async function runVerifyRepair(gameId) {
   }
   toast(canRepair ? `${gameId}: ${issues}` : `${gameId}: ${issues} (no verified catalog target to reinstall from)`, "error");
 }
+
+// ---------- per-game save backup / restore (local timestamped zips) ----------
+// Backups land in <games_root>/.saves-backups/<game_id>/ as
+// saves-<id>-YYYYMMDD-HHMMSS.zip. Optional extra save folders are archived
+// alongside the conventional ones; they're configured per game here and also
+// hinted by catalog entries via `save_paths`.
+
+const SAVE_PATHS_KEY = "ogl.savepaths.v1";
+
+function savePathsFor(gameId) {
+  try {
+    const map = JSON.parse(localStorage.getItem(SAVE_PATHS_KEY) || "{}");
+    return Array.isArray(map[gameId]) ? map[gameId] : [];
+  } catch (_) { return []; }
+}
+
+function setSavePathsFor(gameId, paths) {
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem(SAVE_PATHS_KEY) || "{}"); } catch (_) {}
+  const clean = (paths || []).map((p) => String(p).trim()).filter(Boolean);
+  if (clean.length) map[gameId] = clean; else delete map[gameId];
+  localStorage.setItem(SAVE_PATHS_KEY, JSON.stringify(map));
+}
+
+async function backupSavesNow(gameId) {
+  try {
+    const info = await invoke("backup_game_saves", { gameId, extraPaths: savePathsFor(gameId) });
+    toast(`Save backup created: ${info.file_count} file(s), ${formatBytes(info.total_bytes)} → ${info.zip_path}`, "success");
+  } catch (e) { toast(String(e), "error"); }
+}
+
+async function restoreSavesNow(gameId) {
+  try {
+    const list = await invoke("list_save_backups", { gameId });
+    if (!list.length) {
+      toast("No save backups yet for this game — create one with “Backup Saves (.zip)” first.", "error");
+      return;
+    }
+    const newest = list[0];
+    if (!window.confirm(`Restore the newest save backup?\n\n${newest.zip_path}\n(${newest.file_count} file(s), ${formatBytes(newest.total_bytes)})`)) return;
+    const files = await invoke("restore_game_saves", { gameId, zipPath: newest.zip_path });
+    toast(`Restored ${files.length} save file(s)`, "success");
+  } catch (e) { toast(String(e), "error"); }
+}
+
+// ---------- couch quick-return modal (Select + Start chord) ----------
+
+function openCouchModal() {
+  const s = state.settings || {};
+  if (s.couch_chord_enabled === false) return; // user disabled the chord
+  const overlay = $("couch-overlay");
+  if (!overlay || !overlay.classList.contains("hidden")) return; // already open
+  showOverlay("couch-overlay");
+}
+
+function closeCouchModal() {
+  const overlay = $("couch-overlay");
+  if (overlay && !overlay.classList.contains("hidden")) {
+    overlay.classList.add("hidden");
+    restoreOverlayFocus();
+  }
+}
+
+async function closeRunningGameNow() {
+  try {
+    const killed = await invoke("close_running_games");
+    toast(killed ? `Closed ${killed} running game process(es)` : "No running games found", killed ? "success" : "error");
+  } catch (e) { toast(String(e), "error"); }
+  closeCouchModal();
+}
+
+// Bridge for gamepad.js's HTML5 Select+Start chord detection.
+window.onCouchChord = async () => {
+  try { await invoke("focus_main_window"); } catch (_) {}
+  openCouchModal();
+};
 
 // ---------- configure drawer (installed + local games) ----------
 
@@ -1251,6 +1332,19 @@ async function openConfigure(gameId) {
         <button class="btn secondary" type="button" id="cfg-prefix-backup">Backup prefix…</button>
         <button class="btn secondary" type="button" id="cfg-snap-export">Export save snapshot…</button>
         <button class="btn secondary" type="button" id="cfg-snap-import">Import save snapshot…</button>
+      </div>
+
+      <h3 class="section-title">Save Backup / Restore (local zips)</h3>
+      <div class="meta">Backups are timestamped .zip files under the games root (.saves-backups). Restoring merges a backup back over the game's save folder.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;">
+        <button class="btn secondary" type="button" id="cfg-backup-saves">Backup Saves (.zip)</button>
+        <button class="btn secondary" type="button" id="cfg-restore-saves">Restore Saves…</button>
+      </div>
+      <label class="check-row" style="display:block;margin-top:8px;">Extra save folders (one per line — archived alongside the game's saves)
+        <textarea id="cfg-save-paths" rows="3" spellcheck="false" aria-label="Extra save folders">${escapeHtml(savePathsFor(gameId).join("\n") || (allGames().find((x) => x.id === gameId)?.save_paths || []).join("\n"))}</textarea>
+      </label>
+      <div class="row" style="gap:8px;margin-top:6px;">
+        <button class="btn secondary" type="button" id="cfg-save-paths-save">Save folder list</button>
       </div>
 
       ${state.isWindows && !isLocal ? `
@@ -1379,6 +1473,13 @@ async function openConfigure(gameId) {
       const files = await invoke("import_save_snapshot", { gameId, srcZip: src });
       toast(`Snapshot imported: ${files.length} save file(s)`, "success");
     } catch (err) { toast(String(err), "error"); }
+  });
+  $("cfg-backup-saves").addEventListener("click", () => backupSavesNow(gameId));
+  $("cfg-restore-saves").addEventListener("click", () => restoreSavesNow(gameId));
+  $("cfg-save-paths-save").addEventListener("click", () => {
+    const paths = $("cfg-save-paths").value.split("\n").map((p) => p.trim()).filter(Boolean);
+    setSavePathsFor(gameId, paths);
+    toast(paths.length ? `Saved ${paths.length} extra save folder(s) for ${gameId}` : "Extra save folders cleared", "success");
   });
   $("cfg-play-15").addEventListener("click", async () => {
     try { await invoke("add_play_seconds", { gameId, seconds: 900 }); await refreshInstalled(); openConfigure(gameId); }
@@ -2671,7 +2772,7 @@ Object.assign(window, {
   quickOverlayOpen, closeQuickOverlay, openQuickOverlay,
   closeDetail, toggleTrailerPlayback, closePalette,
   toggleBigPicture, cycleBpView, cycleBpFilter, detailsBpFocus, activateBpFocus,
-  renderGlyphBar,
+  renderGlyphBar, openCouchModal, closeCouchModal,
 });
 
 (async function init() {
@@ -2712,4 +2813,14 @@ Object.assign(window, {
   if (!state.settings || state.settings.auto_check_updates !== false) {
     invoke("check_updates").catch(() => {});
   }
+
+  // Couch quick-return modal wiring: native Select+Start chord events arrive
+  // from Rust (works even while a game is running and input is paused); the
+  // HTML5 backend calls window.onCouchChord() directly. B/Start/Guide closes.
+  $("couch-resume").addEventListener("click", closeCouchModal);
+  $("couch-close-game").addEventListener("click", () => closeRunningGameNow());
+  listen("boiler://couch-chord", () => {
+    invoke("focus_main_window").catch(() => {});
+    openCouchModal();
+  });
 })();

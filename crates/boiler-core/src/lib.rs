@@ -11,6 +11,7 @@ pub mod install;
 pub mod library;
 pub mod queue;
 pub mod runner;
+pub mod saves;
 pub mod savesnap;
 pub mod scan;
 pub mod settings;
@@ -124,6 +125,13 @@ pub struct GameEntry {
     /// validation). Optional and additive: pre-v1 manifests parse unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trailer: Option<Trailer>,
+    /// Optional save-location hints for the backup/restore feature: relative
+    /// paths (inside the game directory) or absolute folders where this game
+    /// keeps its save data. Purely informational metadata — never part of the
+    /// trust chain and never written to during install. Optional and additive:
+    /// pre-v1 manifests without it parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_paths: Option<Vec<String>>,
     pub targets: BTreeMap<String, TargetArtifact>,
 }
 

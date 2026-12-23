@@ -364,6 +364,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
             cover_url: opts.cover_url.clone(),
             controller_support: opts.controller_support.clone(),
             trailer: opts.trailer_url.clone().map(crate::Trailer::Url),
+            save_paths: None,
             targets,
         }],
     };
@@ -712,6 +713,7 @@ mod tests {
                 cover_url: None,
                 controller_support: None,
                 trailer: None,
+                save_paths: None,
                 targets: BTreeMap::from([(
                     "linux-x86_64".to_owned(),
                     crate::TargetArtifact {

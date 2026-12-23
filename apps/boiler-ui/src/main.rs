@@ -1516,12 +1516,20 @@ fn detach_and_track_playtime(
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
     GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // Track the live pid so the couch "Close Running Game" action can terminate it.
+    let pid = child.id();
+    if let Ok(mut pids) = RUNNING_PIDS.lock() {
+        pids.push(pid);
+    }
     // Stamp recency immediately so "Last Played" shows even for very short runs.
     let _ = library::mark_played(&root, &game_id);
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();
         GAME_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut pids) = RUNNING_PIDS.lock() {
+            pids.retain(|p| *p != pid);
+        }
         let elapsed = started.elapsed().as_secs();
         if elapsed > 0 {
             // Re-stamp recency at session end too (a long run should count as
@@ -1538,6 +1546,75 @@ fn detach_and_track_playtime(
 #[tauri::command]
 fn game_running_count() -> u32 {
     GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Live pids of launched game processes (drives "Close Running Game").
+static RUNNING_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// Terminate every running game process (couch quick-return modal action).
+/// Returns how many processes were signalled. Best effort per pid.
+#[tauri::command]
+fn close_running_games() -> Result<usize, String> {
+    let pids: Vec<u32> = RUNNING_PIDS.lock().map(|g| g.clone()).unwrap_or_default();
+    let mut killed = 0usize;
+    for pid in pids {
+        #[cfg(windows)]
+        let status = std::process::Command::new("taskkill")
+            .args(["/pid", &pid.to_string(), "/t", "/f"])
+            .status();
+        #[cfg(not(windows))]
+        let status = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .status();
+        if matches!(&status, Ok(s) if s.success()) {
+            killed += 1;
+        }
+    }
+    Ok(killed)
+}
+
+/// Bring the main window to the foreground (couch Select+Start quick-return).
+#[tauri::command]
+fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window("main") {
+        Some(w) => {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+            Ok(())
+        }
+        None => Err("no main window".to_owned()),
+    }
+}
+
+// ---------- per-game save backup / restore (local timestamped zips) ----------
+
+/// Create a timestamped `.zip` backup of a game's save files under
+/// `<games_root>/.saves-backups/<game_id>/`. `extra_paths` are optional
+/// user-configured save folders archived alongside the conventional ones.
+#[tauri::command]
+fn backup_game_saves(
+    game_id: String,
+    extra_paths: Option<Vec<String>>,
+) -> Result<boiler_core::saves::BackupInfo, String> {
+    let root = effective_games_root();
+    boiler_core::saves::backup_game_saves(&root, &game_id, &extra_paths.unwrap_or_default())
+        .map_err(|e| e.to_string())
+}
+
+/// List a game's save backups, newest first.
+#[tauri::command]
+fn list_save_backups(game_id: String) -> Result<Vec<boiler_core::saves::BackupListing>, String> {
+    let root = effective_games_root();
+    boiler_core::saves::list_save_backups(&root, &game_id).map_err(|e| e.to_string())
+}
+
+/// Restore a save backup into the game directory. `zip_path` selects a specific
+/// backup; omit it to restore the newest one. Zip-slip guarded.
+#[tauri::command]
+fn restore_game_saves(game_id: String, zip_path: Option<String>) -> Result<Vec<String>, String> {
+    let root = effective_games_root();
+    boiler_core::saves::restore_game_saves(&root, &game_id, zip_path.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 /// Persist that a game has launched at least once (drives the one-time
@@ -2483,6 +2560,18 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
             };
 
             if paused {
+                // Couch Select + Start quick-return chord: fires on the rising
+                // edge of Back+Start held together EVEN WHILE input is paused
+                // (a game is running or the window is unfocused), so the couch
+                // player can always summon OpenBoiler back to the foreground.
+                let both_now =
+                    connected && state.w_buttons & (BTN_BACK | BTN_START) == (BTN_BACK | BTN_START);
+                let prev_snap = prev[slot as usize];
+                let both_before =
+                    prev_snap.buttons & (BTN_BACK | BTN_START) == (BTN_BACK | BTN_START);
+                if both_now && !both_before {
+                    let _ = app.emit("boiler://couch-chord", serde_json::json!({ "slot": slot }));
+                }
                 prev[slot as usize] = SlotSnapshot {
                     connected,
                     buttons: if connected { state.w_buttons } else { 0 },
@@ -2589,6 +2678,11 @@ fn main() {
             launch_game,
             launch_dry_run,
             game_running_count,
+            close_running_games,
+            focus_main_window,
+            backup_game_saves,
+            list_save_backups,
+            restore_game_saves,
             mark_first_launched,
             host_platform,
             set_big_picture,

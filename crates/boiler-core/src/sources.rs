@@ -1124,6 +1124,7 @@ mod tests {
                 cover_url: None,
                 controller_support: None,
                 trailer: None,
+                save_paths: None,
                 targets: [(
                     "linux-x86_64".to_owned(),
                     crate::TargetArtifact {

@@ -408,6 +408,18 @@
 	</div>
   </div>
 
+  <!-- Couch quick-return modal (Select + Start chord while a game runs) -->
+  <div id="couch-overlay" class="overlay hidden">
+	<div class="panel couch-box" role="dialog" aria-modal="true" aria-labelledby="couch-title">
+	  <h2 id="couch-title">Quick Return</h2>
+	  <p class="meta">OpenBoiler was summoned with the Select&nbsp;+&nbsp;Start chord while a game is running.</p>
+	  <div class="row" style="gap:8px;justify-content:center;margin-top:10px;">
+		<button class="btn" id="couch-resume" type="button">Resume Game</button>
+		<button class="btn danger" id="couch-close-game" type="button">Close Running Game</button>
+	  </div>
+	</div>
+  </div>
+
   <!-- Download queue drawer (live progress; the Downloads view is the full manager) -->
   <div id="queue-drawer" class="hidden">
 	<div class="queue-head">

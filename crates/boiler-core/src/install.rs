@@ -760,6 +760,7 @@ mod tests {
             cover_url: None,
             controller_support: None,
             trailer: None,
+            save_paths: None,
             targets: targets.clone(),
         };
         let manifest = RepoManifest {

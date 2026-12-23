@@ -990,6 +990,11 @@ body.big-picture .view {
 .bp-box .btn { width: 100%; text-align: left; font-size: 1.05em; padding: 13px 18px; }
 .bp-box .btn:focus-visible, .bp-box .btn:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 
+/* Couch quick-return modal (Select + Start chord while a game runs). */
+.couch-box { max-width: 460px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.couch-box h2 { margin: 0; }
+.couch-box .btn:focus-visible, .couch-box .btn:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 /* Steam-style hero game sheet (detail drawer header). */
 .hero-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hero-title-row h2 { margin: 0; }
