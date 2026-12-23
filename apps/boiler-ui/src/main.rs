@@ -17,10 +17,18 @@ use boiler_core::sources::{
 };
 use boiler_core::{
     bundled, desktop, error::CoreError, host_target, library, queue, savesnap, scan, updates,
-    GameEntry, RepoManifest, SignedRepoManifest,
+    RepoManifest, SignedRepoManifest,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
+
+// Focused helper modules extracted from this shell so the catalog offline-cache
+// state machine and settings/health service helpers stay unit-testable.
+mod catalog_cache;
+mod services;
+
+use catalog_cache::{CatalogGame, CatalogSnapshot};
+use services::InstallHealthView;
 
 /// Native OS file/folder picker (Tauri dialog plugin). Returns the chosen path
 /// or `None` when the user cancels. Runs on a blocking thread so the async
@@ -106,73 +114,6 @@ fn open_install_folder(game_id: String) -> Result<(), String> {
         Ok(s) => Err(format!("file manager exited with {s}")),
         Err(e) => Err(format!("failed to launch file manager: {e}")),
     }
-}
-
-/// Catalog entry enriched with host-support and verification status.
-#[derive(Clone, Serialize, Deserialize)]
-struct CatalogGame {
-    #[serde(flatten)]
-    entry: GameEntry,
-    source_id: String,
-    supported_target: Option<String>,
-    signature_verified: bool,
-    /// Honest availability of the host-target artifact URL (separate from
-    /// `signature_verified`): "verified" | "unverified" | "dead" | "unknown".
-    /// A signed manifest can still point at dead links; the UI shows both.
-    availability_status: String,
-    /// Human-readable note about when/how the artifact was last checked.
-    availability_note: Option<String>,
-    /// Playability label of the native host target ("1-click install",
-    /// "via Java", "external installer"); `None` when no native target exists.
-    playability: Option<String>,
-    /// Cross-platform fallback surfaced when the native target is missing or
-    /// unverified and a runner for it is detected on this host (e.g. a verified
-    /// `windows-x86_64` target on Linux with Wine/Umu → "via Wine/Proton").
-    fallback_target: Option<String>,
-    /// Playability label of the fallback target.
-    fallback_playability: Option<String>,
-    /// Download URL of the fallback artifact (for the external-link gate).
-    fallback_url: Option<String>,
-    /// Byte size of the fallback artifact.
-    fallback_size: Option<u64>,
-}
-
-/// A fetched + verified catalog for one source.
-#[derive(Serialize, Deserialize)]
-struct CatalogSnapshot {
-    source: ResolvedSource,
-    games: Vec<CatalogGame>,
-    host_target: String,
-}
-
-/// On-disk cache of the last successfully refreshed snapshot per source. When a
-/// remote feed is unreachable (offline), `refresh_all_catalogs` falls back to
-/// these cached feeds so the Catalog keeps working; the bundled seed catalog
-/// always works without network and is never cached here.
-fn catalog_cache_dir() -> std::path::PathBuf {
-    boiler_core::sources::user_config_path().with_file_name("catalog-cache")
-}
-
-fn cache_snapshot(snapshot: &CatalogSnapshot) {
-    if boiler_core::sources::is_bundled_seed(&snapshot.source) {
-        return; // local seed is always fresh; no cache needed
-    }
-    let dir = catalog_cache_dir();
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let safe_id = boiler_core::install::sanitize_component(&snapshot.source.source_id)
-        .unwrap_or_else(|_| "source".to_owned());
-    // Best-effort: a failed cache write never breaks the refresh itself.
-    if let Ok(bytes) = serde_json::to_vec(snapshot) {
-        let _ = std::fs::write(dir.join(format!("{safe_id}.json")), bytes);
-    }
-}
-
-fn load_cached_snapshot(source_id: &str) -> Option<CatalogSnapshot> {
-    let safe_id = boiler_core::install::sanitize_component(source_id).ok()?;
-    let text = std::fs::read_to_string(catalog_cache_dir().join(format!("{safe_id}.json"))).ok()?;
-    serde_json::from_str(&text).ok()
 }
 
 /// Progress payload emitted on the `boiler://download-progress` event
@@ -466,101 +407,22 @@ fn import_catalog_file(
     Ok(snapshot_from(signed.manifest, source, verified))
 }
 
-/// Result of a bulk catalog refresh: successful snapshots plus per-source
-/// error messages (a failing source never hides the others). Each error is
-/// structured so the UI can render dismissible banners with cause + remediation.
-#[derive(Serialize)]
-struct RefreshAllResult {
-    snapshots: Vec<CatalogSnapshot>,
-    errors: Vec<SourceError>,
-    /// Sources that could not be refreshed but were served from the on-disk
-    /// snapshot cache (offline resilience); the UI badges these as stale.
-    stale: Vec<String>,
-}
-
-/// A per-source refresh failure with actionable remediation copy.
-#[derive(Clone, Serialize)]
-struct SourceError {
-    source_id: String,
-    message: String,
-    /// Short human cause (network, verification, not-found, .).
-    cause: String,
-    /// One-click remediation hint shown under the banner.
-    remediation: String,
-}
-
-impl SourceError {
-    fn from_error(source_id: &str, e: &str) -> Self {
-        let lower = e.to_lowercase();
-        let (cause, remediation) = if lower.contains("refusing non-https") {
-            (
-                "insecure URL".into(),
-                "Sources must use https:// manifest URLs.".into(),
-            )
-        } else if lower.contains("verification failed") || lower.contains("signature") {
-            ("signature verification failed".into(),
-             "The feed's Ed25519 key does not match. Rotate the pinned key or remove this source.".into())
-        } else if lower.contains("404") || lower.contains("not found") {
-            (
-                "feed not found (404)".into(),
-                "The manifest URL no longer exists. Update or disable this source.".into(),
-            )
-        } else if lower.contains("dns")
-            || lower.contains("connection")
-            || lower.contains("timed out")
-        {
-            (
-                "network unreachable".into(),
-                "Check your connection, then retry. Offline? The bundled seed catalog still works."
-                    .into(),
-            )
-        } else {
-            (
-                "fetch failed".into(),
-                "Retry, or inspect the source under Sources.".into(),
-            )
-        };
-        Self {
-            source_id: source_id.to_owned(),
-            message: e.to_owned(),
-            cause,
-            remediation,
-        }
-    }
-}
-
+/// Bulk catalog refresh with offline resilience: every enabled source is
+/// refreshed through the verified fetch path and cached to disk; unreachable
+/// sources fall back to their last cached snapshot (badged stale in the UI).
+/// The state machine itself lives in [`catalog_cache::refresh_all`] so it stays
+/// unit-testable without network or Tauri.
 #[tauri::command]
-fn refresh_all_catalogs() -> Result<RefreshAllResult, String> {
+fn refresh_all_catalogs() -> Result<catalog_cache::RefreshAllResult, String> {
     let sources = resolved_sources()?;
-    let mut snapshots = Vec::new();
-    let mut errors = Vec::new();
-    let mut stale = Vec::new();
-    for source in sources.into_iter().filter(|s| s.enabled) {
-        match refresh_catalog(source.source_id.clone()) {
-            Ok(snapshot) => {
-                cache_snapshot(&snapshot);
-                snapshots.push(snapshot);
-            }
-            Err(e) => {
-                // Offline resilience: serve the last successfully refreshed
-                // snapshot for this source instead of dropping it from the
-                // Catalog entirely. Only a hard failure with no cache at all
-                // surfaces as an error banner.
-                match load_cached_snapshot(&source.source_id) {
-                    Some(cached) => {
-                        stale.push(source.source_id.clone());
-                        snapshots.push(cached);
-                    }
-                    None => errors.push(SourceError::from_error(&source.source_id, &e)),
-                }
-            }
-        }
-    }
-    Ok(RefreshAllResult {
-        snapshots,
-        errors,
-        stale,
-    })
+    Ok(catalog_cache::refresh_all(
+        sources,
+        &|source: &ResolvedSource| {
+            let (manifest, src) = fetch_verified(&source.source_id)?;
+            Ok(snapshot_from(manifest, src, true))
+        },
+        &catalog_cache::catalog_cache_dir(),
+    ))
 }
 
 /// Trust warnings (placeholder/malformed/duplicate keys) for one source.
@@ -1396,11 +1258,7 @@ fn verify_installed(game_id: String) -> Result<bool, String> {
 fn verify_install_report(game_id: String) -> Result<InstallHealthView, String> {
     let health = install::verify_installed_report(&install::default_games_root(), &game_id)
         .map_err(|e| e.to_string())?;
-    Ok(InstallHealthView {
-        installed: health.installed,
-        healthy: health.healthy,
-        issues: health.issues,
-    })
+    Ok(services::health_view(&health))
 }
 
 /// Library entry enriched with health, runner profile, prefix path, and compat.
@@ -1410,13 +1268,6 @@ struct LibraryGame {
     health: InstallHealthView,
     profile: String,
     wine_prefix: Option<String>,
-}
-
-#[derive(Serialize)]
-struct InstallHealthView {
-    installed: bool,
-    healthy: bool,
-    issues: Vec<String>,
 }
 
 #[tauri::command]
@@ -1438,11 +1289,7 @@ fn library() -> Result<Vec<LibraryGame>, String> {
         out.push(LibraryGame {
             profile: plan.profile.to_string(),
             wine_prefix: plan.wine_prefix.map(|p| p.to_string_lossy().into_owned()),
-            health: InstallHealthView {
-                installed: health.installed,
-                healthy: health.healthy,
-                issues: health.issues,
-            },
+            health: services::health_view(&health),
             record,
         });
     }
@@ -2268,7 +2115,7 @@ fn storage_report() -> Result<boiler_core::settings::StorageReport, String> {
     let root = effective_games_root();
     Ok(boiler_core::settings::storage_report(
         &root,
-        Some(&catalog_cache_dir()),
+        Some(&catalog_cache::catalog_cache_dir()),
     ))
 }
 
@@ -2312,13 +2159,10 @@ fn torrent_clients() -> Vec<&'static str> {
     boiler_core::torrent::available_clients()
 }
 
-/// Effective games root honoring the saved setting (env fallbacks stay in core).
+/// Effective games root honoring the saved setting (env fallbacks stay in core;
+/// the pure resolution logic lives in [`services::effective_games_root_with`]).
 fn effective_games_root() -> std::path::PathBuf {
-    get_settings()
-        .ok()
-        .and_then(|s| s.games_root)
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(install::default_games_root)
+    services::effective_games_root_with(&get_settings().unwrap_or_default())
 }
 
 #[tauri::command]
