@@ -1,47 +1,33 @@
 // OpenBoiler UI — vanilla JS over Tauri v2 IPC. All verification and
 // install logic lives in boiler-core; this file only renders state.
+//
+// ES-module orchestrator: shared primitives live in core.js, the unified
+// cover/trailer media stage in trailer.js, collections/favorites helpers in
+// collections.js, and the Settings view in settings.js. This file keeps the
+// catalog/library/downloads/sources rendering, drawers, Big Picture mode and
+// all event wiring.
+import {
+  state, actions, $, escapeHtml, formatBytes, formatSpeed, jobIsDownloading,
+  formatEta, uiScrollBehavior, toast, pushBanner, clearBanners, renderBanners,
+  showOverlay, restoreOverlayFocus, fallbackCoverSvg, resolveCoverImage, cardArtwork,
+} from "./core.js";
+import {
+  resolveTrailer, trailerBadge, mediaStageHtml, stopTrailerPlayback,
+  toggleTrailerPlayback, wireMediaStage,
+} from "./trailer.js";
+import {
+  metaFor, formatPlaytimeShort, formatLastPlayed, formatPlaytime,
+  loadCollections, inCollection, gameCollectionIds, createCollection,
+  toggleGameInCollection, renderCollectionFilterOptions, syncCollectionSelects,
+  collectionChipsFor, toggleFavoriteGame,
+} from "./collections.js";
+import {
+  renderSettings, applyAppearance, saveSettingsForm, runPreflight,
+  exportDiagnostics, openRunnerGuideModal,
+} from "./settings.js";
+
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
-
-const state = {
-  view: "catalog",        // catalog | library | downloads | sources | settings
-  mode: "shelf",          // shelf | dense
-  query: "",
-  sources: [],
-  snapshots: [],          // verified CatalogSnapshot[] (+ imported fixtures)
-  installed: [],
-  library: [],            // LibraryGame[] with health/profile/prefix/compat
-  rows: [],               // unified LibraryRow[] (installed + local imports, with meta)
-  filters: { showHidden: false, favoritesOnly: false, tag: "", collection: "" },
-  collections: [],         // custom Collections / Shelves (localStorage-persisted)
-  settings: null,
-  selectedGame: null,     // catalog game being viewed in detail
-  queue: new Map(),       // gameId -> { bytesDone, bytesTotal } (live progress events)
-  jobs: [],               // persistent TransferJob[] from the backend queue
-  banners: [],            // dismissible status banners
-  seedProvenance: null,   // bundled seed catalog provenance rows
-  queueDismissed: false,  // user closed the mini transfer drawer; reopens on new activity
-  cancelling: new Set(),  // gameIds with a Cancel in flight (row shows "Cancelling…", clicks ignored)
-  pausing: new Set(),     // gameIds with a Pause in flight (row shows "Pausing…", clicks ignored)
-  pendingInstalls: new Set(), // gameIds whose install_game call is still starting (pre-queue.json window)
-  externalInstalls: [],   // ExternalInstall[] detected in standard OS install locations
-  pointerHeld: false,     // true while any mouse/touch button is pressed (see click-clobber guard)
-  isWindows: false,       // host OS gate for Windows-only affordances (firewall UX)
-  catalogFilter: { playability: "all", genre: "", sort: "featured" },
-  runnerCaps: null,       // RunnerCapability[] from the backend (Settings guide + badges)
-  bigPicture: false,      // Steam-style 10-foot couch layout (F11 / topbar button / --big-picture)
-  bpFocusIndex: 0,        // focused card index while Big Picture mode is active
-  bpRibbonFocus: false,   // focus sits on the Big Picture quick filter ribbon (D-Pad Up from top row)
-  bpRibbonIndex: 0,       // focused pill index inside the ribbon
-  gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
-  gameRunning: false,     // a launched game process is alive; pauses controller input (gamepad.js)
-};
-
-// gamepad.js reads this via `window.state`: top-level const/let bindings live
-// in the global lexical scope and are NOT properties of window, so expose it
-// explicitly for the controller layer (top-level function declarations need no
-// export — they already land on window).
-window.state = state;
 
 // Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
 // every progress event and poll tick. A re-render landing between mousedown and
@@ -54,43 +40,6 @@ document.addEventListener("pointerup", () => {
   state.pointerHeld = false;
   if (downloadsRenderPending) { downloadsRenderPending = false; renderDownloads(); }
 }, true);
-
-const $ = (id) => document.getElementById(id);
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  }[c]));
-}
-
-function formatBytes(n) {
-  if (n == null) return "?";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = n, i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-function formatSpeed(bps) {
-  if (!bps || bps <= 0) return "";
-  return `${formatBytes(bps)}/s`;
-}
-
-// ETA/speed are only meaningful while a transfer is actively downloading; every
-// other state (paused/verifying/extracting/done/error/cancelled) must never show
-// stale "0 B · ETA 9662h" leftovers from the last live sample.
-function jobIsDownloading(job) {
-  return job.state === "active" || job.state === "downloading";
-}
-
-function formatEta(seconds, downloading = true) {
-  if (!downloading || seconds == null || !isFinite(seconds)) return "";
-  seconds = Math.max(0, Math.round(seconds));
-  if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m}m ${String(seconds % 60).padStart(2, "0")}s`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
-}
 
 function allGames() {
   return state.snapshots.flatMap((snap) =>
@@ -371,305 +320,6 @@ function availabilityBadge(g) {
   return `<span class="pill"${note}>availability unknown</span>`;
 }
 
-// ---------- status banners (replace raw error toasts) ----------
-
-let bannerSeq = 0;
-
-function pushBanner(banner) {
-  // Deduplicate identical active banners (same kind + title): a rapid-fire
-  // action like launching a game must never stack multiple copies of the same
-  // tip/error banner on top of each other.
-  if (state.banners.some((b) => b.kind === banner.kind && b.title === banner.title)) return;
-  const id = `banner-${++bannerSeq}`;
-  state.banners.push({ id, ...banner });
-  renderBanners();
-}
-
-function dismissBanner(id) {
-  state.banners = state.banners.filter((b) => b.id !== id);
-  renderBanners();
-}
-
-function clearBanners(kind) {
-  state.banners = kind ? state.banners.filter((b) => b.kind !== kind) : [];
-  renderBanners();
-}
-
-function renderBanners() {
-  const box = $("banners");
-  if (!box) return;
-  box.innerHTML = state.banners.map((b) => `
-    <div class="banner ${b.kind || ""}" data-banner="${b.id}">
-      <div class="grow">
-        <strong>${escapeHtml(b.title)}</strong>
-        ${b.body ? `<div class="meta">${escapeHtml(b.body)}</div>` : ""}
-        ${b.remediation ? `<div class="meta banner-remediation">${escapeHtml(b.remediation)}</div>` : ""}
-      </div>
-      ${b.action_label ? `<button class="btn secondary" data-banner-action="${b.id}">${escapeHtml(b.action_label)}</button>` : ""}
-      <span class="close-x" data-banner-dismiss="${b.id}" title="Dismiss">&#x2715;</span>
-    </div>`).join("");
-
-  box.querySelectorAll("[data-banner-dismiss]").forEach((el) =>
-    el.addEventListener("click", () => dismissBanner(el.dataset.bannerDismiss)));
-  box.querySelectorAll("[data-banner-action]").forEach((el) =>
-    el.addEventListener("click", async () => {
-      const banner = state.banners.find((b) => b.id === el.dataset.bannerAction);
-      if (banner && banner.on_action) {
-        try { await banner.on_action(); } catch (e) { toast(String(e), "error"); }
-      }
-    }));
-}
-
-// ---------- deterministic cover art (offline-safe) ----------
-
-// Stable 32-bit hash of the game id so fallback art is deterministic per game
-// and never changes between renders/restarts (no network, no canvas needed).
-function hashCode(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-// Inline SVG cover: gradient + geometric motif derived from the id hash, with
-// the game's initials. Works fully offline and under CSP 'self' (no scripts).
-function fallbackCoverSvg(game) {
-  const h = hashCode(`${game.id}@${game.title}`);
-  const hue1 = h % 360;
-  const hue2 = (hue1 + 40 + (h >> 8) % 60) % 360;
-  const variant = (h >> 4) % 4;
-  const initials = escapeHtml(
-    String(game.title || game.id).split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?"
-  );
-  // All motifs stay inside a padded safe area (x:24..256, y:14..106) so they
-  // never clip against the card edges even when the SVG is scaled up.
-  const motifs = [
-    `<circle cx="196" cy="60" r="38" fill="hsla(${hue2},70%,65%,0.35)"/>`,
-    `<rect x="152" y="26" width="68" height="68" rx="14" fill="hsla(${hue2},70%,65%,0.3)" transform="rotate(18 186 60)"/>`,
-    `<polygon points="196,22 236,92 156,92" fill="hsla(${hue2},70%,65%,0.32)"/>`,
-    `<path d="M150 88 Q196 24 242 88 Z" fill="hsla(${hue2},70%,65%,0.3)"/>`,
-  ];
-  return `<svg class="art-fallback" viewBox="0 0 280 120" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeHtml(game.title)} cover art">
-    <defs><linearGradient id="g${h}" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="hsl(${hue1},55%,26%)"/>
-      <stop offset="1" stop-color="hsl(${hue2},60%,14%)"/>
-    </linearGradient></defs>
-    <rect width="280" height="120" fill="url(#g${h})"/>
-    ${motifs[variant]}
-    <text x="76" y="74" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" font-size="38" font-weight="800" fill="hsla(${hue1},80%,85%,0.9)">${initials}</text>
-  </svg>`;
-}
-
-// Bundled seed catalog games ship local 640x360 cover artwork in ui/covers/
-// (official open-source art, composed offline). CSP is 'self'-only so these
-// local files are the reliable path; remote cover_url still works for
-// third-party feeds that provide one.
-const LOCAL_COVER_IDS = new Set([
-  // Original eight seed games.
-  "teeworlds", "minetest", "super-tux-kart", "xonotic", "openttd",
-  "warzone-2100", "shattered-pixel-dungeon", "endless-sky",
-  // v1.2.2 catalog expansion (covers/<id>.png loads when present on disk;
-  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
-  "unciv", "cataclysm-dda", "flare", "0ad", "veloren", "freeciv",
-  "pioneer", "widelands", "supertux", "openra", "openra-modpacks", "dcss",
-  // Catalog expansion to 72 games (covers/<id>.png loads when present on disk;
-  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
-  "sauerbraten", "assaultcube", "red-eclipse", "unvanquished", "thedarkmod",
-  "librequake", "freedoom", "openarena", "warfork", "smokinguns",
-  "zero-k",
-  "megaglest", "beyond-all-reason", "wyrmsun", "globulation2",
-  "wesnoth", "freecol", "triplea", "warmux", "crimson-fields", "ufoai",
-  "unknown-horizons", "lincity-ng", "simutrans", "flightgear", "rigs-of-rods",
-  "danger-from-the-deep", "cataclysm-bright-nights", "brogue-ce", "tome4",
-  "the-mana-world", "stendhal", "naev", "oolite", "vega-strike",
-  "speed-dreams", "trigger-rally", "stunt-rally", "blobby-volley-2",
-  "ddnet", "aaaaxy", "tsc", "frogatto", "cdogs-sdl", "chromium-bsu",
-  "astromenace", "the-powder-toy", "pingus", "frozen-bubble", "lbreakouthd",
-  "stepmania", "pokerth",
-  // Catalog expansion to 96 games (covers/<id>.png loads when present on disk;
-  // the deterministic SVG fallback underneath keeps missing PNGs invisible).
-  "mindustry", "space-station-14", "osu-lazer", "shapez", "hypersomnia",
-  "angband", "sil-q", "ur-quan-masters", "cytopia", "opengolf",
-  "tanks-of-freedom-2", "cubyz", "thrive", "freeorion", "openhv",
-  "hedgewars", "opensoldat", "star-ruler-2", "opendungeons", "hyperrogue",
-  "dust-racing-2d", "zaz", "egregoria", "performous",
-]);
-
-// Shared cover resolution used by BOTH the grid cards and the Big Picture hero
-// banner: bundled local PNG first (when the id ships artwork in ui/covers/),
-// then a real https cover URL when a manifest provides one, else null (callers
-// fall back to the deterministic local SVG underneath).
-function resolveCoverImage(g) {
-  if (LOCAL_COVER_IDS.has(g.id)) return `covers/${escapeHtml(g.id)}.png`;
-  const coverUrl = g.cover_url || g.image || g.artwork_url || null;
-  if (coverUrl && /^https:\/\//i.test(coverUrl)) return escapeHtml(coverUrl);
-  return null;
-}
-
-// ---------- game video trailers ----------
-
-// Trailer metadata arrives from the manifest in two forms (see boiler-core's
-// `Trailer` enum): a plain https URL string or `{ url, poster?, title? }`.
-function trailerMeta(g) {
-  const t = g && g.trailer;
-  if (!t) return null;
-  if (typeof t === "string") return { url: t, poster: null, title: "" };
-  if (typeof t.url === "string" && t.url) {
-    return { url: t.url, poster: typeof t.poster === "string" ? t.poster : null, title: typeof t.title === "string" ? t.title : "" };
-  }
-  return null;
-}
-
-// Smart multi-source trailer resolver. Returns null for anything that is not
-// https or not a supported source (unknown hosts never get embedded):
-//   - direct .mp4/.webm/.ogv/.m3u8        -> native HTML5 <video>
-//   - YouTube / youtu.be / nocookie       -> youtube-nocookie.com embed
-//   - Vimeo                               -> player.vimeo.com embed
-//   - PeerTube (/w/<id>, /videos/watch/)  -> <origin>/videos/embed/<id>
-//   - Internet Archive (/details/<id>)    -> archive.org/embed/<id>
-function resolveTrailer(g) {
-  const meta = trailerMeta(g);
-  if (!meta || !/^https:\/\//i.test(meta.url)) return null;
-  let u;
-  try { u = new URL(meta.url); } catch (_) { return null; }
-  const host = u.hostname.toLowerCase().replace(/^www\./, "");
-  const path = u.pathname;
-  // Direct / self-hosted video files.
-  if (/\.(mp4|webm|ogv|m3u8)$/i.test(path)) {
-    return { kind: "direct", src: meta.url, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-  }
-  // YouTube (watch / short / embed links).
-  if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
-    const id = path.startsWith("/watch") ? u.searchParams.get("v")
-      : (path.match(/^\/(?:embed|shorts)\/([\w-]+)/) || [])[1];
-    if (id && /^[\w-]{6,}$/.test(id)) {
-      return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-    }
-  }
-  if (host === "youtu.be") {
-    const id = path.slice(1).split("/")[0];
-    if (id && /^[\w-]{6,}$/.test(id)) {
-      return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-    }
-  }
-  // Vimeo (/123456789).
-  if (host === "vimeo.com") {
-    const id = (path.match(/^\/(\d+)/) || [])[1];
-    if (id) {
-      return { kind: "iframe", src: `https://player.vimeo.com/video/${id}?autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-    }
-  }
-  // PeerTube instances (/w/<uuid-or-id>, /videos/watch/<id>, already-embedded).
-  if (host !== "youtube.com" && host !== "vimeo.com") {
-    const pt = path.match(/^\/(?:w|videos\/watch)\/([\w-]+)/) || path.match(/^\/videos\/embed\/([\w-]+)/);
-    if (pt) {
-      return { kind: "iframe", src: `${u.origin}/videos/embed/${encodeURIComponent(pt[1])}?autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-    }
-  }
-  // Internet Archive detail pages.
-  if (host === "archive.org" || host.endsWith(".archive.org")) {
-    const id = (path.match(/^\/details\/([^/]+)/) || [])[1];
-    if (id) {
-      return { kind: "iframe", src: `https://archive.org/embed/${encodeURIComponent(id)}`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
-    }
-  }
-  return null;
-}
-
-// Subtle catalog/library indicator for games with a playable video trailer.
-// Only badges when the URL actually resolves to a supported source, so a dead
-// or unknown link never promises playback.
-function trailerBadge(g) {
-  if (!g || !resolveTrailer(g)) return "";
-  const title = trailerMeta(g)?.title;
-  return `<span class="pill trailer-badge" title="${title ? escapeHtml(`Trailer: ${title}`) : "Has a video trailer"}">&#127916; Trailer</span>`;
-}
-
-// Click-to-play stage: nothing third-party loads until the user presses play.
-function trailerStageHtml(g) {
-  const tr = resolveTrailer(g);
-  if (!tr) return "";
-  const posterSrc = tr.poster && /^https:\/\//i.test(tr.poster) ? escapeHtml(tr.poster) : resolveCoverImage(g);
-  const label = tr.title ? escapeHtml(tr.title) : "Watch Trailer";
-  return `
-    <div class="trailer-stage" id="trailer-stage">
-      ${posterSrc ? `<img class="trailer-poster" src="${posterSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}
-      <button class="trailer-play btn" id="trailer-play" type="button" title="Play the gameplay trailer in-app">&#9654; ${label}</button>
-    </div>
-    <div class="trailer-links">
-      <a class="meta ext-link" href="${escapeHtml(tr.pageUrl)}" target="_blank" rel="noreferrer">Open Trailer in Browser &#8599;</a>
-    </div>`;
-}
-
-// Mounts the resolved trailer into the stage (native <video> for direct files,
-// sandboxed-ish iframe for embed providers). Returns false when unsupported.
-function mountTrailer(g) {
-  const tr = resolveTrailer(g);
-  const stage = $("trailer-stage");
-  if (!tr || !stage) return false;
-  stopTrailerPlayback(); // idempotent: never stack two players
-  let el;
-  if (tr.kind === "direct") {
-    el = document.createElement("video");
-    el.controls = true;
-    el.playsInline = true;
-    el.preload = "metadata";
-    el.autoplay = true;
-    if (tr.poster) el.poster = tr.poster;
-    el.src = tr.src;
-  } else {
-    el = document.createElement("iframe");
-    el.src = tr.src;
-    el.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
-    el.referrerPolicy = "strict-origin-when-cross-origin";
-    el.title = tr.title || "Game trailer";
-  }
-  stage.innerHTML = "";
-  stage.appendChild(el);
-  return true;
-}
-
-// Closing the detail sheet must kill audio instantly: dropping the <video>/
-// <iframe> node unloads whatever was playing.
-function stopTrailerPlayback() {
-  const stage = $("trailer-stage");
-  if (!stage) return;
-  const media = stage.querySelector("video, iframe");
-  if (media) {
-    if (media.tagName === "VIDEO") { try { media.pause(); } catch (_) { /* already stopped */ } }
-    media.remove();
-  }
-}
-
-// Gamepad/keyboard toggle used by gamepad.js [X]/[A]: starts the trailer for
-// the open detail sheet when idle, stops playback (back to the poster stage)
-// when something is playing. Returns false when the game has no trailer.
-function toggleTrailerPlayback() {
-  const stage = $("trailer-stage");
-  if (!stage) return false;
-  if (stage.querySelector("video, iframe")) { stopTrailerPlayback(); return true; }
-  return mountTrailer(state.selectedGame);
-}
-
-// Artwork slot: local bundled cover first, then a real cover URL when a
-// manifest provides one, and the deterministic local SVG otherwise.
-// `priority` marks the first visible batch: eager decode + high fetch priority;
-// every other card stays lazy/async so off-screen covers never block paint.
-function cardArtwork(g, priority = false) {
-  const imgAttrs = priority
-    ? 'loading="eager" decoding="async" fetchpriority="high"'
-    : 'loading="lazy" decoding="async"';
-  // Fallback sits underneath (absolute); the img layers on top and removes
-  // itself on load error so art degrades gracefully when offline.
-  const coverSrc = resolveCoverImage(g);
-  if (coverSrc) {
-    return `${fallbackCoverSvg(g)}<img src="${coverSrc}" alt="" ${imgAttrs} onerror="this.remove()" />`;
-  }
-  return fallbackCoverSvg(g);
-}
-
 function gameStatusPill(gameId) {
   if (isInstalled(gameId)) return '<span class="pill green">&#x2713; installed</span>';
   const job = state.jobs.find((j) => j.game_id === gameId && ["active", "queued", "paused"].includes(j.state));
@@ -743,7 +393,7 @@ let catalogBatchIndex = 0;    // next card index to append
 
 function shelfCardHtml(g, priority) {
   return `
-      <article class="card" data-game="${escapeHtml(g.id)}">
+      <article class="card" data-game="${escapeHtml(g.id)}" tabindex="-1">
         <div class="card-art">
           ${cardArtwork(g, priority)}
           <div class="card-status">${gameStatusPill(g.id)}</div>
@@ -764,7 +414,7 @@ function shelfCardHtml(g, priority) {
 
 function denseRowHtml(g) {
   return `
-      <div class="row" data-game="${escapeHtml(g.id)}">
+      <div class="row" data-game="${escapeHtml(g.id)}" tabindex="-1">
         <div class="dense-art">${fallbackCoverSvg(g)}</div>
         <div class="grow">
           <h3>${escapeHtml(g.title)}</h3>
@@ -835,6 +485,7 @@ function appendCatalogBatch(token) {
   grid.insertAdjacentHTML("beforeend", html.join(""));
   wireCatalogCards([...grid.children].slice(catalogBatchIndex, end));
   catalogBatchIndex = end;
+  applyRovingTabindex(); // keep exactly one tabbable card as batches append
   return catalogBatchIndex < catalogBatchGames.length;
 }
 
@@ -896,6 +547,7 @@ function renderCatalog() {
   // empty result set the hero banner hides so no stale game art lingers.
   state.bpFocusIndex = Math.min(state.bpFocusIndex, Math.max(0, games.length - 1));
   applyBigPictureFocus();
+  applyRovingTabindex();
 }
 
 function compatSummary(record) {
@@ -909,42 +561,6 @@ function compatSummary(record) {
   return parts.length ? parts.join(" · ") : "none declared";
 }
 
-function metaFor(gameId) {
-  const row = state.rows.find((r) => r.game_id === gameId);
-  return (row && row.meta) || { favorite: false, hidden: false, tags: [], play_seconds: 0, last_played_unix: 0 };
-}
-
-// Human playtime for hero/library surfaces: "12.4 hrs" / "45 mins" / "< 1 min".
-function formatPlaytimeShort(seconds) {
-  const s = Number(seconds) || 0;
-  if (s <= 0) return "";
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} mins`;
-  return `${(s / 3600).toFixed(1)} hrs`;
-}
-
-// Relative "Last Played" label from a unix timestamp; "" when never played.
-function formatLastPlayed(unixSeconds) {
-  const ts = Number(unixSeconds) || 0;
-  if (ts <= 0) return "";
-  const deltaSec = Math.max(0, Math.floor(Date.now() / 1000) - ts);
-  if (deltaSec < 90) return "just now";
-  if (deltaSec < 5400) return `${Math.round(deltaSec / 60)} mins ago`;
-  if (deltaSec < 172800) return `${Math.round(deltaSec / 3600)} hrs ago`;
-  const days = Math.round(deltaSec / 86400);
-  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
-  try {
-    return new Date(ts * 1000).toLocaleDateString();
-  } catch (_) {
-    return "";
-  }
-}
-
-function formatPlaytime(seconds) {
-  if (!seconds) return "never played";
-  const h = seconds / 3600;
-  return h >= 1 ? `${h.toFixed(1)} h played` : `${Math.round(seconds / 60)} min played`;
-}
-
 function passesFilters(gameId) {
   const meta = metaFor(gameId);
   const f = state.filters;
@@ -953,98 +569,6 @@ function passesFilters(gameId) {
   if (f.tag && !meta.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
   if (f.collection && !inCollection(gameId, f.collection)) return false;
   return true;
-}
-
-// ---------- custom Collections / Shelves (localStorage-persisted) ----------
-// User-defined shelves ("Couch Co-op", "Weekend Roguelikes", …) that group any
-// catalog or library game by id. Pure UI-layer state: stored under one versioned
-// localStorage key so it survives restarts without touching backend records.
-
-const COLLECTIONS_KEY = "ogl.collections.v1";
-
-function loadCollections() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(COLLECTIONS_KEY) || "null");
-    if (!parsed || !Array.isArray(parsed.collections)) return [];
-    // Defensive shape repair: only well-formed shelves are kept.
-    return parsed.collections
-      .filter((c) => c && typeof c.id === "string" && typeof c.name === "string")
-      .map((c) => ({ id: c.id, name: c.name, games: Array.isArray(c.games) ? c.games.filter((g) => typeof g === "string") : [] }));
-  } catch (_) { return []; }
-}
-
-function saveCollections() {
-  try { localStorage.setItem(COLLECTIONS_KEY, JSON.stringify({ version: 1, collections: state.collections })); }
-  catch (_) { /* storage blocked/full: shelves stay session-only */ }
-}
-
-function collectionById(id) {
-  return state.collections.find((c) => c.id === id) || null;
-}
-
-function inCollection(gameId, colId) {
-  const c = collectionById(colId);
-  return !!c && c.games.includes(gameId);
-}
-
-function gameCollectionIds(gameId) {
-  return state.collections.filter((c) => c.games.includes(gameId)).map((c) => c.id);
-}
-
-// Create a shelf (case-insensitive duplicate names are rejected). When gameId
-// is given the new shelf starts out holding that game.
-function createCollection(name, gameId = null) {
-  const clean = String(name || "").trim();
-  if (!clean) return null;
-  if (state.collections.some((c) => c.name.toLowerCase() === clean.toLowerCase())) {
-    toast(`Collection "${clean}" already exists`, "error");
-    return null;
-  }
-  const col = { id: "col-" + Date.now().toString(36), name: clean, games: gameId ? [gameId] : [] };
-  state.collections.push(col);
-  saveCollections();
-  renderAll();
-  toast(`Created collection "${clean}"`, "success");
-  return col;
-}
-
-function toggleGameInCollection(gameId, colId) {
-  const col = collectionById(colId);
-  if (!col) return;
-  const i = col.games.indexOf(gameId);
-  if (i >= 0) col.games.splice(i, 1); else col.games.push(gameId);
-  saveCollections();
-}
-
-// Repopulate both Collection filter selects (Catalog + Library), preserving the
-// current selection and dropping ids whose shelf was removed.
-function renderCollectionFilterOptions() {
-  const current = state.filters.collection;
-  if (current && !collectionById(current)) {
-    state.filters.collection = "";
-    syncCollectionSelects();
-  }
-  for (const id of ["collection-filter", "lib-collection-filter"]) {
-    const sel = $(id);
-    if (!sel) continue;
-    sel.innerHTML = '<option value="">All Collections</option>' +
-      state.collections.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
-    sel.value = state.filters.collection;
-  }
-}
-
-function syncCollectionSelects() {
-  for (const id of ["collection-filter", "lib-collection-filter"]) {
-    const sel = $(id);
-    if (sel) sel.value = state.filters.collection;
-  }
-}
-
-// Small read-only shelf badges shown on Library rows.
-function collectionChipsFor(gameId) {
-  const cols = state.collections.filter((c) => c.games.includes(gameId));
-  if (!cols.length) return "";
-  return ` · shelves: ${cols.map((c) => escapeHtml(c.name)).join(", ")}`;
 }
 
 function renderTagFilterOptions() {
@@ -1140,7 +664,7 @@ function renderLibrary() {
       // Trailer badge mirrors the catalog entry when this game exists there.
       const catGame = allGames().find((x) => x.id === r.game_id);
       return `
-    <div class="row">
+    <div class="row" data-librow="${escapeHtml(r.game_id)}" tabindex="-1">
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span>
           <span class="pill" title="Runner profile">runner: ${escapeHtml(profile)}</span>
@@ -1161,7 +685,7 @@ function renderLibrary() {
     </div>`;
     }),
     ...localRows.map((r) => `
-    <div class="row">
+    <div class="row" data-librow="${escapeHtml(r.game_id)}" tabindex="-1">
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${r.meta.favorite ? "&#9733;" : ""} <span class="pill amber" title="Locally imported">local · ${escapeHtml(r.kind)}</span></h3>
         <div class="meta">${escapeHtml(r.title)} · exec: ${escapeHtml(r.exec_path)}</div>
@@ -1224,6 +748,7 @@ function renderLibrary() {
     try { await invoke("remove_local_game", { gameId: b.dataset.removeLocal }); await refreshInstalled(); renderAll(); toast("Local entry removed", "success"); }
     catch (e) { toast(String(e), "error"); }
   }));
+  applyRovingTabindex(); // one tabbable library row for arrow-key navigation
 }
 
 // ---------- Downloads / Transfers view ----------
@@ -1496,27 +1021,6 @@ function renderAll() {
 
 // ---------- detail drawer (catalog) ----------
 
-// Big Picture focus transitions: remember what had DOM focus before a modal
-// opens so closing it (button, backdrop click, or Escape/B) returns focus to
-// the invoking element instead of dropping it on <body>.
-let lastFocusedEl = null;
-
-function showOverlay(id) {
-  const overlay = $(id);
-  if (overlay.classList.contains("hidden")) {
-    lastFocusedEl = document.activeElement;
-  }
-  overlay.classList.remove("hidden");
-}
-
-function restoreOverlayFocus() {
-  const el = lastFocusedEl;
-  lastFocusedEl = null;
-  if (el && typeof el.focus === "function" && document.contains(el)) {
-    try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
-  }
-}
-
 function openDetail(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   if (!g) return;
@@ -1549,11 +1053,11 @@ function openDetail(gameId) {
       <tr><th>Redistribution</th><td>${escapeHtml(prov.redistribution)}</td></tr>
     </table>` : "";
 
-  // Steam-style hero sheet header: cover art (same resolution as grid cards),
-  // favorite toggle, and playtime/last-played stats for installed games.
+  // Steam-style hero sheet header: favorite toggle and playtime/last-played
+  // stats for installed games. The cover art and the trailer share ONE unified
+  // 16:9 media stage (see trailer.js `mediaStageHtml`).
   const meta = metaFor(g.id);
   const owned = isInstalled(g.id) || isInLibrary(g.id);
-  const heroCover = resolveCoverImage(g);
   const playBits = [];
   if (owned && meta.play_seconds > 0) playBits.push(formatPlaytimeShort(meta.play_seconds));
   if (owned && meta.last_played_unix > 0) {
@@ -1566,18 +1070,17 @@ function openDetail(gameId) {
         : '<span class="pill">Not played yet</span>'}</div>`
     : "";
 
-  // Click-to-play trailer stage (zero third-party scripts until pressed).
-  const trailerHtml = trailerStageHtml(g);
+  // Unified cover/trailer media stage (zero third-party scripts until pressed).
+  const stageHtml = mediaStageHtml(g);
 
   $("detail-panel").innerHTML = `
     <span class="close-x" id="detail-close">&#x2715;</span>
-    ${heroCover ? `<img class="hero-cover" src="${escapeHtml(heroCover)}" alt="" loading="eager" decoding="async" onerror="this.remove()" />` : ""}
+    ${stageHtml}
     <div class="hero-title-row">
       <h2>${escapeHtml(g.title)}</h2>
       ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
     </div>
     ${heroStats}
-    ${trailerHtml}
     <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
     <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
     <div class="collections-row" id="detail-collections">
@@ -1610,8 +1113,7 @@ function openDetail(gameId) {
 
   showOverlay("detail-overlay");
   $("detail-close").addEventListener("click", closeDetail);
-  const trailerPlayBtn = $("trailer-play");
-  if (trailerPlayBtn) trailerPlayBtn.addEventListener("click", () => mountTrailer(g));
+  wireMediaStage(g); // ▶ Watch Trailer badge on the unified media stage
   const favBtn = $("detail-favorite");
   if (favBtn) favBtn.addEventListener("click", async () => {
     try {
@@ -1646,39 +1148,6 @@ function openDetail(gameId) {
   newColInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); createFromSheet(); }
   });
-}
-
-// "Runners & Runtimes Quick Setup Guide" modal: live Detected / Not Installed
-// badges plus what each runtime unlocks and where to get it (official HTTPS
-// links routed through the validated open_external_url gate).
-async function openRunnerGuideModal() {
-  let caps = state.runnerCaps;
-  if (!caps) {
-    try { caps = await invoke("runner_capabilities") || []; } catch { caps = []; }
-    state.runnerCaps = caps;
-  }
-  $("detail-panel").innerHTML = `
-    <span class="close-x" id="guide-close">&#x2715;</span>
-    <h2>Runners &amp; Runtimes Quick Setup Guide</h2>
-    <div class="meta">OpenBoiler uses these automatically once installed — zero manual configuration. Detected status is probed live on this machine.</div>
-    <div style="margin-top:12px">${renderRunnerGuideRows(caps)}</div>`;
-  showOverlay("detail-overlay");
-  $("guide-close").addEventListener("click", closeDetail);
-}
-
-function renderRunnerGuideRows(caps) {
-  if (!caps.length) return '<div class="meta">No runner capabilities reported by the backend.</div>';
-  return caps.map((c) => `
-    <div class="row guide-row">
-      <div class="grow">
-        <h3>${escapeHtml(c.name)} ${c.detected
-          ? '<span class="pill green">&#x2713; Detected</span>'
-          : '<span class="pill amber">Not Installed</span>'}</h3>
-        <div class="meta">${escapeHtml(c.unlocks)}</div>
-        ${c.resolved_path ? `<div class="meta digest">${escapeHtml(c.resolved_path)}</div>` : ""}
-      </div>
-      ${c.detected ? "" : `<a class="btn secondary ext-link" href="${escapeHtml(c.get_url)}">Get it &#8599;</a>`}
-    </div>`).join("");
 }
 
 function closeDetail() {
@@ -1999,59 +1468,6 @@ function renderQueue() {
   }).join("");
 }
 
-// ---------- toasts ----------
-
-// Unified toast center: bottom-right on desktop, top-right above the Big
-// Picture glyph bar in BP mode. Identical messages within a short window are
-// deduped (counter badge) instead of stacking; toasts auto-dismiss with a
-// slide-out animation and can be clicked away early.
-const TOAST_DEDUPE_MS = 2500;
-let lastToast = { message: "", at: 0, el: null };
-
-function toast(message, kind = "") {
-  const host = $("toasts");
-  const now = Date.now();
-
-  // Dedupe: an identical live toast just bumps its counter.
-  if (lastToast.el && lastToast.el.isConnected && lastToast.message === message
-      && now - lastToast.at < TOAST_DEDUPE_MS) {
-    lastToast.at = now;
-    let badge = lastToast.el.querySelector(".toast-count");
-    if (!badge) {
-      // The original toast plus this duplicate already makes two occurrences.
-      badge = document.createElement("span");
-      badge.className = "toast-count";
-      badge.textContent = "\u00d72";
-      lastToast.el.appendChild(badge);
-      return;
-    }
-    badge.textContent = `\u00d7${Number(badge.textContent.replace("\u00d7", "")) + 1}`;
-    return;
-  }
-
-  const el = document.createElement("div");
-  el.className = `toast ${kind}`;
-  el.textContent = message;
-  el.title = "Click to dismiss";
-  el.addEventListener("click", () => dismissToast(el));
-  host.appendChild(el);
-  lastToast = { message, at: now, el };
-
-  const life = kind === "error" ? 6500 : 4200;
-  setTimeout(() => dismissToast(el), life);
-}
-
-function dismissToast(el) {
-  if (!el || !el.isConnected || el.classList.contains("out")) return;
-  el.classList.add("out");
-  setTimeout(() => el.remove(), 320);
-  if (lastToast.el === el) lastToast = { message: "", at: 0, el: null };
-}
-
-// Public for gamepad.js so controller connect/disconnect notices flow through
-// the same toast center instead of a separate host.
-window.toast = toast;
-
 // ---------- command palette ----------
 
 let paletteIndex = 0;
@@ -2166,124 +1582,6 @@ async function refreshInstalled() {
   catch { state.externalInstalls = []; }
 }
 
-// ---------- settings view ----------
-
-async function renderSettings() {
-  if (!state.settings) {
-    try { state.settings = await invoke("get_settings"); } catch { state.settings = null; }
-  }
-  const s = state.settings || {};
-  $("set-games-root").value = s.games_root || "";
-  $("set-legacy-fallback").checked = s.legacy_ogl_fallback !== false;
-  $("set-theme").value = s.theme || "dark";
-  $("set-density").value = s.density || "comfortable";
-  renderTorrentSettings();
-  applyAppearance();
-  runSelfCheck();
-  renderRunnerGuideSection();
-}
-
-// Settings -> Paths & Runners: live "Runners & Runtimes Quick Setup Guide".
-async function renderRunnerGuideSection() {
-  const box = $("runner-guide");
-  if (!box) return;
-  let caps = state.runnerCaps;
-  if (!caps) {
-    try { caps = await invoke("runner_capabilities") || []; } catch { caps = null; }
-    if (caps) state.runnerCaps = caps;
-  }
-  if (!caps) { box.innerHTML = '<div class="meta">Runner detection unavailable.</div>'; return; }
-  const detected = caps.filter((c) => c.detected).length;
-  box.innerHTML = `
-    <div class="meta" style="margin-bottom:8px">${detected} of ${caps.length} runners/runtimes detected on this machine. OpenBoiler uses them automatically once installed — no manual configuration needed.</div>
-    ${renderRunnerGuideRows(caps)}`;
-}
-
-async function renderTorrentSettings() {
-  try {
-    const [limits, clients] = await Promise.all([
-      invoke("get_torrent_limits"),
-      invoke("torrent_clients"),
-    ]);
-    $("tor-dl").value = limits.max_download_kbps ?? "";
-    $("tor-ul").value = limits.max_upload_kbps ?? "";
-    $("tor-pause-launch").checked = !!limits.pause_on_launch;
-    $("tor-ratio").value = limits.seed_ratio_stop ?? "";
-    $("torrent-clients-note").textContent = clients.length
-      ? "Detected clients: " + clients.join(", ")
-      : "No BitTorrent client detected (aria2c / transmission-remote / rqbit); installs fall back to HTTPS mirrors. Install one of these and restart OpenBoiler to enable torrent transport.";
-  } catch (_) { /* torrent feature unavailable */ }
-}
-
-function applyAppearance() {
-  const s = state.settings || {};
-  document.body.dataset.theme = s.theme || "dark";
-  document.body.dataset.density = s.density || "comfortable";
-}
-
-async function saveSettingsForm(patch) {
-  try {
-    state.settings = { ...(state.settings || {}), ...patch };
-    await invoke("save_settings", { settings: state.settings });
-    applyAppearance();
-    toast("Settings saved", "success");
-  } catch (e) { toast(String(e), "error"); }
-}
-
-async function runPreflight() {
-  const box = $("preflight-results");
-  box.innerHTML = '<div class="meta">Running…</div>';
-  try {
-    const checks = await invoke("runner_diagnostics");
-    box.innerHTML = checks.map((c) => `
-      <div class="row">
-        <div class="grow"><h3>${escapeHtml(c.profile)} · ${escapeHtml(c.program)}</h3>
-        <div class="meta">${c.resolved_path ? escapeHtml(c.resolved_path) : ""}</div></div>
-        ${c.available ? '<span class="pill green">&#x2713; available</span>' : '<span class="pill red">&#x26a0; missing / invalid</span>'}
-      </div>`).join("");
-  } catch (e) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(e))}</div>`; }
-}
-
-async function exportDiagnostics() {
-  try {
-    const bundle = await invoke("export_diagnostics");
-    const blob = new Blob([bundle], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "openboiler-diagnostics.json";
-    a.click();
-    URL.revokeObjectURL(a.href);
-    toast("Diagnostics exported (secrets redacted)", "success");
-  } catch (e) { toast(String(e), "error"); }
-}
-
-// Self-check: logo asset + the REAL CSP Tauri applies (queried from the app
-// config via the app_csp command, not a meta-tag guess).
-function runSelfCheck() {
-  const rows = [];
-  const logo = new Image();
-  const checkCsp = async () => {
-    let policy = null;
-    try { policy = await invoke("app_csp"); } catch (_) { /* older backend */ }
-    if (policy) {
-      const ok = /default-src\s+'self'/.test(policy);
-      rows.push(["CSP policy (from tauri.conf.json)", ok, policy]);
-    } else {
-      rows.push(["CSP policy", false, "app_csp command unavailable — cannot verify the active policy"]);
-    }
-    renderSelfCheck(rows);
-  };
-  logo.onload = () => { rows.push(["Brand icon asset", true, `icons/logo.png ${logo.width}x${logo.height}`]); checkCsp(); };
-  logo.onerror = () => { rows.push(["Brand icon asset", false, "icons/logo.png failed to load"]); checkCsp(); };
-  logo.src = "icons/logo.png?check=" + Date.now();
-}
-
-function renderSelfCheck(rows) {
-  $("selfcheck-results").innerHTML = rows.map(([name, ok, detail]) => `
-    <div class="row"><div class="grow"><h3>${escapeHtml(name)}</h3><div class="meta">${escapeHtml(detail || "")}</div></div>
-    ${ok ? '<span class="pill green">&#x2713; ok</span>' : '<span class="pill amber">&#x26a0; note</span>'}</div>`).join("");
-}
-
 function switchView(view) {
   state.view = view;
   // The quick filter ribbon only exists in the catalog: leaving it always drops
@@ -2309,14 +1607,6 @@ const BP_VIEWS = ["catalog", "library", "downloads"];
 
 function bpFocusedGame() {
   return catalogBatchGames[state.bpFocusIndex] || null;
-}
-
-// Scroll behavior honoring the user's reduced-motion preference: smooth focus
-// scrolling for everyone else, instant jumps when `prefers-reduced-motion` is on.
-function uiScrollBehavior() {
-  try {
-    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-  } catch (_) { return "smooth"; }
 }
 
 // High-contrast focus ring on the active card + hero banner refresh. Called
@@ -2410,18 +1700,6 @@ function renderBigPictureHero() {
     else detailsBpFocus();
   }));
   hero.classList.remove("hidden");
-}
-
-// Shared favorite toggle used by the hero [X] pill, the controller X button and
-// any other surface: flips the flag, refreshes library state, re-renders.
-async function toggleFavoriteGame(gameId) {
-  const meta = metaFor(gameId);
-  try {
-    await invoke("set_favorite", { gameId, favorite: !meta.favorite });
-    await refreshInstalled();
-    renderAll();
-    toast(meta.favorite ? `Removed ${gameId} from favorites` : `Added ${gameId} to favorites`, "success");
-  } catch (_) { /* backend unavailable (plain browser dev) */ }
 }
 
 // Persistent bottom controller glyph bar. Glyphs adapt to the connected pad
@@ -2595,6 +1873,118 @@ function activateBpFocus() {
 function detailsBpFocus() {
   const g = bpFocusedGame();
   if (g) openDetail(g.id);
+}
+
+// ---------- keyboard arrow navigation & roving tabindex ----------
+// Arrow keys drive the Catalog grid and Library list with real DOM focus and a
+// roving tabindex (exactly one card/row is tabbable at a time), so keyboard,
+// screen-reader and controller users all track the same focused item. Enter
+// activates; Home / End jump to the first / last item.
+
+let kbFocusIndex = 0; // roving-tabindex position within the current view's grid
+
+function kbNavCards(view) {
+  if (view === "catalog") return [...$("catalog-grid").querySelectorAll("[data-game]")];
+  if (view === "library") return [...$("library-list").querySelectorAll("[data-librow]")];
+  return [];
+}
+
+// Exactly one card/row keeps tabindex="0" (the roving stop); the rest are -1.
+function applyRovingTabindex() {
+  const cards = kbNavCards(state.view);
+  if (!cards.length) { kbFocusIndex = 0; return; }
+  if (kbFocusIndex >= cards.length) kbFocusIndex = cards.length - 1;
+  cards.forEach((c, i) => c.setAttribute("tabindex", i === kbFocusIndex ? "0" : "-1"));
+}
+
+function kbMove(dx, dy) {
+  const cards = kbNavCards(state.view);
+  if (!cards.length) return;
+  // Estimate columns from the rendered layout so Up/Down move a real row.
+  let cols = 1;
+  if (state.view === "catalog") {
+    const firstTop = cards[0].offsetTop;
+    for (let i = 1; i < cards.length; i++) {
+      if (cards[i].offsetTop > firstTop) break;
+      cols++;
+    }
+  }
+  let next = kbFocusIndex + dx + dy * cols;
+  next = Math.max(0, Math.min(next, cards.length - 1));
+  kbFocusIndex = next;
+  applyRovingTabindex();
+  const el = cards[next];
+  try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  // Keep the controller focus ring in sync when navigating the catalog.
+  if (state.view === "catalog") {
+    state.bpFocusIndex = next;
+    applyBigPictureFocus();
+  }
+}
+
+function kbJump(toEnd) {
+  const cards = kbNavCards(state.view);
+  if (!cards.length) return;
+  kbFocusIndex = toEnd ? cards.length - 1 : 0;
+  applyRovingTabindex();
+  const el = cards[kbFocusIndex];
+  try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  if (state.view === "catalog") {
+    state.bpFocusIndex = kbFocusIndex;
+    applyBigPictureFocus();
+  }
+}
+
+// Enter on a focused card/row: catalog opens the detail sheet, library launches.
+function kbActivate() {
+  const cards = kbNavCards(state.view);
+  const el = cards[kbFocusIndex];
+  if (!el) return;
+  const id = el.dataset.game || el.dataset.librow;
+  if (!id) return;
+  if (state.view === "catalog") { openDetail(id); return; }
+  const launchBtn = el.querySelector("[data-launch]");
+  if (launchBtn) launchBtn.click();
+}
+
+// True while a modal overlay owns the keyboard (focus trap takes over).
+function anyOverlayOpen() {
+  return ["detail-overlay", "palette-overlay", "bp-overlay"].some((id) => {
+    const ov = $(id);
+    return !!ov && !ov.classList.contains("hidden");
+  });
+}
+
+// Focus trap: Tab cycles within the topmost open overlay instead of escaping to
+// the page behind it. Returns true when the event was consumed.
+function trapTabInOverlay(e) {
+  const ids = ["bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
+  const ovId = ids.find((id) => {
+    const ov = $(id);
+    return !!ov && !ov.classList.contains("hidden");
+  });
+  if (!ovId) return false;
+  const ov = $(ovId);
+  const focusables = [...ov.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (!focusables.length) return true; // swallow Tab inside an empty overlay
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !ov.contains(active))) {
+    e.preventDefault();
+    last.focus();
+    return true;
+  }
+  if (!e.shiftKey && (active === last || !ov.contains(active))) {
+    e.preventDefault();
+    first.focus();
+    return true;
+  }
+  return false;
 }
 
 // ---------- native pickers (event delegation covers dynamic content) ----------
@@ -3077,6 +2467,9 @@ $("palette-overlay").addEventListener("click", (e) => { if (e.target.id === "pal
 document.addEventListener("keydown", (e) => {
   const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
 
+  // Focus trap: while a modal overlay is open, Tab cycles inside it.
+  if (e.key === "Tab" && trapTabInOverlay(e)) return;
+
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openPalette();
@@ -3094,6 +2487,33 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); paletteIndex = Math.min(paletteIndex + 1, paletteItems.length - 1); renderPalette($("palette-input").value); }
     if (e.key === "ArrowUp") { e.preventDefault(); paletteIndex = Math.max(paletteIndex - 1, 0); renderPalette($("palette-input").value); }
     if (e.key === "Enter") { e.preventDefault(); runPaletteItem(paletteIndex); }
+    return;
+  }
+
+  // Arrow-key / Home / End grid navigation over the Catalog and Library views.
+  // Skipped while typing or when a form control owns the arrows natively, and
+  // never while a modal overlay is open (the trap above handles those).
+  const ae = document.activeElement;
+  const inFormCtl = !!ae && (["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) || ae.isContentEditable);
+  const gridNavKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!anyOverlayOpen() && !inFormCtl && (state.view === "catalog" || state.view === "library")) {
+    if (gridNavKeys.includes(e.key)) {
+      e.preventDefault();
+      switch (e.key) {
+        case "ArrowUp": kbMove(0, -1); break;
+        case "ArrowDown": kbMove(0, 1); break;
+        case "ArrowLeft": kbMove(-1, 0); break;
+        case "ArrowRight": kbMove(1, 0); break;
+        case "Home": kbJump(false); break;
+        case "End": kbJump(true); break;
+      }
+      return;
+    }
+    // Enter activates the focused card/row (buttons and links keep native behavior).
+    if (e.key === "Enter" && ae?.tagName !== "BUTTON" && ae?.tagName !== "A") {
+      e.preventDefault();
+      kbActivate();
+    }
   }
 });
 
@@ -3120,7 +2540,26 @@ listen("boiler://download-progress", (event) => {
   if (state.view === "downloads") renderDownloads();
 });
 
+// gamepad.js (a classic script) reaches app functions through `window.*`:
+// ES-module top-level declarations are NOT global properties, so bridge every
+// surface the controller layer drives explicitly.
+Object.assign(window, {
+  state, toast,
+  applyBigPictureFocus, moveBpFocus, uiScrollBehavior, bpFocusedGame,
+  toggleFavoriteGame, metaFor, refreshInstalled, renderAll,
+  quickOverlayOpen, closeQuickOverlay, openQuickOverlay,
+  closeDetail, toggleTrailerPlayback, closePalette,
+  toggleBigPicture, cycleBpView, cycleBpFilter, detailsBpFocus, activateBpFocus,
+  renderGlyphBar,
+});
+
 (async function init() {
+  // Late-bound orchestrator actions for the leaf modules (collections.js and
+  // settings.js trigger full refreshes through these without circular imports).
+  actions.refreshInstalled = refreshInstalled;
+  actions.renderAll = renderAll;
+  actions.closeDetail = closeDetail;
+
   // Custom Collections / Shelves load synchronously from localStorage so the
   // first paint already shows shelf chips and filter options.
   state.collections = loadCollections();

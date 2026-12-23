@@ -365,7 +365,10 @@
   <div id="toasts"></div>
   </div><!-- /#app -->
 
-  <script src="app.js"></script>
+  <!-- ES modules: app.js is the orchestrator and imports core/trailer/
+       collections/settings; gamepad.js stays a classic script (it drives the
+       app through the explicit window bridge installed by app.js). -->
+  <script type="module" src="./app.js"></script>
   <script src="gamepad.js"></script>
 </body>
 </html>

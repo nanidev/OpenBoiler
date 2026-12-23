@@ -268,6 +268,10 @@
       "id": "warzone-2100",
       "title": "Warzone 2100",
       "version": "4.7.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=MUIpXE6SIzQ",
+        "title": "Warzone 2100 (1999) - Official Trailer"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -300,6 +304,10 @@
       "id": "shattered-pixel-dungeon",
       "title": "Shattered Pixel Dungeon",
       "version": "4.0.4",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=VcFWjjhNaD4",
+        "title": "Shattered Pixel Dungeon Gameplay Trailer"
+      },
       "tags": [
         "roguelike",
         "dungeon-crawler",
@@ -360,6 +368,10 @@
       "id": "endless-sky",
       "title": "Endless Sky",
       "version": "0.11.4",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=EhK-T9ZcD5k",
+        "title": "Endless Sky Official Trailer"
+      },
       "tags": [
         "space-sim",
         "rpg",
@@ -420,6 +432,10 @@
       "id": "unciv",
       "title": "Unciv",
       "version": "5.0.8",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=u28tWIsC01E",
+        "title": "Unciv Gameplay Trailer"
+      },
       "tags": [
         "strategy",
         "4x",
@@ -608,6 +624,10 @@
       "controller_support": "full",
       "title": "Veloren",
       "version": "0.18.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=TEQHYO-hbz0",
+        "title": "Veloren 0.13 Release Party Trailer"
+      },
       "tags": [
         "rpg",
         "voxel",
@@ -779,6 +799,10 @@
       "controller_support": "full",
       "title": "SuperTux",
       "version": "0.7.0.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=j_XCkJCSxhA",
+        "title": "SuperTux - Official Trailer"
+      },
       "tags": [
         "platformer",
         "2d",
@@ -839,6 +863,10 @@
       "id": "openra",
       "title": "OpenRA",
       "version": "release-20250330",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=93b7TKooj-M",
+        "title": "OpenRA 10th Anniversary Trailer"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -1504,6 +1532,10 @@
       "id": "beyond-all-reason",
       "title": "Beyond All Reason",
       "version": "1.2988.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=8K_fSWfOC1w",
+        "title": "Beyond All Reason Trailer 2024"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -1614,6 +1646,10 @@
       "id": "wesnoth",
       "title": "Battle for Wesnoth",
       "version": "1.18.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=4Ebww6utt9I",
+        "title": "The Battle for Wesnoth - 1.16 Trailer"
+      },
       "tags": [
         "strategy",
         "turn-based",
@@ -2726,6 +2762,10 @@
       "controller_support": "full",
       "title": "DDNet (DDraceNetwork)",
       "version": "20.2.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=xwyk4hPZM1g",
+        "title": "DDNet - DDraceNetwork Trailer"
+      },
       "tags": [
         "platformer",
         "co-op",
@@ -3328,6 +3368,10 @@
       "id": "mindustry",
       "title": "Mindustry",
       "version": "160.9",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=EM6AyS8ZNzg",
+        "title": "Mindustry Steam Trailer"
+      },
       "tags": [
         "tower-defense",
         "automation",
@@ -3394,6 +3438,10 @@
       "id": "osu-lazer",
       "title": "osu! (lazer)",
       "version": "2026.1215.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=ut_SOreClcc",
+        "title": "what is lazer?"
+      },
       "tags": [
         "rhythm",
         "arcade",
@@ -3473,6 +3521,10 @@
       "id": "hypersomnia",
       "title": "Hypersomnia",
       "version": "4.5.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=L4zSA34fD_E",
+        "title": "Hypersomnia - Official Trailer"
+      },
       "tags": [
         "fps",
         "retro",
