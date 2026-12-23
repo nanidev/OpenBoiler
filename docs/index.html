@@ -187,7 +187,12 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></div>
       <h3>Verify &amp; repair anytime</h3>
-      <p>Installed games can be re-verified or repaired at any time — BLAKE3/SHA-256 checks against the signed catalog entry, with optional BitTorrent transport for big downloads.</p>
+      <p>The Library's <strong>Verify / Repair</strong> action re-checks every install — record and executable health with concrete issue lists and one-click reinstall from the verified catalog entry. Downloads stay digest-checked (BLAKE3/SHA-256) with optional BitTorrent transport for big files.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg></div>
+      <h3>Gameplay trailers in-app</h3>
+      <p>Catalog entries can declare an official video trailer — YouTube, Vimeo, PeerTube, Internet Archive or a self-hosted <code>.mp4</code>/<code>.webm</code>. Games show a 🎬 Trailer badge with a “Has Trailer” filter, and the detail sheet plays it click-to-play: nothing third-party loads until you press play, and gamepad [X]/[A] toggles playback.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M7 9v3M5.5 10.5h3M15.5 10h.01M18 12h.01M9 15.5h6"/></svg></div>
@@ -219,7 +224,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 5h-6l3-5z"/><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M9 14h6"/></svg></div>
       <h3>One-command signing &amp; packaging</h3>
-      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link. Archive type is auto-detected from the file extension: <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.xz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code>, <code>.7z</code>, nested bundles via <code>inner_archive</code>, or a single portable executable/AppImage (<code>archive: "binary"</code>) — no repackaging needed.</p>
+      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link. Archive type is auto-detected from the file extension: <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.xz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code>, <code>.7z</code>, nested bundles via <code>inner_archive</code>, or a single portable executable/AppImage (<code>archive: "binary"</code>) — no repackaging needed. Attach an official trailer with <code>--trailer-url</code> and it renders click-to-play in clients.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div>

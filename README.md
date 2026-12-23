@@ -28,9 +28,10 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 
 ### For gamers
 - **Verified catalogs only** — manifests must pass Ed25519 signature verification against a trusted key set before any game entry appears; tampered or untrusted feeds never show up.
-- **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
+- **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time: the Library's **Verify / Repair** action re-checks the install record and executable, lists concrete issues, and offers one-click reinstall from the verified catalog entry.
 - **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
-- **Ninety-six games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Ninety-six games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below); unreachable remote feeds fall back to cached snapshots so Catalog and Library keep working offline.
+- **Gameplay trailers in-app** — catalog entries can declare an official video trailer (YouTube, Vimeo, PeerTube, Internet Archive, or a self-hosted `.mp4`/`.webm`). Cards get a 🎬 Trailer badge with a "Has Trailer" quick filter, and the detail sheet plays it click-to-play — nothing third-party loads until you press play, and gamepad [X]/[A] toggles playback.
 - **Big Picture Mode & full gamepad support** — press `F11` (or launch with `--big-picture`) for a console-style 10-foot UI with hero banner, focus rings and a Quick Overlay; navigate the whole app with a controller via native Windows XInput plus the HTML5 Gamepad API, with per-game Steam/SDL mapping injected through `SDL_GAMECONTROLLERCONFIG`.
 - **Favorites, Collections & playtime** — star favorites, organize games into custom collections, and track playtime with `last played` sorting; all metadata persists locally and survives game upgrades.
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
@@ -183,6 +184,11 @@ boiler-cli publish-bundle --source-id my-catalog --game my-game `
 # 3. Verify any manifest before trusting it
 boiler-cli verify-feed --manifest repo-v1.json
 ```
+
+Publishers can attach an official gameplay trailer with `--trailer-url` (on both
+`publish-bundle` and `init-feed`): any supported HTTPS video source works —
+YouTube, Vimeo, PeerTube, Internet Archive, or a self-hosted `.mp4`/`.webm` —
+and it renders click-to-play in the Catalog and game detail sheet.
 
 **Supported packaging formats** — `publish-bundle` auto-detects the archive type from the file extension, so you can ship any of these without repackaging:
 
