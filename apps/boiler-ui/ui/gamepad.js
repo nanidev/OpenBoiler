@@ -163,13 +163,26 @@
     const cards = [...grid.querySelectorAll("[data-game]")];
     const focused = cards[s.bpFocusIndex];
     if (focused) {
+      // Top-row guard: horizontal movement across the first card row must never
+      // trigger vertical auto-scroll. The glyph-bar `scroll-margin-bottom` makes
+      // block:"nearest" yank a top-row card up by ~100px whenever the edge check
+      // trips (hero banner height changes make it trip intermittently per card),
+      // which is exactly the "page scrolls down on some cards" jolt. app.js's
+      // moveBpFocus already parks the container at scrollTop = 0 for row-0 focus.
+      const firstTop = cards[0].offsetTop;
+      let cols = 1;
+      for (let i = 1; i < cards.length; i++) {
+        if (cards[i].offsetTop > firstTop) break;
+        cols++;
+      }
+      if (s.bpFocusIndex < cols) return;
       const rect = focused.getBoundingClientRect();
       if (rect.bottom > window.innerHeight - NAV_EDGE_MARGIN * 4 ||
           rect.top < NAV_EDGE_MARGIN) {
         // Honor prefers-reduced-motion via app.js's shared helper.
         let behavior = "smooth";
         try { if (typeof window.uiScrollBehavior === "function") behavior = window.uiScrollBehavior(); } catch (_) {}
-        focused.scrollIntoView({ block: "nearest", behavior });
+        focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
       }
     }
   }
@@ -338,16 +351,33 @@
     if (dir) stepDirection(dir);
   }
 
+  // Cross-backend edge dedupe (see the arbitration note below): records and
+  // returns a rising edge for `name` unless the SAME button already fired from
+  // the other backend within DEDUPE_WINDOW_MS. Directional holds never rely on
+  // repeated edges, so swallowing a duplicate cannot stall navigation.
+  function takeEdge(name) {
+    const now = performance.now();
+    const last = lastEdgeAt[name] || 0;
+    if (now - last < DEDUPE_WINDOW_MS) return false;
+    lastEdgeAt[name] = now;
+    return true;
+  }
+
   // ---------- HTML5 Gamepad API backend ----------
 
   // Dual-backend arbitration: on Windows an Xbox pad surfaces through BOTH the
   // native XInput stream and the Gamepad API, so a single press would fire
-  // twice. While the native stream is live (a pad reported connected and events
-  // still arriving), it owns button/edge handling; the HTML5 feed keeps
-  // snapshotting frames but defers actions. Non-XInput pads (and Linux/macOS)
-  // never set `nativeActive`, so they keep working through this backend alone.
-  let nativeActive = false;
-  let lastNativeAt = 0;
+  // twice. The native poller only emits on state CHANGES, so at idle its event
+  // stream is silent — a plain "native was live N ms ago" window cannot tell
+  // whether the HTML5 frame or the pending native event will see a given press
+  // first, and whichever wins still leaves the other free to fire the same edge
+  // (the [LB]/[RB] tab cycle used to jump two tabs per press this way). The fix
+  // is a per-button dedupe window shared by BOTH backends: once any backend has
+  // delivered a rising edge for a button, the other backend's identical edge
+  // within DEDUPE_WINDOW_MS is swallowed. Genuine rapid repeats (hold-repeat,
+  // double-taps) stay far above the window and are never affected.
+  const DEDUPE_WINDOW_MS = 150;
+  const lastEdgeAt = Object.create(null); // button name -> performance.now() of last delivered edge
 
   function handleHtml5Pad(pad) {
     if (!pad || !pad.connected) return;
@@ -357,7 +387,7 @@
     // states for the next tick (snapshots stay fresh even while deferred so no
     // spurious edges appear when the native stream goes quiet).
     const was = prevButtons[pad.index] || [];
-    const jp = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed && !was[index]);
+    const jpRaw = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed && !was[index]);
     prevButtons[pad.index] = pad.buttons.map((b) => b.pressed);
 
     // Couch Select + Start quick-return chord: rising edge of Back+Start held
@@ -370,8 +400,6 @@
     if (backNow && startNow && !(was[BTN.BACK] && was[BTN.START])) {
       try { if (typeof window.onCouchChord === "function") window.onCouchChord(); } catch (_) {}
     }
-
-    if (nativeActive && performance.now() - lastNativeAt < 400) return;
 
     // Left stick first; D-pad fills in when the sticks are centered.
     let dx = axisValue(pad.axes[0] || 0);
@@ -386,13 +414,16 @@
     }
 
     handleFrame(
-      (name) => ({
-        up: jp(DPAD.UP), down: jp(DPAD.DOWN), left: jp(DPAD.LEFT), right: jp(DPAD.RIGHT),
-        a: jp(BTN.A), b: jp(BTN.B), x: jp(BTN.X), y: jp(BTN.Y),
-        lb: jp(BTN.LB), rb: jp(BTN.RB), lt: jp(BTN.LT), rt: jp(BTN.RT),
-        back: jp(BTN.BACK), start: jp(BTN.START),
-        guide: jp(BTN.GUIDE) || jp(BTN.GUIDE_ALT),
-      }[name]),
+      (name) => {
+        const raw = {
+          up: jpRaw(DPAD.UP), down: jpRaw(DPAD.DOWN), left: jpRaw(DPAD.LEFT), right: jpRaw(DPAD.RIGHT),
+          a: jpRaw(BTN.A), b: jpRaw(BTN.B), x: jpRaw(BTN.X), y: jpRaw(BTN.Y),
+          lb: jpRaw(BTN.LB), rb: jpRaw(BTN.RB), lt: jpRaw(BTN.LT), rt: jpRaw(BTN.RT),
+          back: jpRaw(BTN.BACK), start: jpRaw(BTN.START),
+          guide: jpRaw(BTN.GUIDE) || jpRaw(BTN.GUIDE_ALT),
+        }[name];
+        return raw ? takeEdge(name) : false;
+      },
       dx, dy,
     );
   }
@@ -404,12 +435,10 @@
   function handleNativeGamepad(payload) {
     const p = payload || {};
     markControllerActive();
-    lastNativeAt = performance.now();
-    nativeActive = !!p.connected;
     if (!p.connected) { prevNative = null; return; }
 
     const was = prevNative || {};
-    const jp = (name) => !!p[name] && !was[name];
+    const jpRaw = (name) => !!p[name] && !was[name];
     prevNative = {
       up: !!p.up, down: !!p.down, left: !!p.left, right: !!p.right,
       a: !!p.a, b: !!p.b, x: !!p.x, y: !!p.y,
@@ -421,7 +450,7 @@
     if (p.left) dx = -1; else if (p.right) dx = 1;
     if (p.up) dy = -1; else if (p.down) dy = 1;
 
-    handleFrame(jp, dx, dy);
+    handleFrame((name) => (jpRaw(name) ? takeEdge(name) : false), dx, dy);
   }
 
   // Subscribe to the native poller's event stream. The canonical channel is

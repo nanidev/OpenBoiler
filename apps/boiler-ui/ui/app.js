@@ -1755,13 +1755,7 @@ function applyBigPictureFocus() {
     // must NEVER scrollIntoView — that jolts the hero banner off-screen on every
     // card step. Instead take DOM focus without scrolling and keep the catalog
     // container locked at scrollTop = 0 so rows 1→2→3→4 stay rock-steady.
-    const firstTop = cards[0].offsetTop;
-    let cols = 1;
-    for (let i = 1; i < cards.length; i++) {
-      if (cards[i].offsetTop > firstTop) break;
-      cols++;
-    }
-    if (state.bpFocusIndex < cols) {
+    if (state.bpFocusIndex < catalogColsPerRow(cards)) {
       try { focused.focus({ preventScroll: true }); } catch (_) { /* detached */ }
       scrollCatalogToTop();
     } else {
@@ -2142,6 +2136,22 @@ function kbNavCards(view) {
   return [];
 }
 
+// Columns per rendered row: number of cards sharing the first card's offsetTop.
+// Every focus-scroll path uses this so the top-row guard stays consistent —
+// walking horizontally across row zero must NEVER trigger vertical auto-scroll
+// (the glyph-bar `scroll-margin-bottom` makes block:"nearest" yank a top-row
+// card up by ~100px, which is the "page scrolls down on some cards" jolt).
+function catalogColsPerRow(cards) {
+  if (!cards.length) return 1;
+  const firstTop = cards[0].offsetTop;
+  let cols = 1;
+  for (let i = 1; i < cards.length; i++) {
+    if (cards[i].offsetTop > firstTop) break;
+    cols++;
+  }
+  return cols;
+}
+
 // Exactly one card/row keeps tabindex="0" (the roving stop); the rest are -1.
 function applyRovingTabindex() {
   const cards = kbNavCards(state.view);
@@ -2154,21 +2164,18 @@ function kbMove(dx, dy) {
   const cards = kbNavCards(state.view);
   if (!cards.length) return;
   // Estimate columns from the rendered layout so Up/Down move a real row.
-  let cols = 1;
-  if (state.view === "catalog") {
-    const firstTop = cards[0].offsetTop;
-    for (let i = 1; i < cards.length; i++) {
-      if (cards[i].offsetTop > firstTop) break;
-      cols++;
-    }
-  }
+  const cols = state.view === "catalog" ? catalogColsPerRow(cards) : 1;
   let next = kbFocusIndex + dx + dy * cols;
   next = Math.max(0, Math.min(next, cards.length - 1));
   kbFocusIndex = next;
   applyRovingTabindex();
   const el = cards[next];
   try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  // Top-row guard (catalog): never vertically auto-scroll a first-row card —
+  // the glyph-bar scroll-margin would yank it up; focus stays rock-steady.
+  if (!(state.view === "catalog" && next < cols)) {
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  }
   // Keep the controller focus ring in sync when navigating the catalog.
   if (state.view === "catalog") {
     state.bpFocusIndex = next;
@@ -2183,7 +2190,10 @@ function kbJump(toEnd) {
   applyRovingTabindex();
   const el = cards[kbFocusIndex];
   try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  // Top-row guard (catalog): Home lands on row zero, which must stay pinned.
+  if (!(state.view === "catalog" && kbFocusIndex < catalogColsPerRow(cards))) {
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+  }
   if (state.view === "catalog") {
     state.bpFocusIndex = kbFocusIndex;
     applyBigPictureFocus();

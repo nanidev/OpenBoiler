@@ -189,9 +189,15 @@ body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
 .view.active { display: block; }
 
 /* Shelf grid: responsive wrapping columns (4 on standard desktop, fewer as the
-   window narrows) with zero horizontal overflow. Cards keep a sane max width so
-   odd counts (e.g. 5) do not leave one giant stretched card or an awkward void. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
+   window narrows). Cards keep a sane max width so odd counts (e.g. 5) do not
+   leave one giant stretched card or an awkward void.
+
+   NO overflow clipping here on purpose: `overflow-x: hidden` would compute
+   `overflow-y` to auto, turning the grid into its own scroll container that
+   clips every card's hover/selection glow at the grid box (and can spawn a
+   phantom scrollbar). The horizontal padding below gives edge-card glows room
+   inside the grid itself; the .view scroll container stays the only clipper. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; max-width: 100%; box-sizing: border-box; padding-left: 8px; padding-right: 8px; }
 
 /* Per-mirror failure details in the Downloads view */
 .mirror-errors summary { cursor: pointer; color: var(--muted); }
@@ -857,10 +863,12 @@ body.big-picture { font-size: 17px; }
 #catalog-view.view { overflow-x: hidden; }
 
 /* Focus-glow breathing room: the shelf grid's outer box-shadow ring (up to a
-   44px blur in Big Picture) is clipped by the scroll container's bounds. Clean
-   inner padding on every edge keeps left/right/top/bottom card glows whole,
-   and the generous bottom pad clears the fixed glyph bar. */
-#app.big-picture #catalog-grid.grid { padding: 10px 12px 92px; box-sizing: border-box; }
+   44px blur in Big Picture) needs clean inner padding on every edge so the
+   left/right/top/bottom card glows render completely unclipped, and the
+   generous bottom pad clears the fixed glyph bar. The 16px side pads plus the
+   .view's 30px couch padding give the 44px glow its full reach before the
+   scroll container's clip edge. */
+#app.big-picture #catalog-grid.grid { padding: 10px 16px 92px; box-sizing: border-box; }
 
 /* Fluent Big Picture micro-animations (GPU-composited transform/opacity only,
    ~200ms Apple-style easing). The global prefers-reduced-motion block above
@@ -956,11 +964,15 @@ body.big-picture { font-size: 17px; }
   100% { transform: none; }
 }
 
-/* Wide 16:9 hero focus banner for the selected game. */
+/* Wide 16:9 hero focus banner for the selected game. The min-height reserves
+   the full 42vh stage from the very first paint, so swapping focused games
+   (SVG fallback art vs. a real cover PNG) can never change the hero's height
+   and shift the card grid under the controller's feet mid-navigation. */
 #bp-hero { margin-bottom: 18px; }
 .bp-hero-inner {
   position: relative;
   aspect-ratio: 16 / 9;
+  min-height: 42vh;
   max-height: 42vh;
   border-radius: 16px;
   overflow: hidden;
