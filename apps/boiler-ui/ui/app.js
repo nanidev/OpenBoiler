@@ -8,7 +8,7 @@
 // all event wiring.
 import {
   state, actions, $, escapeHtml, formatBytes, formatSpeed, jobIsDownloading,
-  formatEta, uiScrollBehavior, toast, pushBanner, clearBanners, renderBanners,
+  formatEta, uiScrollBehavior, toast, pushBanner, clearBanners,
   showOverlay, restoreOverlayFocus, fallbackCoverSvg, resolveCoverImage, cardArtwork,
 } from "./core.js";
 import {
@@ -23,7 +23,8 @@ import {
 } from "./collections.js";
 import {
   renderSettings, applyAppearance, saveSettingsForm, runPreflight,
-  exportDiagnostics, openRunnerGuideModal,
+  exportDiagnostics, openRunnerGuideModal, renderStorageReport,
+  updateControllerStatus,
 } from "./settings.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -2334,18 +2335,47 @@ $("library-empty-scan")?.addEventListener("click", () => {
   $("add-scan-toggle").setAttribute("aria-expanded", "true");
 });
 
-// ---------- settings collapsible sections (persisted) ----------
+// ---------- settings tabs (role=tablist, arrow-key switching, persisted) ----------
 
-for (const section of document.querySelectorAll(".settings-section")) {
-  const key = `ogl.settings.section.${section.dataset.settingsSection}`;
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved !== null) section.open = saved === "1";
-  } catch { /* storage unavailable */ }
-  section.addEventListener("toggle", () => {
-    try { localStorage.setItem(key, section.open ? "1" : "0"); } catch { /* ignore */ }
+const SETTINGS_TABS = ["general", "storage", "sources", "runners", "controllers"];
+
+function activateSettingsTab(name, focusTab = false) {
+  if (!SETTINGS_TABS.includes(name)) name = "general";
+  for (const tab of document.querySelectorAll("#settings-tablist [role=tab]")) {
+    const on = tab.dataset.settingsTab === name;
+    tab.setAttribute("aria-selected", on ? "true" : "false");
+    tab.tabIndex = on ? 0 : -1; // roving tabindex across the tab strip
+    const pane = $(`spane-${tab.dataset.settingsTab}`);
+    if (pane) pane.classList.toggle("hidden", !on);
+    if (on && focusTab) tab.focus();
+    if (on) {
+      try { localStorage.setItem("ogl.settings.tab", name); } catch { /* ignore */ }
+      // Lazy per-tab refresh so data is fresh whenever a tab becomes visible.
+      if (name === "storage") renderStorageReport();
+      if (name === "controllers") updateControllerStatus();
+    }
+  }
+}
+
+for (const tab of document.querySelectorAll("#settings-tablist [role=tab]")) {
+  tab.addEventListener("click", () => activateSettingsTab(tab.dataset.settingsTab));
+  tab.addEventListener("keydown", (e) => {
+    const idx = SETTINGS_TABS.indexOf(tab.dataset.settingsTab);
+    let next = null;
+    if (e.key === "ArrowRight") next = SETTINGS_TABS[(idx + 1) % SETTINGS_TABS.length];
+    else if (e.key === "ArrowLeft") next = SETTINGS_TABS[(idx - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length];
+    else if (e.key === "Home") next = SETTINGS_TABS[0];
+    else if (e.key === "End") next = SETTINGS_TABS[SETTINGS_TABS.length - 1];
+    if (next) { e.preventDefault(); activateSettingsTab(next, true); }
   });
 }
+
+// Restore the last-visited tab (default: General).
+try { activateSettingsTab(localStorage.getItem("ogl.settings.tab") || "general"); } catch { /* ignore */ }
+
+// Keep the Controllers-tab status line live while pads connect/disconnect.
+window.addEventListener("gamepadconnected", () => { if (state.view === "settings") updateControllerStatus(); });
+window.addEventListener("gamepaddisconnected", () => { if (state.view === "settings") updateControllerStatus(); });
 
 $("detect-runners-btn").addEventListener("click", async () => {
   const box = $("preflight-results");
@@ -2364,14 +2394,105 @@ $("queue-drawer-close").addEventListener("click", () => {
   renderQueue();
 });
 
-$("paths-form").addEventListener("submit", async (e) => {
+// General tab: one form covers paths, startup and appearance.
+$("general-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await saveSettingsForm({ games_root: $("set-games-root").value.trim() || null, legacy_ogl_fallback: $("set-legacy-fallback").checked });
+  await saveSettingsForm({
+    games_root: $("set-games-root").value.trim() || null,
+    legacy_ogl_fallback: $("set-legacy-fallback").checked,
+    start_big_picture: $("set-start-bp").checked,
+    auto_check_updates: $("set-auto-updates").checked,
+    theme: $("set-theme").value,
+    density: $("set-density").value,
+  });
 });
 
-$("appearance-form").addEventListener("submit", async (e) => {
+// Reset Defaults: explicit confirmation, then persist the factory document.
+$("reset-defaults-btn").addEventListener("click", async () => {
+  if (!window.confirm("Reset ALL settings to their factory defaults? (Games root, appearance, storage, controllers)")) return;
+  await saveSettingsForm({
+    games_root: null, legacy_ogl_fallback: true, start_big_picture: false,
+    auto_check_updates: true, theme: "dark", density: "comfortable",
+    revision_retention: 3, auto_prune_revisions: true,
+    glyph_style: "auto", stick_deadzone: 0.35, couch_chord_enabled: true,
+  });
+  renderSettings();
+});
+
+// Storage tab: retention settings + one-click prune / clear-cache actions.
+$("storage-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await saveSettingsForm({ theme: $("set-theme").value, density: $("set-density").value });
+  await saveSettingsForm({
+    revision_retention: Number($("set-retention").value),
+    auto_prune_revisions: $("set-autoprune").checked,
+  });
+});
+
+$("prune-revisions-btn").addEventListener("click", async () => {
+  try {
+    const n = await invoke("prune_revisions");
+    toast(n > 0 ? `Pruned ${n} old revision${n === 1 ? "" : "s"}` : "No revisions beyond the retention count", "success");
+    renderStorageReport();
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("clear-cache-btn").addEventListener("click", async () => {
+  try {
+    const bytes = await invoke("clear_download_cache");
+    toast(`Cleared download cache (${formatBytes(bytes)} reclaimed)`, "success");
+    renderStorageReport();
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// Sources tab: subscribe to an HTTPS feed (same trust gate as the Sources view).
+$("set-feed-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $("set-feed-url").value.trim();
+  if (!/^https:\/\//i.test(url)) { toast("Feed URL must be https://", "error"); return; }
+  let warning = "Third-party feeds are UNTRUSTED until verified.";
+  try { warning = await invoke("third_party_feed_warning"); } catch (_) { /* keep default */ }
+  if (!window.confirm(warning + "\n\nAdd this untrusted source anyway?")) return;
+  try {
+    let host = url;
+    try { host = new URL(url).hostname; } catch (_) { /* keep raw */ }
+    const id = "feed-" + host.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase();
+    state.sources = await invoke("upsert_source", { source: {
+      sourceId: id, name: host, manifestUrl: url,
+      pubkeyEd25519: $("set-feed-pubkey").value.trim(), extraPubkeyEd25519: [],
+    } });
+    e.target.reset();
+    toast("Feed subscribed — manage it under Sources", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// Sources tab: preview a local repo-v1.json file without saving anything.
+$("test-local-feed-btn").addEventListener("click", async () => {
+  const out = $("set-feed-result");
+  try {
+    const path = await invoke("pick_path", { mode: "file", title: "Choose a local feed manifest (repo-v1.json)" });
+    if (!path) return;
+    out.innerHTML = '<div class="meta">Verifying…</div>';
+    const p = await invoke("preview_local_feed", { manifestPath: path, pubkeyEd25519: "" });
+    out.innerHTML = `<div class="row"><span class="pill green">&#x2713; valid local feed</span><span class="grow meta">${escapeHtml(p.name || "(unnamed)")}${p.source_id ? ` [${escapeHtml(p.source_id)}]` : ""} — ${p.total_games} games, ${p.games_for_host_os} for this OS</span></div>`;
+  } catch (err) {
+    out.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`;
+  }
+});
+
+$("goto-sources-btn").addEventListener("click", () => switchView("sources"));
+
+// Controllers tab: glyph style, deadzone slider and couch chord toggle.
+$("set-deadzone").addEventListener("input", () => {
+  $("set-deadzone-label").textContent = Number($("set-deadzone").value).toFixed(2);
+});
+
+$("controllers-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({
+    glyph_style: $("set-glyph-style").value,
+    stick_deadzone: Number($("set-deadzone").value),
+    couch_chord_enabled: $("set-couch-chord").checked,
+  });
 });
 
 $("torrent-form").addEventListener("submit", async (e) => {
@@ -2571,7 +2692,11 @@ Object.assign(window, {
   try { state.settings = await invoke("get_settings"); applyAppearance(); } catch { /* defaults */ }
   // Big Picture launch flag: Rust already set native fullscreen in setup();
   // mirror the CSS layout + glyph bar so `--big-picture` boots straight in.
-  try { if (await invoke("big_picture_active")) await setBigPicture(true, false); } catch (_) { /* older backend */ }
+  let bpActive = false;
+  try { bpActive = !!(await invoke("big_picture_active")); } catch (_) { /* older backend */ }
+  if (bpActive) await setBigPicture(true, false);
+  // "Start in Big Picture Mode" setting: enter BP layout on launch too.
+  else if (state.settings && state.settings.start_big_picture) await setBigPicture(true, false);
   // First paint happens NOW: app shell + first batch of catalog cards from the
   // bundled seed. The heavy work that used to block startup — per-game library
   // verification and the OS install-location sweep behind "▶ Play (Detected)"
@@ -2582,4 +2707,9 @@ Object.assign(window, {
   invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully
+  // Auto-check updates on launch (Settings → General). Non-blocking and silent:
+  // results surface through the normal update badges when the sweep lands.
+  if (!state.settings || state.settings.auto_check_updates !== false) {
+    invoke("check_updates").catch(() => {});
+  }
 })();

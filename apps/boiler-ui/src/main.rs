@@ -2151,56 +2151,64 @@ fn preview_local_feed(
 // Settings + diagnostics (typed IPC for the Settings view)
 // ---------------------------------------------------------------------------
 
-/// Typed app settings persisted next to the sources config.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-struct AppSettings {
-    games_root: Option<String>,
-    theme: String,
-    density: String,
-    legacy_ogl_fallback: bool,
-}
-
-impl Default for AppSettings {
-    fn default() -> Self {
-        Self {
-            games_root: None,
-            theme: "dark".to_owned(),
-            density: "comfortable".to_owned(),
-            legacy_ogl_fallback: true,
-        }
-    }
-}
-
-fn settings_path() -> std::path::PathBuf {
-    // Keep settings beside the sources config so both honor the same env overrides.
-    let cfg = boiler_core::sources::user_config_path();
-    cfg.with_file_name("boiler-settings.json")
-}
+/// Typed app settings live in `boiler_core::settings` (Portable Mode aware);
+/// the shell just exposes them over IPC.
+type AppSettings = boiler_core::settings::AppSettings;
 
 #[tauri::command]
 fn get_settings() -> Result<AppSettings, String> {
-    let path = settings_path();
-    match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
-        Err(_) => Ok(AppSettings::default()),
-    }
+    Ok(boiler_core::settings::load_settings())
 }
 
 #[tauri::command]
 fn save_settings(settings: AppSettings) -> Result<(), String> {
-    let path = settings_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    boiler_core::settings::save_settings(&settings).map_err(|e| e.to_string())
+}
+
+/// Portable Mode status for the Settings → General tab.
+#[derive(Serialize)]
+struct PortableStatus {
+    portable: bool,
+    base_dir: Option<String>,
+    settings_path: String,
+}
+
+#[tauri::command]
+fn portable_status() -> PortableStatus {
+    let base = boiler_core::settings::portable_base();
+    PortableStatus {
+        portable: base.is_some(),
+        base_dir: base.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        settings_path: boiler_core::settings::settings_path()
+            .to_string_lossy()
+            .into_owned(),
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(
-        &tmp,
-        serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    Ok(())
+}
+
+/// Storage manager breakdown (active installs vs `.revisions` vs download cache).
+#[tauri::command]
+fn storage_report() -> Result<boiler_core::settings::StorageReport, String> {
+    let root = effective_games_root();
+    Ok(boiler_core::settings::storage_report(
+        &root,
+        Some(&catalog_cache_dir()),
+    ))
+}
+
+/// Delete retained revisions beyond the configured retention (Settings → Storage).
+#[tauri::command]
+fn prune_revisions() -> Result<usize, String> {
+    let settings = boiler_core::settings::load_settings();
+    let root = effective_games_root();
+    boiler_core::settings::prune_revisions(&root, settings.revision_retention)
+        .map_err(|e| e.to_string())
+}
+
+/// Delete download-cache artifacts (staging archives + partial files).
+#[tauri::command]
+fn clear_download_cache() -> Result<u64, String> {
+    let root = effective_games_root();
+    boiler_core::settings::clear_download_cache(&root).map_err(|e| e.to_string())
 }
 
 /// Trust warning text shown before adding/enabling a third-party or custom feed.
@@ -2547,6 +2555,16 @@ fn main() {
             if let Err(e) = queue::load_queue_normalized(&root) {
                 eprintln!("queue startup normalization skipped: {e}");
             }
+            // Auto-prune retained revisions beyond the user's configured count
+            // (Settings → Storage). Best effort: failures never block startup.
+            let settings = boiler_core::settings::load_settings();
+            if settings.auto_prune_revisions {
+                match boiler_core::settings::prune_revisions(&root, settings.revision_retention) {
+                    Ok(0) => {}
+                    Ok(n) => eprintln!("auto-pruned {n} old revision(s)"),
+                    Err(e) => eprintln!("revision auto-prune skipped: {e}"),
+                }
+            }
             // Native XInput poller (~60 Hz, Windows only): makes controllers that
             // were plugged in before launch work immediately despite WebView2's
             // flaky `gamepadconnected` delivery. No-op on other platforms. The
@@ -2604,6 +2622,10 @@ fn main() {
             preview_feed,
             get_settings,
             save_settings,
+            portable_status,
+            storage_report,
+            prune_revisions,
+            clear_download_cache,
             runner_diagnostics,
             export_diagnostics,
             third_party_feed_warning,

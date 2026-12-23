@@ -13,6 +13,7 @@ pub mod queue;
 pub mod runner;
 pub mod savesnap;
 pub mod scan;
+pub mod settings;
 pub mod sources;
 #[cfg(feature = "torrent")]
 pub mod torrent;

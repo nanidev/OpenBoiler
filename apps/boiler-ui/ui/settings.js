@@ -2,7 +2,7 @@
 // torrent limits), runner pre-flight diagnostics, the Runners & Runtimes Quick
 // Setup Guide, CSP-accurate self-check, and redacted diagnostics export.
 
-import { state, $, escapeHtml, toast, showOverlay, actions } from "./core.js";
+import { state, $, escapeHtml, formatBytes, toast, showOverlay, actions } from "./core.js";
 
 const { invoke } = window.__TAURI__.core;
 
@@ -11,14 +11,67 @@ export async function renderSettings() {
     try { state.settings = await invoke("get_settings"); } catch { state.settings = null; }
   }
   const s = state.settings || {};
+  // General tab
   $("set-games-root").value = s.games_root || "";
   $("set-legacy-fallback").checked = s.legacy_ogl_fallback !== false;
+  $("set-start-bp").checked = !!s.start_big_picture;
+  $("set-auto-updates").checked = s.auto_check_updates !== false;
   $("set-theme").value = s.theme || "dark";
   $("set-density").value = s.density || "comfortable";
+  // Storage tab
+  $("set-retention").value = String(s.revision_retention ?? 3);
+  $("set-autoprune").checked = s.auto_prune_revisions !== false;
+  // Controllers tab
+  $("set-glyph-style").value = s.glyph_style || "auto";
+  const dz = Number.isFinite(Number(s.stick_deadzone)) ? Number(s.stick_deadzone) : 0.35;
+  $("set-deadzone").value = String(dz);
+  $("set-deadzone-label").textContent = dz.toFixed(2);
+  $("set-couch-chord").checked = s.couch_chord_enabled !== false;
+  renderPortableStatus();
+  renderStorageReport();
+  updateControllerStatus();
   renderTorrentSettings();
   applyAppearance();
   runSelfCheck();
   renderRunnerGuideSection();
+}
+
+// Portable Mode status line (General tab): where settings live and whether the
+// portable.flag next to the executable anchors everything to the binary folder.
+export async function renderPortableStatus() {
+  const el = $("portable-status");
+  if (!el) return;
+  try {
+    const p = await invoke("portable_status");
+    el.textContent = p.portable
+      ? `● Portable Mode ACTIVE — data, cache and installs anchor to ${p.base_dir} (settings: ${p.settings_path})`
+      : `Portable mode off — settings stored at ${p.settings_path}. Drop a "portable.flag" file next to the OpenBoiler executable to make this an portable install.`;
+  } catch (_) { el.textContent = ""; }
+}
+
+// Storage Manager breakdown (Storage tab): active installs vs retained
+// revisions vs download cache, with one-click prune/clear actions.
+export async function renderStorageReport() {
+  const box = $("storage-report");
+  if (!box) return;
+  try {
+    const r = await invoke("storage_report");
+    box.innerHTML = `
+      <div class="row"><span class="pill">Active installs</span><span class="grow meta">${formatBytes(r.active_bytes)}</span></div>
+      <div class="row"><span class="pill amber">Retained revisions</span><span class="grow meta">${formatBytes(r.revisions_bytes)} — ${r.revision_count} revision${r.revision_count === 1 ? "" : "s"} across ${r.games_with_revisions} game${r.games_with_revisions === 1 ? "" : "s"}</span></div>
+      <div class="row"><span class="pill">Download cache</span><span class="grow meta">${formatBytes(r.cache_bytes)} (staging archives, partial files, catalog cache)</span></div>`;
+  } catch (e) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(e))}</div>`; }
+}
+
+// Live connected-controller status line (Controllers tab).
+export function updateControllerStatus() {
+  const el = $("controller-status");
+  if (!el) return;
+  let pads = [];
+  try { pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) {}
+  el.textContent = pads.length
+    ? `● ${pads.length} controller${pads.length === 1 ? "" : "s"} connected: ${pads.map((p) => p.id).join(" · ")}`
+    : "No controllers connected. Plug in a pad or press any button — OpenBoiler picks it up immediately (Xbox pads work even when plugged in before launch).";
 }
 
 // Settings -> Paths & Runners: live "Runners & Runtimes Quick Setup Guide".

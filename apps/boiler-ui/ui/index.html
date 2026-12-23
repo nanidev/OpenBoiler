@@ -265,17 +265,98 @@
 	</section>
 
 	<section id="settings-view" class="view">
-	  <!-- Clean collapsible sections; state persists in localStorage. -->
-	  <details class="settings-section" data-settings-section="paths" open>
-		<summary>Paths &amp; Runners</summary>
-		<form id="paths-form" class="settings-form">
-		  <label>Games root
+	  <!-- Crisp horizontal tabs (role=tablist) with arrow-key switching. -->
+	  <div class="settings-tabs" role="tablist" aria-label="Settings sections" id="settings-tablist">
+		<button type="button" role="tab" id="stab-general" data-settings-tab="general" aria-selected="true" aria-controls="spane-general">General</button>
+		<button type="button" role="tab" id="stab-storage" data-settings-tab="storage" aria-selected="false" aria-controls="spane-storage" tabindex="-1">Storage</button>
+		<button type="button" role="tab" id="stab-sources" data-settings-tab="sources" aria-selected="false" aria-controls="spane-sources" tabindex="-1">Sources</button>
+		<button type="button" role="tab" id="stab-runners" data-settings-tab="runners" aria-selected="false" aria-controls="spane-runners" tabindex="-1">Runners</button>
+		<button type="button" role="tab" id="stab-controllers" data-settings-tab="controllers" aria-selected="false" aria-controls="spane-controllers" tabindex="-1">Controllers</button>
+	  </div>
+
+	  <div role="tabpanel" id="spane-general" class="settings-pane" aria-labelledby="stab-general">
+		<form id="general-form" class="settings-form">
+		  <h3 class="section-title">Paths &amp; Startup</h3>
+		  <label>Default install directory (games root)
 			<span class="path-field">
 			  <input id="set-games-root" type="text" placeholder="(default)" />
 			  <button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="set-games-root" title="Browse for games root">…</button>
 			</span>
 		  </label>
+		  <p class="meta" id="portable-status">Portable mode: checking…</p>
+		  <label class="check-row"><input id="set-start-bp" type="checkbox" /><span>Start in Big Picture Mode</span></label>
+		  <label class="check-row"><input id="set-auto-updates" type="checkbox" /><span>Auto-check updates on launch</span></label>
 		  <label class="check-row"><input id="set-legacy-fallback" type="checkbox" /><span>Keep legacy OGL_* env + ogl-install.json fallbacks</span></label>
+		  <h3 class="section-title">Appearance</h3>
+		  <div class="row" style="gap:12px;flex-wrap:wrap;">
+			<label>Theme
+			  <select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+			</label>
+			<label>Card density
+			  <select id="set-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+			</label>
+		  </div>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button class="btn" type="submit">Save</button>
+			<button id="reset-defaults-btn" class="btn secondary" type="button" title="Restore every setting to its factory default">Reset Defaults</button>
+		  </div>
+		</form>
+	  </div>
+
+	  <div role="tabpanel" id="spane-storage" class="settings-pane hidden" aria-labelledby="stab-storage">
+		<form id="storage-form" class="settings-form">
+		  <h3 class="section-title">Revisions &amp; Cache</h3>
+		  <label>Revision retention count (per game)
+			<select id="set-retention">
+			  <option value="0">0 — keep none</option><option value="1">1</option><option value="2">2</option>
+			  <option value="3">3 (default)</option><option value="4">4</option><option value="5">5</option>
+			</select>
+		  </label>
+		  <label class="check-row"><input id="set-autoprune" type="checkbox" /><span>Auto-prune old revisions after upgrades</span></label>
+		  <button class="btn" type="submit">Save storage settings</button>
+		  <h3 class="section-title">Storage Manager</h3>
+		  <div id="storage-report" class="dense"><div class="meta">Loading…</div></div>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button id="prune-revisions-btn" class="btn secondary" type="button">Prune Old Revisions</button>
+			<button id="clear-cache-btn" class="btn secondary" type="button">Clear Download Cache</button>
+		  </div>
+		</form>
+	  </div>
+
+	  <div role="tabpanel" id="spane-sources" class="settings-pane hidden" aria-labelledby="stab-sources">
+		<div class="settings-form">
+		  <h3 class="section-title">Subscribe to an HTTPS Feed</h3>
+		  <form id="set-feed-form" class="settings-form">
+			<label>Feed manifest URL (https only)
+			  <input id="set-feed-url" type="url" placeholder="https://example.com/feeds/repo-v1.json" required />
+			</label>
+			<label>Signing public key (base64, optional — unverified feeds are flagged)
+			  <input id="set-feed-pubkey" type="text" placeholder="(optional)" />
+			</label>
+			<button class="btn secondary" type="submit">Add Feed…</button>
+		  </form>
+		  <h3 class="section-title">Local &amp; Curated Feeds</h3>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button id="test-local-feed-btn" class="btn secondary" type="button">Test Local Feed File…</button>
+			<button id="goto-sources-btn" class="btn secondary" type="button">Manage All Sources →</button>
+		  </div>
+		  <p class="meta">Curated preset: the bundled offline FOSS seed (96 games, Ed25519-verified) ships with every install and needs no subscription — it is always available under the "bundled-oss" source.</p>
+		  <div id="set-feed-result" class="dense"></div>
+		  <h3 class="section-title">BitTorrent &amp; Mirrors (optional transport)</h3>
+		  <form id="torrent-form" class="settings-form">
+			<p class="meta" id="torrent-clients-note">Detected clients: checking…</p>
+			<label>Max download (KiB/s, empty = unlimited) <input id="tor-dl" type="number" min="0" /></label>
+			<label>Max upload/seed (KiB/s, empty = unlimited) <input id="tor-ul" type="number" min="0" /></label>
+			<label class="check-row"><input id="tor-pause-launch" type="checkbox" /><span>Pause transfers while a game launches</span></label>
+			<label>Stop seeding at ratio (empty = keep seeding) <input id="tor-ratio" type="number" min="0" step="0.1" /></label>
+			<button class="btn" type="submit">Save torrent limits</button>
+		  </form>
+		</div>
+	  </div>
+
+	  <div role="tabpanel" id="spane-runners" class="settings-pane hidden" aria-labelledby="stab-runners">
+		<div class="settings-form">
+		  <h3 class="section-title">Diagnostics</h3>
 		  <div class="row" style="gap:8px;flex-wrap:wrap;">
 			<button id="run-preflight" class="btn secondary" type="button">Run pre-flight diagnostics</button>
 			<button id="detect-runners-btn" class="btn secondary" type="button">Re-detect runners</button>
@@ -284,42 +365,33 @@
 		  <!-- Runners & Runtimes Quick Setup Guide: live detection badges + what each unlocks. -->
 		  <h3 class="section-title">Runners &amp; Runtimes Quick Setup Guide</h3>
 		  <div id="runner-guide" class="dense"><div class="meta">Loading…</div></div>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="appearance">
-		<summary>Appearance</summary>
-		<form id="appearance-form" class="settings-form">
-		  <label>Theme
-			<select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select>
-		  </label>
-		  <label>Density
-			<select id="set-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
-		  </label>
-		  <button class="btn" type="submit">Save appearance</button>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="bittorrent">
-		<summary>BitTorrent &amp; Mirrors (optional transport)</summary>
-		<form id="torrent-form" class="settings-form">
-		  <p class="meta" id="torrent-clients-note">Detected clients: checking…</p>
-		  <label>Max download (KiB/s, empty = unlimited) <input id="tor-dl" type="number" min="0" /></label>
-		  <label>Max upload/seed (KiB/s, empty = unlimited) <input id="tor-ul" type="number" min="0" /></label>
-		  <label class="check-row"><input id="tor-pause-launch" type="checkbox" /><span>Pause transfers while a game launches</span></label>
-		  <label>Stop seeding at ratio (empty = keep seeding) <input id="tor-ratio" type="number" min="0" step="0.1" /></label>
-		  <button class="btn" type="submit">Save torrent limits</button>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="diagnostics">
-		<summary>Diagnostics &amp; Security</summary>
-		<div class="settings-form">
+		  <p class="meta">Per-game Wine/Umu/Java overrides (profile, PROTONPATH, extra args/env) live in each game's Configure drawer. Global runtime locations are picked up from PATH plus the standard install directories — see the guide above for official download links.</p>
+		  <h3 class="section-title">Diagnostics &amp; Security</h3>
 		  <button id="export-diagnostics" class="btn secondary" type="button">Export diagnostics bundle (secrets redacted)</button>
-		  <h3 class="section-title">App self-check</h3>
 		  <div id="selfcheck-results" class="dense"></div>
 		</div>
-	  </details>
+	  </div>
+
+	  <div role="tabpanel" id="spane-controllers" class="settings-pane hidden" aria-labelledby="stab-controllers">
+		<form id="controllers-form" class="settings-form">
+		  <h3 class="section-title">Connected Controller</h3>
+		  <p class="meta" id="controller-status">Checking…</p>
+		  <h3 class="section-title">Glyphs &amp; Input</h3>
+		  <label>Glyph style override
+			<select id="set-glyph-style">
+			  <option value="auto">Auto (match pad vendor)</option>
+			  <option value="xbox">Xbox</option>
+			  <option value="playstation">PlayStation</option>
+			  <option value="nintendo">Nintendo</option>
+			</select>
+		  </label>
+		  <label>Analog stick deadzone <span id="set-deadzone-label" class="meta">0.35</span>
+			<input id="set-deadzone" type="range" min="0.15" max="0.60" step="0.05" value="0.35" />
+		  </label>
+		  <label class="check-row"><input id="set-couch-chord" type="checkbox" /><span>Couch Select + Start quick-return chord (bring OpenBoiler forward while a game runs)</span></label>
+		  <button class="btn" type="submit">Save controller settings</button>
+		</form>
+	  </div>
 	</section>
   </main>
 

@@ -60,6 +60,11 @@
       const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
       const pad = pads.find((p) => p && p.connected);
       if (pad) vendor = vendorOf(pad.id);
+      // Settings → Controllers glyph style override ("auto" keeps vendor detection).
+      const override = app().state && app().state.settings && app().state.settings.glyph_style;
+      if (override === "xbox") vendor = "Xbox";
+      else if (override === "playstation") vendor = "PlayStation";
+      else if (override === "nintendo") vendor = "Nintendo";
     } catch (_) { /* Gamepad API unavailable */ }
     switch (vendor) {
       case "PlayStation": return { a: "\u2715", b: "\u25cb", x: "\u25a1", y: "\u25b3", vendor };
@@ -82,8 +87,18 @@
     return !!ov && !ov.classList.contains("hidden");
   }
 
+  // Deadzone honors the Settings → Controllers slider (0.15–0.60); falls back
+  // to the compiled-in default when no setting is loaded yet.
+  function activeDeadzone() {
+    try {
+      const v = Number(app().state && app().state.settings && app().state.settings.stick_deadzone);
+      if (Number.isFinite(v) && v >= 0.15 && v <= 0.6) return v;
+    } catch (_) { /* app.js not ready yet */ }
+    return DEADZONE;
+  }
+
   function axisValue(v) {
-    return Math.abs(v) < DEADZONE ? 0 : v;
+    return Math.abs(v) < activeDeadzone() ? 0 : v;
   }
 
   // Controller input is paused while OpenBoiler's window is unfocused OR a
