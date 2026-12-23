@@ -964,72 +964,157 @@ body.big-picture { font-size: 17px; }
   100% { transform: none; }
 }
 
-/* Wide 16:9 hero focus banner for the selected game. The min-height reserves
-   the full 42vh stage from the very first paint, so swapping focused games
-   (SVG fallback art vs. a real cover PNG) can never change the hero's height
-   and shift the card grid under the controller's feet mid-navigation. */
-#bp-hero { margin-bottom: 18px; }
+/* ---------- Pinned Big Picture top bar (hero stage + filter ribbon) ---------- */
+/* The hero stage and [LT / RT] filter ribbon stay glued to the top of the
+   scrolling catalog view while the card grid scrolls underneath. Full-bleed
+   (negative margins cancel the .big-picture .view padding) with a solid-ish
+   blurred theme backing so scrolled cards never bleed through behind it. */
+#bp-topbar {
+  position: sticky;
+  /* Pin flush with the scrollport top. Chrome measures a sticky element's
+     `top` offset from the scroll container's content-box edge (not its border
+     box), so the negative value cancels .big-picture .view's 24px padding-top
+     and lands the bar exactly on the scrollport edge. The horizontal negative
+     margins bleed the bar edge-to-edge over the view's 30px side padding; a
+     vertical negative margin would instead shift the natural position and make
+     Chrome clamp the pin at the content-box top, leaving a bleed-through gap. */
+  top: -24px;
+  z-index: 35; /* above #catalog-filters (z-30) so the desktop filter bar never overlaps it */
+  margin: 0 -30px 18px;
+  padding: 16px 30px 14px;
+  background: linear-gradient(180deg, rgba(13, 17, 24, 0.96), rgba(11, 15, 23, 0.9));
+  backdrop-filter: blur(16px) saturate(1.2);
+  border-bottom: 1px solid var(--border);
+}
+/* The bar only exists for Big Picture: hide it entirely (zero layout impact)
+   whenever the hero stage is hidden, in both themes. */
+body:not(.big-picture) #bp-topbar,
+#catalog-view:not(:has(#bp-hero:not(.hidden))) #bp-topbar { display: none; }
+
+/* Widescreen 2-column hero showcase card for the selected game. Fixed height
+   band (~210px–255px) keeps the pinned stage identical whether the focused
+   game has real cover art or the deterministic SVG fallback, so swapping
+   games never shifts the grid under the controller's feet mid-navigation. */
+#bp-hero { margin-bottom: 14px; }
 .bp-hero-inner {
+  /* Local light-text overrides: the glass gradient is intentionally dark in
+     every theme (10-foot couch experience), so hero text/pills always resolve
+     to legible light values even under body[data-theme="light"]. */
+  --text: #e9eef6;
+  --muted: #aab6c8;
   position: relative;
-  aspect-ratio: 16 / 9;
-  min-height: 42vh;
-  max-height: 42vh;
+  height: clamp(210px, 30vh, 255px);
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--border);
   background: var(--panel);
   display: flex;
-  align-items: flex-end;
 }
-.bp-hero-inner > svg, .bp-hero-art {
+/* Atmospheric theme-matched backdrop: the focused game's cover art as a
+   low-opacity, heavily blurred ambient glow behind the dark glass gradient. */
+.bp-hero-backdrop {
+  position: absolute;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  object-fit: cover;
+  opacity: 0.4;
+  filter: blur(34px) saturate(1.35) brightness(0.75);
+  transform: scale(1.08);
+  pointer-events: none;
+}
+/* Dark semi-opaque glass gradient keeping text contrast 100% legible on any
+   artwork, with a crisp 1px theme border framing the whole stage. */
+.bp-hero-glass {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(15, 22, 36, 0.94), rgba(11, 15, 23, 0.97));
+  pointer-events: none;
+}
+/* 2-column widescreen layout: crisp uncropped cover card left, spacious
+   info & action column right. */
+.bp-hero-layout {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 26px;
+  width: 100%;
+  padding: 18px 24px;
+  min-width: 0;
+}
+/* Crisp, uncropped 16:9 cover image card (bundled covers are native 640x360). */
+.bp-hero-cover {
+  position: relative;
+  flex: 0 0 auto;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.bp-hero-cover > img, .bp-hero-cover > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-/* Subtle blurred backdrop of the focused game's cover behind the crisp art. */
-.bp-hero-backdrop {
-  position: absolute;
-  inset: -14%;
-  width: 128%;
-  height: 128%;
-  object-fit: cover;
-  filter: blur(26px) saturate(1.25) brightness(0.7);
-  transform: scale(1.05);
+  display: block;
 }
 .bp-hero-info {
   position: relative;
   z-index: 2;
-  width: 100%;
-  padding: 26px 30px;
-  background: linear-gradient(transparent, rgba(5, 8, 12, 0.92) 55%);
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
 }
-.bp-hero-info h1 { margin: 0 0 4px; font-size: 2.4em; letter-spacing: -0.02em; }
+.bp-hero-info h1 {
+  margin: 0;
+  font-size: clamp(1.5em, 2vw, 2.1em);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Concise genre/tag summary line under the title (max 4 tags, one row). */
+.bp-hero-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow: hidden;
+  max-height: 22px;
+}
 
-/* Prominent [A] Install/Play + [Y] Details buttons inside the hero card. */
-.bp-hero-actions { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+/* Prominent [A] Play/Install + [X] Favorite + [Y] Details buttons inside the
+   hero stage. */
+.bp-hero-actions { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
 .bp-hero-btn {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   font-size: 1.05em;
   font-weight: 700;
-  padding: 12px 22px;
+  padding: 10px 20px;
 }
 .bp-hero-btn .glyph-key { font-family: inherit; }
 /* Pill row under the hero title: version / source / license / controller /
    playtime-status badges. Wraps cleanly at 720p and 1080p widths. */
-.bp-hero-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; }
+.bp-hero-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
 
 /* Big Picture quick filter ribbon: large, high-contrast 10-foot pills (All /
    Installed / Favorites / Controller Friendly / 1-Click Install). Focus ring is
-   purely box-shadow so moving between pills never shifts the layout. */
+   purely box-shadow so moving between pills never shifts the layout. Lives
+   inside the pinned #bp-topbar, right under the hero stage. */
 #bp-filter-ribbon {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
-  margin: 0 0 18px;
+  margin: 0;
 }
 .bp-filter-pill {
   font-size: 15px;
@@ -1083,12 +1168,17 @@ body.big-picture .view {
 
 /* Scroll ergonomics: every focusable card / button in Big Picture Mode keeps a
    generous bottom margin when `scrollIntoView` lands on it, so the fixed glyph
-   bar can never cover a focused card or action pill. Reduced-motion users get
-   instant jumps (see uiScrollBehavior in app.js); this is layout-only. */
+   bar can never cover a focused card or action pill. The top margin clears the
+   pinned #bp-topbar (hero stage + filter ribbon) so a scrolled-into-view card
+   never hides underneath it either. Reduced-motion users get instant jumps
+   (see uiScrollBehavior in app.js); this is layout-only. */
 .big-picture .card,
 .big-picture .row,
 .big-picture .btn,
 .big-picture #bp-filter-ribbon .pill {
+  /* 400px clears the tallest pinned top bar (hero ~255 + ribbon ~46 + paddings)
+     at both 720p and 1080p; 96px keeps cards above the fixed glyph bar. */
+  scroll-margin-top: 400px;
   scroll-margin-bottom: 96px;
 }
 

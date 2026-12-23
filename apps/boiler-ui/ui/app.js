@@ -1775,23 +1775,30 @@ function applyBigPictureFocus() {
   renderBigPictureHero();
 }
 
-// Wide 16:9 hero focus banner for the currently selected (focused) game. Uses
+// Pinned widescreen hero stage for the currently selected (focused) game. Uses
 // the SAME cover resolution as the grid cards (`resolveCoverImage`: bundled
-// covers/<id>.png first, remote https URL second), layered over a subtle blurred
-// backdrop of the focused game's art, with prominent [A] Install/Play and
-// [Y] Details buttons right inside the hero card.
+// covers/<id>.png first, remote https URL second). Layout: crisp uncropped 16:9
+// cover card on the left + info/action column on the right, floating over a
+// low-opacity blurred ambient glow of the same art behind a dark glass gradient
+// (theme-matched), so text stays fully legible on every game's artwork.
 function renderBigPictureHero() {
   const hero = $("bp-hero");
   if (!hero) return;
   const g = state.bigPicture ? bpFocusedGame() : null;
   if (!g) { hero.classList.add("hidden"); hero.innerHTML = ""; return; }
   const coverSrc = resolveCoverImage(g);
-  // Crisp 16:9 art on top + blurred, scaled backdrop underneath (SVG fallback
-  // when no real artwork exists). Both imgs remove themselves on load error.
-  const art = coverSrc
-    ? `<img class="bp-hero-backdrop" src="${coverSrc}" alt="" aria-hidden="true" loading="eager" decoding="async" onerror="this.remove()" />
-       <img class="bp-hero-art" src="${coverSrc}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
-    : fallbackCoverSvg(g);
+  // Ambient backdrop: heavily blurred, low-opacity copy of the cover art behind
+  // the glass gradient (removes itself on load error). The left column always
+  // shows a crisp 16:9 card — real cover PNG when available, deterministic SVG
+  // fallback otherwise.
+  const backdrop = coverSrc
+    ? `<img class="bp-hero-backdrop" src="${coverSrc}" alt="" aria-hidden="true" loading="eager" decoding="async" onerror="this.remove()" />`
+    : "";
+  const coverCard = `<div class="bp-hero-cover">${
+    coverSrc
+      ? `<img class="bp-hero-art" src="${coverSrc}" alt="" loading="eager" decoding="async" onerror="this.remove()" />`
+      : fallbackCoverSvg(g)
+  }</div>`;
   const launchable = isInstalled(g.id) || isInLibrary(g.id);
   // License pill from the owning source's provenance metadata (optional field).
   const src = state.sources.find((s) => s.source_id === g.source_id);
@@ -1819,19 +1826,23 @@ function renderBigPictureHero() {
   state.lastBpHeroId = g.id;
   hero.innerHTML = `
     <div class="bp-hero-inner${swapped ? " bp-swap-in" : ""}">
-      ${art}
-      <div class="bp-hero-info">
-        <h1>${escapeHtml(g.title)}</h1>
-        <div class="bp-hero-pills">
-          <span class="pill" title="Catalog version">v${escapeHtml(g.version)}</span>
-          <span class="pill" title="Feed source">${escapeHtml(g.source_id)}</span>
-          ${licensePill}${controllerPill}${statusPill}${playPill}
-        </div>
-        <div>${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
-        <div class="bp-hero-actions">
-          <button type="button" class="btn bp-hero-btn" data-bp-hero="activate"><b class="glyph-key glyph-a">[A]</b> ${launchable ? "Play" : "Install"}</button>
-          <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="favorite"><b class="glyph-key glyph-x">[X]</b> ${meta.favorite ? "Unfavorite" : "Favorite"}</button>
-          <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="details"><b class="glyph-key glyph-y">[Y]</b> Details</button>
+      ${backdrop}
+      <div class="bp-hero-glass" aria-hidden="true"></div>
+      <div class="bp-hero-layout">
+        ${coverCard}
+        <div class="bp-hero-info">
+          <h1>${escapeHtml(g.title)}</h1>
+          <div class="bp-hero-tags">${(g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+          <div class="bp-hero-pills">
+            <span class="pill" title="Catalog version">v${escapeHtml(g.version)}</span>
+            <span class="pill" title="Feed source">${escapeHtml(g.source_id)}</span>
+            ${licensePill}${controllerPill}${statusPill}${playPill}
+          </div>
+          <div class="bp-hero-actions">
+            <button type="button" class="btn bp-hero-btn" data-bp-hero="activate"><b class="glyph-key glyph-a">[A]</b> ${launchable ? "Play" : "Install"}</button>
+            <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="favorite"><b class="glyph-key glyph-x">[X]</b> ${meta.favorite ? "Unfavorite" : "Favorite"}</button>
+            <button type="button" class="btn secondary bp-hero-btn" data-bp-hero="details"><b class="glyph-key glyph-y">[Y]</b> Details</button>
+          </div>
         </div>
       </div>
     </div>`;

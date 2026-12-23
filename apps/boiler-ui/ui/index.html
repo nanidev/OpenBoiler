@@ -63,12 +63,17 @@
 		<span id="filter-count" class="pill" title="Games matching the current filters"></span>
 		<button id="runner-guide-btn" class="btn secondary" type="button" title="Runners &amp; Runtimes Quick Setup Guide">Runner Setup Guide</button>
 	  </div>
-	  <!-- Big Picture hero banner: 16:9 focus art for the controller-focused game -->
-	  <div id="bp-hero" class="hidden"></div>
-	  <!-- Big Picture quick filter ribbon: large 10-foot pills (All / Installed /
-		   Favorites / Controller Friendly / 1-Click Install), reachable with D-Pad
-		   Up from the top card row and cycled with the [LT / RT] triggers. -->
-	  <div id="bp-filter-ribbon" class="hidden" role="group" aria-label="Big Picture quick filters"></div>
+	  <!-- Pinned Big Picture top bar: hero stage + quick filter ribbon stay glued
+		   to the top of the scrolling catalog view (position: sticky in styles.css)
+		   while the card grid scrolls underneath. -->
+	  <div id="bp-topbar">
+		<!-- Big Picture hero stage: 2-column widescreen showcase for the focused game -->
+		<div id="bp-hero" class="hidden"></div>
+		<!-- Big Picture quick filter ribbon: large 10-foot pills (All / Installed /
+			 Favorites / Controller Friendly / 1-Click Install), reachable with D-Pad
+			 Up from the top card row and cycled with the [LT / RT] triggers. -->
+		<div id="bp-filter-ribbon" class="hidden" role="group" aria-label="Big Picture quick filters"></div>
+	  </div>
 	  <div id="catalog-grid" class="grid"></div>
 	  <!-- Batched-render sentinel: IntersectionObserver appends the next 16-card
 		   chunk when this scrolls into view (see renderCatalog in app.js). -->
