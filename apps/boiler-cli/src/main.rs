@@ -95,9 +95,12 @@ const USAGE: &str = concat!(
     "\n",
     "Feed authoring (Ed25519 signing is mandatory; transport never replaces trust):\n",
     "  init-feed --source-id <id> --name <name> [--out-dir <dir>] [--key-seed <file>]\n",
+    "            [--trailer-url https://host/trailer.mp4]\n",
     "      Scaffold a signable repo-v1.json, generate (or reuse) an Ed25519 feed\n",
     "      keypair, and write a README with the release workflow. The private seed is\n",
-    "      written owner-only; never commit or ship it.\n",
+    "      written owner-only; never commit or ship it. --trailer-url records the game's\n",
+    "      gameplay trailer (YouTube/Vimeo/PeerTube/Internet Archive/self-hosted video)\n",
+    "      in the scaffold README so developers can attach it when editing games.\n",
     "\n",
     "  sign-feed --manifest <repo-v1.json> [--key-seed <file>] [--out <path>]\n",
     "            [--digest <target-key>=<local-file> (repeatable)]\n",
@@ -110,6 +113,7 @@ const USAGE: &str = concat!(
     "                 [--name <feed name>] [--exec <path-in-archive>]\n",
     "                 [--base-url https://host/dir] [--out-dir <dir>] [--key-seed <file>]\n",
     "                 [--cover-url https://host/cover.png]\n",
+    "                 [--trailer-url https://host/trailer.mp4 | YouTube/Vimeo/PeerTube/Archive URL]\n",
     "                 [--torrent-url <url>] [--magnet <uri>] [--web-seed <url> (repeatable)]\n",
     "      One-command release bundle: digest local archives (BLAKE3 + SHA-256),\n",
     "      sign repo-v1.json with a generated/reused Ed25519 key, and emit\n",
@@ -1110,6 +1114,15 @@ fn cmd_init_feed(args: &Args) -> Result<()> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(format!("{source_id}-feed")));
 
+    // Optional gameplay trailer (https-only, same rule as every remote URL):
+    // recorded in the scaffold README so developers attach it when editing games.
+    let trailer_url = flag(args, "trailer-url");
+    if let Some(t) = trailer_url {
+        if !t.starts_with("https://") {
+            bail!("--trailer-url must be an https:// URL, got '{t}'");
+        }
+    }
+
     // Reuse an existing seed when provided, otherwise generate a fresh keypair.
     let (keypair, seed_path, generated_seed) = match flag(args, "key-seed") {
         Some(path) => {
@@ -1148,6 +1161,21 @@ fn cmd_init_feed(args: &Args) -> Result<()> {
     };
     std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
 
+    // Trailer scaffolding note: shows developers both accepted manifest forms.
+    let trailer_note = match trailer_url {
+        Some(t) => format!(
+            "\n\nGameplay trailer (recorded from --trailer-url; add it to your game entry as\n\
+             either a plain string or an object with optional poster/title):\n\n\
+             \t\"trailer\": \"{t}\"\n\n\
+             \t\"trailer\": {{ \"url\": \"{t}\", \"poster\": \"https://host/poster.jpg\", \"title\": \"Official Trailer\" }}\n"
+        ),
+        None => "\n\nOptional gameplay trailer: add a `\"trailer\"` field to a game entry -- either a\n\
+                 plain https URL string or `{ \"url\": ..., \"poster\": ..., \"title\": ... }`.\n\
+                 YouTube / Vimeo / PeerTube / Internet Archive embeds and self-hosted\n\
+                 .mp4/.webm all work; `publish-bundle --trailer-url <https://...>` attaches one.\n"
+            .to_owned(),
+    };
+
     let readme = format!(
         "# {name} feed\n\n\
          Files:\n\
@@ -1162,7 +1190,7 @@ fn cmd_init_feed(args: &Args) -> Result<()> {
                 --digest <target-key>=<local-file> [--key-seed {}]\n\n\
          3. Host the signed repo-v1.json over HTTPS alongside your artifacts.\n\
          4. Clients add this source with `boiler-cli sources add` and verify every\n\
-            download with Ed25519 + BLAKE3/SHA-256 before install.\n",
+            download with Ed25519 + BLAKE3/SHA-256 before install.\n{trailer_note}",
         seed_path.display(),
         keypair.public_key_b64(),
         seed_path.display(),
@@ -1183,7 +1211,7 @@ fn cmd_init_feed(args: &Args) -> Result<()> {
     println!(
         "  1. Edit repo-v1.json: add games with per-target artifacts (url, size, archive, exec)"
     );
-    println!("     optional fields: controller_support (full|partial), inner_archive (<path/inside/outer.zip>)");
+    println!("     optional fields: controller_support (full|partial), inner_archive (<path/inside/outer.zip>), trailer (https URL or object)");
     println!(
         "  2. Compute digests + sign:  boiler-cli sign-feed --manifest {} [--digest <target-key>=<file>]",
         manifest_path.display()
@@ -1339,6 +1367,7 @@ fn cmd_publish_bundle(args: &Args) -> Result<()> {
         base_url: flag(args, "base-url").map(str::to_owned),
         cover_url: flag(args, "cover-url").map(str::to_owned),
         controller_support: flag(args, "controller-support").map(str::to_owned),
+        trailer_url: flag(args, "trailer-url").map(str::to_owned),
         inner_archive: flag(args, "inner-archive").map(str::to_owned),
         torrent_url: flag(args, "torrent-url").map(str::to_owned),
         magnet_uri: flag(args, "magnet").map(str::to_owned),
@@ -1414,6 +1443,11 @@ fn cmd_publish_bundle(args: &Args) -> Result<()> {
     if opts.controller_support.is_none() {
         println!(
             "  tip: --controller-support full|partial labels controller support on the game card"
+        );
+    }
+    if opts.trailer_url.is_none() {
+        println!(
+            "  tip: --trailer-url <https://...> attaches a gameplay trailer (YouTube/Vimeo/PeerTube/self-hosted video)"
         );
     }
     if opts.inner_archive.is_none() && has_universal_target {

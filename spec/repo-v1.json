@@ -11,6 +11,7 @@
       "version": "1.4.2",
       "tags": ["fps", "multiplayer"],
       "controller_support": "full",
+      "trailer": "https://mirror.example.org/open-arena-x-trailer.mp4",
       "compat": {
         "umu_game_id": "0",
         "store": "steam",
@@ -50,6 +51,11 @@
       "title": "Portable Demo",
       "version": "2.0.0",
       "tags": ["demo"],
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=<youtube-video-id>",
+        "poster": "https://mirror.example.org/portable-demo-poster.jpg",
+        "title": "Portable Demo - Official Trailer"
+      },
       "targets": {
         "linux-x86_64": {
           "url": "https://mirror.example.org/portable-demo-2.0.0-x86_64.AppImage",

@@ -51,6 +51,7 @@ fn binary_manifest(version: &str, payload: &[u8]) -> (RepoManifest, GameEntry) {
         compat: None,
         cover_url: None,
         controller_support: Some("full".to_owned()),
+        trailer: None,
         targets: targets.clone(),
     };
     let manifest = RepoManifest {
@@ -230,6 +231,7 @@ fn controller_support_and_inner_archive_roundtrip_via_json() {
             compat: None,
             cover_url: None,
             controller_support: support.map(|s| s.to_owned()),
+            trailer: None,
             targets: targets.clone(),
         };
         let manifest = RepoManifest {
@@ -289,10 +291,23 @@ fn spec_repo_v1_example_games_deserialize_with_controller_metadata() {
         Some("portable-demo_2.0.0/windows-amd64.zip")
     );
 
+    // Trailer metadata parses in both the plain-string and object forms.
+    let arena_trailer = arena.trailer.as_ref().expect("open-arena-x trailer");
+    assert_eq!(
+        arena_trailer.url(),
+        "https://mirror.example.org/open-arena-x-trailer.mp4"
+    );
+    let demo_trailer = demo.trailer.as_ref().expect("portable-demo trailer");
+    assert_eq!(
+        demo_trailer.title(),
+        Some("Portable Demo - Official Trailer")
+    );
+
     // Roundtrip: re-serializing the parsed games preserves both fields.
     let json = serde_json::to_string(&games).expect("reserialize");
     assert!(json.contains("\"controller_support\":\"full\""));
     assert!(json.contains("portable-demo_2.0.0/windows-amd64.zip"));
+    assert!(json.contains("open-arena-x-trailer.mp4"));
 }
 
 // ---------- partial archive (.part) cleanup on Cancel ----------

@@ -182,6 +182,11 @@ pub struct BundleOptions {
     pub cover_url: Option<String>,
     /// Controller support label surfaced on the game card (`"full"` / `"partial"`).
     pub controller_support: Option<String>,
+    /// Optional gameplay video trailer (YouTube/Vimeo/PeerTube/Internet Archive
+    /// embed or a self-hosted `.mp4`/`.webm`). Must be an https:// URL when set;
+    /// purely decorative media that is never fetched during install and never
+    /// part of the trust chain.
+    pub trailer_url: Option<String>,
     /// Optional inner archive path inside a wrapped outer artifact (e.g. a
     /// platform zip inside a universal bundle). Unpacked behind the same
     /// path-boundary guards as top-level archives; never bypasses verification.
@@ -274,6 +279,14 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
             )));
         }
     }
+    // Trailers are decorative remote media too: enforce the same https-only rule.
+    if let Some(trailer) = &opts.trailer_url {
+        if !trailer.starts_with("https://") {
+            return Err(CoreError::Publish(format!(
+                "trailer-url must be an https:// URL, got '{trailer}'"
+            )));
+        }
+    }
     let out_dir = opts
         .out_dir
         .clone()
@@ -350,6 +363,7 @@ pub fn build_release_bundle(opts: &BundleOptions, keypair: &FeedKeypair) -> Resu
             compat: None,
             cover_url: opts.cover_url.clone(),
             controller_support: opts.controller_support.clone(),
+            trailer: opts.trailer_url.clone().map(crate::Trailer::Url),
             targets,
         }],
     };
@@ -511,6 +525,24 @@ pub fn verify_feed_bundle(
                     cover.clone()
                 } else {
                     format!("'{}' uses a non-HTTPS cover URL: {}", game.id, cover)
+                },
+            });
+        }
+        // Optional trailers are decorative remote media as well: flag any
+        // non-HTTPS trailer URL so publishers never ship plaintext-http video.
+        if let Some(trailer) = &game.trailer {
+            let scheme_ok = trailer.is_https();
+            checks.push(FeedCheck {
+                name: format!("trailer-url-https/{}", game.id),
+                ok: scheme_ok,
+                detail: if scheme_ok {
+                    trailer.url().to_owned()
+                } else {
+                    format!(
+                        "'{}' uses a non-HTTPS trailer URL: {}",
+                        game.id,
+                        trailer.url()
+                    )
                 },
             });
         }
@@ -679,6 +711,7 @@ mod tests {
                 compat: None,
                 cover_url: None,
                 controller_support: None,
+                trailer: None,
                 targets: BTreeMap::from([(
                     "linux-x86_64".to_owned(),
                     crate::TargetArtifact {
@@ -954,6 +987,57 @@ mod tests {
             ..Default::default()
         };
         assert!(build_release_bundle(&bad, &kp).is_err());
+
+        // Non-https trailer URLs are rejected at build time too.
+        let bad_trailer = BundleOptions {
+            source_id: "t-feed-bad-trailer".into(),
+            base_url: Some("https://host.dev/x".into()),
+            trailer_url: Some("http://insecure.dev/t.mp4".into()),
+            artifacts: opts.artifacts.clone(),
+            ..Default::default()
+        };
+        assert!(build_release_bundle(&bad_trailer, &kp).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bundle_with_https_trailer_round_trips_and_verifies() {
+        let dir = tmp_bundle_dir("trailer");
+        let artifact = dir.join("game.tar.zst");
+        std::fs::write(&artifact, b"trailer payload").expect("write");
+
+        let kp = FeedKeypair::generate();
+        let opts = BundleOptions {
+            source_id: "tr-feed".into(),
+            name: String::new(),
+            game_id: "g".into(),
+            title: "G".into(),
+            version: "1.0.0".into(),
+            artifacts: vec![BundleArtifact {
+                target_key: "linux-x86_64".into(),
+                file_path: artifact,
+                exec: None,
+            }],
+            base_url: Some("https://host.dev/x".into()),
+            trailer_url: Some("https://www.youtube.com/watch?v=abc12345678".into()),
+            out_dir: Some(dir.join("bundle")),
+            ..Default::default()
+        };
+        let report = build_release_bundle(&opts, &kp).expect("bundle");
+        assert!(report.all_ok(), "checks failed: {:?}", report.checks);
+
+        // The written manifest carries the trailer and re-verifies cleanly.
+        let json = std::fs::read_to_string(&report.manifest_path).expect("read manifest");
+        let verified =
+            SignedRepoManifest::parse_and_verify_with_trust(&json, &kp.public_key_b64(), &[])
+                .expect("consumer verify");
+        assert_eq!(
+            verified.games[0].trailer,
+            Some(crate::Trailer::Url(
+                "https://www.youtube.com/watch?v=abc12345678".into()
+            ))
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1233,6 +1233,7 @@ fn publish_feed_bundle(options: serde_json::Value) -> Result<serde_json::Value, 
             })
             .unwrap_or_default(),
         controller_support: str_field("controller_support"),
+        trailer_url: str_field("trailer_url").filter(|s| !s.is_empty()),
         inner_archive: str_field("inner_archive"),
         out_dir: Some(out_dir),
     };

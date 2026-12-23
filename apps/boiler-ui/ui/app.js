@@ -503,6 +503,132 @@ function resolveCoverImage(g) {
   return null;
 }
 
+// ---------- game video trailers ----------
+
+// Trailer metadata arrives from the manifest in two forms (see boiler-core's
+// `Trailer` enum): a plain https URL string or `{ url, poster?, title? }`.
+function trailerMeta(g) {
+  const t = g && g.trailer;
+  if (!t) return null;
+  if (typeof t === "string") return { url: t, poster: null, title: "" };
+  if (typeof t.url === "string" && t.url) {
+    return { url: t.url, poster: typeof t.poster === "string" ? t.poster : null, title: typeof t.title === "string" ? t.title : "" };
+  }
+  return null;
+}
+
+// Smart multi-source trailer resolver. Returns null for anything that is not
+// https or not a supported source (unknown hosts never get embedded):
+//   - direct .mp4/.webm/.ogv/.m3u8        -> native HTML5 <video>
+//   - YouTube / youtu.be / nocookie       -> youtube-nocookie.com embed
+//   - Vimeo                               -> player.vimeo.com embed
+//   - PeerTube (/w/<id>, /videos/watch/)  -> <origin>/videos/embed/<id>
+//   - Internet Archive (/details/<id>)    -> archive.org/embed/<id>
+function resolveTrailer(g) {
+  const meta = trailerMeta(g);
+  if (!meta || !/^https:\/\//i.test(meta.url)) return null;
+  let u;
+  try { u = new URL(meta.url); } catch (_) { return null; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname;
+  // Direct / self-hosted video files.
+  if (/\.(mp4|webm|ogv|m3u8)$/i.test(path)) {
+    return { kind: "direct", src: meta.url, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+  }
+  // YouTube (watch / short / embed links).
+  if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+    const id = path.startsWith("/watch") ? u.searchParams.get("v")
+      : (path.match(/^\/(?:embed|shorts)\/([\w-]+)/) || [])[1];
+    if (id && /^[\w-]{6,}$/.test(id)) {
+      return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+    }
+  }
+  if (host === "youtu.be") {
+    const id = path.slice(1).split("/")[0];
+    if (id && /^[\w-]{6,}$/.test(id)) {
+      return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+    }
+  }
+  // Vimeo (/123456789).
+  if (host === "vimeo.com") {
+    const id = (path.match(/^\/(\d+)/) || [])[1];
+    if (id) {
+      return { kind: "iframe", src: `https://player.vimeo.com/video/${id}?autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+    }
+  }
+  // PeerTube instances (/w/<uuid-or-id>, /videos/watch/<id>, already-embedded).
+  if (host !== "youtube.com" && host !== "vimeo.com") {
+    const pt = path.match(/^\/(?:w|videos\/watch)\/([\w-]+)/) || path.match(/^\/videos\/embed\/([\w-]+)/);
+    if (pt) {
+      return { kind: "iframe", src: `${u.origin}/videos/embed/${encodeURIComponent(pt[1])}?autoplay=1`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+    }
+  }
+  // Internet Archive detail pages.
+  if (host === "archive.org" || host.endsWith(".archive.org")) {
+    const id = (path.match(/^\/details\/([^/]+)/) || [])[1];
+    if (id) {
+      return { kind: "iframe", src: `https://archive.org/embed/${encodeURIComponent(id)}`, poster: meta.poster, title: meta.title, pageUrl: meta.url };
+    }
+  }
+  return null;
+}
+
+// Click-to-play stage: nothing third-party loads until the user presses play.
+function trailerStageHtml(g) {
+  const tr = resolveTrailer(g);
+  if (!tr) return "";
+  const posterSrc = tr.poster && /^https:\/\//i.test(tr.poster) ? escapeHtml(tr.poster) : resolveCoverImage(g);
+  const label = tr.title ? escapeHtml(tr.title) : "Watch Trailer";
+  return `
+    <div class="trailer-stage" id="trailer-stage">
+      ${posterSrc ? `<img class="trailer-poster" src="${posterSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}
+      <button class="trailer-play btn" id="trailer-play" type="button" title="Play the gameplay trailer in-app">&#9654; ${label}</button>
+    </div>
+    <div class="trailer-links">
+      <a class="meta ext-link" href="${escapeHtml(tr.pageUrl)}" target="_blank" rel="noreferrer">Open Trailer in Browser &#8599;</a>
+    </div>`;
+}
+
+// Mounts the resolved trailer into the stage (native <video> for direct files,
+// sandboxed-ish iframe for embed providers). Returns false when unsupported.
+function mountTrailer(g) {
+  const tr = resolveTrailer(g);
+  const stage = $("trailer-stage");
+  if (!tr || !stage) return false;
+  stopTrailerPlayback(); // idempotent: never stack two players
+  let el;
+  if (tr.kind === "direct") {
+    el = document.createElement("video");
+    el.controls = true;
+    el.playsInline = true;
+    el.preload = "metadata";
+    el.autoplay = true;
+    if (tr.poster) el.poster = tr.poster;
+    el.src = tr.src;
+  } else {
+    el = document.createElement("iframe");
+    el.src = tr.src;
+    el.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
+    el.referrerPolicy = "strict-origin-when-cross-origin";
+    el.title = tr.title || "Game trailer";
+  }
+  stage.innerHTML = "";
+  stage.appendChild(el);
+  return true;
+}
+
+// Closing the detail sheet must kill audio instantly: dropping the <video>/
+// <iframe> node unloads whatever was playing.
+function stopTrailerPlayback() {
+  const stage = $("trailer-stage");
+  if (!stage) return;
+  const media = stage.querySelector("video, iframe");
+  if (media) {
+    if (media.tagName === "VIDEO") { try { media.pause(); } catch (_) { /* already stopped */ } }
+    media.remove();
+  }
+}
+
 // Artwork slot: local bundled cover first, then a real cover URL when a
 // manifest provides one, and the deterministic local SVG otherwise.
 // `priority` marks the first visible batch: eager decode + high fetch priority;
@@ -1412,6 +1538,9 @@ function openDetail(gameId) {
         : '<span class="pill">Not played yet</span>'}</div>`
     : "";
 
+  // Click-to-play trailer stage (zero third-party scripts until pressed).
+  const trailerHtml = trailerStageHtml(g);
+
   $("detail-panel").innerHTML = `
     <span class="close-x" id="detail-close">&#x2715;</span>
     ${heroCover ? `<img class="hero-cover" src="${escapeHtml(heroCover)}" alt="" loading="eager" decoding="async" onerror="this.remove()" />` : ""}
@@ -1420,6 +1549,7 @@ function openDetail(gameId) {
       ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
     </div>
     ${heroStats}
+    ${trailerHtml}
     <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
     <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
     <div class="collections-row" id="detail-collections">
@@ -1451,6 +1581,8 @@ function openDetail(gameId) {
 
   showOverlay("detail-overlay");
   $("detail-close").addEventListener("click", closeDetail);
+  const trailerPlayBtn = $("trailer-play");
+  if (trailerPlayBtn) trailerPlayBtn.addEventListener("click", () => mountTrailer(g));
   const favBtn = $("detail-favorite");
   if (favBtn) favBtn.addEventListener("click", async () => {
     try {
@@ -1521,6 +1653,7 @@ function renderRunnerGuideRows(caps) {
 function closeDetail() {
   const overlay = $("detail-overlay");
   if (overlay.classList.contains("hidden")) return; // nothing open: no focus churn
+  stopTrailerPlayback(); // audio must never keep playing behind the app
   overlay.classList.add("hidden");
   state.selectedGame = null;
   restoreOverlayFocus();

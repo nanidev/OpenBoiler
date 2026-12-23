@@ -103,6 +103,7 @@ mod tests {
             compat: Option::<CompatMetadata>::None,
             cover_url: None,
             controller_support: None,
+            trailer: None,
             targets,
         }
     }

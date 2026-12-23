@@ -114,6 +114,10 @@
       "controller_support": "full",
       "title": "Super Tux Kart",
       "version": "1.5",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=9TxEQnkoI9U",
+        "title": "SuperTuxKart Evolution - Candela City in motion"
+      },
       "tags": [
         "racing",
         "multiplayer"
@@ -541,6 +545,10 @@
       "id": "0ad",
       "title": "0 A.D.",
       "version": "0.28.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=BLWinTgpqLQ",
+        "title": "0 A.D. Release 28: Boiorix trailer"
+      },
       "tags": [
         "rts",
         "strategy",
