@@ -45,7 +45,7 @@ export async function renderPortableStatus() {
     const p = await invoke("portable_status");
     el.textContent = p.portable
       ? `● Portable Mode ACTIVE — data, cache and installs anchor to ${p.base_dir} (settings: ${p.settings_path})`
-      : `Portable mode off — settings stored at ${p.settings_path}. Drop a "portable.flag" file next to the OpenBoiler executable to make this an portable install.`;
+      : `Portable mode off — settings stored at ${p.settings_path}. Drop a "portable.flag" file next to the OpenBoiler executable to make this a portable install.`;
   } catch (_) { el.textContent = ""; }
 }
 
