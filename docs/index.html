@@ -177,7 +177,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M12 11v6M9 14l3-3 3 3"/></svg></div>
       <h3>Portable &amp; rollback-safe</h3>
-      <p>User-space installs with atomic swaps: one-click revision rollback via retained <code>.revisions</code>, save-snapshot zip backups (<code>snapshot export/import</code>), and a local game folder scanner.</p>
+      <p>User-space installs with atomic swaps: one-click revision rollback via retained <code>.revisions</code>, save-snapshot zip backups (<code>snapshot export/import</code>), per-game <strong>Backup Saves (.zip) / Restore Saves…</strong> into timestamped local zips, a Storage Manager for pruning revisions and clearing caches, true Portable Mode via a <code>portable.flag</code> file, and a local game folder scanner.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></div>
@@ -197,7 +197,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M7 9v3M5.5 10.5h3M15.5 10h.01M18 12h.01M9 15.5h6"/></svg></div>
       <h3>Big Picture Mode &amp; full gamepad support</h3>
-      <p>Press <kbd>F11</kbd> (or launch with <code>--big-picture</code>) for a console-style 10-foot UI: dynamic hero stage, controller-accessible quick filter ribbon (cycled with LT/RT), focus rings and a Quick Overlay. Navigate everything with a controller — native Windows XInput plus the HTML5 Gamepad API — and per-game Steam/SDL mapping via <code>SDL_GAMECONTROLLERCONFIG</code>.</p>
+      <p>Press <kbd>F11</kbd> (or launch with <code>--big-picture</code>) for a console-style 10-foot UI: dynamic hero stage, controller-accessible quick filter ribbon (cycled with LT/RT), focus rings and a Quick Overlay. Navigate everything with a controller — native Windows XInput plus the HTML5 Gamepad API — or arrow keys with roving tabindex and modal focus traps, and per-game Steam/SDL mapping via <code>SDL_GAMECONTROLLERCONFIG</code>. A couch <strong>Select&nbsp;+&nbsp;Start</strong> chord summons OpenBoiler from any running game with a Quick Return modal (Resume Game / Close Running Game).</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg></div>
@@ -288,6 +288,7 @@
         <li><strong>signature</strong> — Ed25519 over the canonical manifest JSON (this field excluded); verified against a trusted key set with multi-key rotation.</li>
         <li><strong>blake3 / sha256</strong> — lowercase-hex digests of every archive; checked before extraction, always.</li>
         <li><strong>targets</strong> — per-platform entries (<code>windows-x86_64</code>, <code>linux-x86_64</code>, <code>macos-aarch64</code>) with HTTPS-only URLs, optional mirrors and torrent hints.</li>
+        <li><strong>save_paths</strong> — optional hints for where a game keeps its saves; the Backup Saves action archives them alongside the conventional save folders.</li>
       </ul>
     </article>
   </div>

@@ -122,6 +122,7 @@ const REPO_V1_SCHEMA = `{
       "title": "OpenArena X",
       "version": "1.4.2",
       "tags": ["fps", "multiplayer"],
+      "save_paths": ["saves"],
       "targets": {
         "windows-x86_64": {
           "url": "https://mirror.example.org/open-arena-x-1.4.2-win64.zip",

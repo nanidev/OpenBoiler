@@ -2062,7 +2062,7 @@ function anyOverlayOpen() {
 // Focus trap: Tab cycles within the topmost open overlay instead of escaping to
 // the page behind it. Returns true when the event was consumed.
 function trapTabInOverlay(e) {
-  const ids = ["bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
+  const ids = ["couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
   const ovId = ids.find((id) => {
     const ov = $(id);
     return !!ov && !ov.classList.contains("hidden");
