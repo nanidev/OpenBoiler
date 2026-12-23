@@ -193,6 +193,27 @@
     next.focus();
   }
 
+  // ---------- Game Detail sheet button navigation ----------
+
+  function detailButtons() {
+    const ov = document.getElementById("detail-overlay");
+    if (!ov) return [];
+    return [...ov.querySelectorAll("button, a[href]")].filter((el) => {
+      if (el.disabled) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0; // skip hidden/collapsed controls
+    });
+  }
+
+  function navigateDetail(dir) {
+    const btns = detailButtons();
+    if (!btns.length) return;
+    let i = btns.findIndex((b) => b === document.activeElement);
+    if (i < 0) i = dir > 0 ? -1 : 0;
+    const next = btns[(i + dir + btns.length) % btns.length];
+    next.focus();
+  }
+
   // ---------- unified action handling (both backends feed this) ----------
 
   // `pressed(name)` is an edge detector bound to one frame; `dirX`/`dirY` are
@@ -221,9 +242,24 @@
       return;
     }
 
-    // --- Detail drawer / palette open: B/Back closes the topmost layer.
+    // --- Detail drawer open: full controller navigation inside the sheet.
+    // D-Pad moves focus across its buttons, [A] activates the focused button
+    // (e.g. ▶ Watch Trailer starts playback), [X] toggles trailer playback
+    // directly, and B/Back closes the sheet (closeDetail stops audio cleanly).
     if (detailOverlayOpen()) {
       if (pressed("b") || pressed("back")) app().closeDetail();
+      const dir = readDirection(dirX, dirY);
+      if (dir) navigateDetail(dir === "up" || dir === "left" ? -1 : 1);
+      if (pressed("x")) { try { app().toggleTrailerPlayback(); } catch (_) { /* no trailer */ } }
+      if (pressed("a")) {
+        const focused = document.activeElement;
+        const ov = document.getElementById("detail-overlay");
+        if (focused && ov && ov.contains(focused) && typeof focused.click === "function") {
+          focused.click();
+        } else {
+          try { app().toggleTrailerPlayback(); } catch (_) { /* no trailer */ }
+        }
+      }
       return;
     }
     if (paletteOpen()) {

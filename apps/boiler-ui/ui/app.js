@@ -191,6 +191,8 @@ function filteredGames() {
       // "Controller Friendly": games whose manifest declares controller_support
       // (full or partial). Optional field — absent means unknown, not filtered.
       case "controller": return g.controller_support === "full" || g.controller_support === "partial";
+      // "Has Trailer": games whose manifest trailer resolves to a supported source.
+      case "trailer": return !!resolveTrailer(g);
       default: return true;
     }
   });
@@ -217,7 +219,7 @@ function catalogPillCounts() {
       .join(" ").toLowerCase().includes(q)) return false;
     return gameMatchesGenre(g, f.genre);
   });
-  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0, favorites: 0 };
+  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0, favorites: 0, trailer: 0 };
   for (const g of base) {
     const b = playabilityBucket(g);
     if (b === "oneclick") { counts.oneclick++; counts.playable++; }
@@ -226,6 +228,7 @@ function catalogPillCounts() {
     else if (b === "installed") counts.installed++;
     if (g.controller_support === "full" || g.controller_support === "partial") counts.controller++;
     if (metaFor(g.id).favorite) counts.favorites++;
+    if (resolveTrailer(g)) counts.trailer++;
   }
   return counts;
 }
@@ -242,6 +245,7 @@ function renderPlayabilityPills() {
     ["external", `External Installer (${counts.external})`],
     ["installed", `Installed (${counts.installed})`],
     ["controller", `Controller Friendly (${counts.controller})`],
+    ["trailer", `Has Trailer (${counts.trailer})`],
   ];
   box.innerHTML = pills.map(([key, label]) =>
     `<button class="pill filter-pill${f.playability === key ? " active" : ""}" data-playfilter="${key}">${label}</button>`
@@ -264,6 +268,7 @@ const BP_FILTERS = [
   { key: "favorites", label: "Favorites" },
   { key: "controller", label: "Controller Friendly" },
   { key: "oneclick", label: "1-Click Install" },
+  { key: "trailer", label: "Has Trailer" },
 ];
 
 // The ribbon's active pill derives from the shared catalog filter state, so the
@@ -271,7 +276,7 @@ const BP_FILTERS = [
 function bpFilterKey() {
   const f = state.catalogFilter;
   if (state.filters.favoritesOnly) return "favorites";
-  if (f.playability === "installed" || f.playability === "controller" || f.playability === "oneclick") {
+  if (f.playability === "installed" || f.playability === "controller" || f.playability === "oneclick" || f.playability === "trailer") {
     return f.playability;
   }
   return "all";
@@ -573,6 +578,15 @@ function resolveTrailer(g) {
   return null;
 }
 
+// Subtle catalog/library indicator for games with a playable video trailer.
+// Only badges when the URL actually resolves to a supported source, so a dead
+// or unknown link never promises playback.
+function trailerBadge(g) {
+  if (!g || !resolveTrailer(g)) return "";
+  const title = trailerMeta(g)?.title;
+  return `<span class="pill trailer-badge" title="${title ? escapeHtml(`Trailer: ${title}`) : "Has a video trailer"}">&#127916; Trailer</span>`;
+}
+
 // Click-to-play stage: nothing third-party loads until the user presses play.
 function trailerStageHtml(g) {
   const tr = resolveTrailer(g);
@@ -627,6 +641,16 @@ function stopTrailerPlayback() {
     if (media.tagName === "VIDEO") { try { media.pause(); } catch (_) { /* already stopped */ } }
     media.remove();
   }
+}
+
+// Gamepad/keyboard toggle used by gamepad.js [X]/[A]: starts the trailer for
+// the open detail sheet when idle, stops playback (back to the poster stage)
+// when something is playing. Returns false when the game has no trailer.
+function toggleTrailerPlayback() {
+  const stage = $("trailer-stage");
+  if (!stage) return false;
+  if (stage.querySelector("video, iframe")) { stopTrailerPlayback(); return true; }
+  return mountTrailer(state.selectedGame);
 }
 
 // Artwork slot: local bundled cover first, then a real cover URL when a
@@ -727,7 +751,7 @@ function shelfCardHtml(g, priority) {
         <div class="card-body">
           <h3>${escapeHtml(g.title)}</h3>
           <div class="meta">v${escapeHtml(g.version)} · ${escapeHtml(g.source_id)}</div>
-          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}</div>
+          <div class="card-badges">${signatureBadge(g)}${availabilityBadge(g)}${trailerBadge(g)}</div>
           <div>${(g.tags || []).slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
           <div class="card-actions">
             ${primaryInstallButton(g)}
@@ -750,6 +774,7 @@ function denseRowHtml(g) {
         ${playabilityPill(g)}
         ${signatureBadge(g)}
         ${availabilityBadge(g)}
+        ${trailerBadge(g)}
         ${primaryInstallButton(g)}
       </div>`;
 }
@@ -1112,12 +1137,15 @@ function renderLibrary() {
   list.innerHTML = [
     ...installedVisible.map(({ record: r, health, profile, wine_prefix }) => {
       const meta = metaFor(r.game_id);
+      // Trailer badge mirrors the catalog entry when this game exists there.
+      const catGame = allGames().find((x) => x.id === r.game_id);
       return `
     <div class="row">
       <div class="grow">
         <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span>
           <span class="pill" title="Runner profile">runner: ${escapeHtml(profile)}</span>
           ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
+          ${trailerBadge(catGame)}
         </h3>
         <div class="meta">source: ${escapeHtml(r.source_id)} · exec: ${escapeHtml(r.exec)} · blake3: ${escapeHtml((r.blake3 || "").slice(0, 16))}… · compat: ${compatSummary(r)}</div>
         <div class="meta">${formatPlaytime(meta.play_seconds)}${meta.last_played_unix > 0 ? ` · Last played ${escapeHtml(formatLastPlayed(meta.last_played_unix))}` : ""}${(meta.tags || []).length ? " · tags: " + meta.tags.map(escapeHtml).join(", ") : ""}${collectionChipsFor(r.game_id)}</div>

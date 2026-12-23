@@ -306,6 +306,8 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 }
 .pill.green { background: rgba(46, 196, 142, 0.14); color: var(--green); }
 .pill.amber { background: rgba(217, 160, 63, 0.14); color: var(--amber); }
+/* Subtle catalog/library indicator for games with a playable video trailer. */
+.pill.trailer-badge { background: rgba(158, 118, 222, 0.16); color: #b79aec; }
 .tag {
   display: inline-block;
   font-size: 11px;
