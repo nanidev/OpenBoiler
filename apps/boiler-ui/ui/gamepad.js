@@ -308,7 +308,10 @@
       return;
     }
 
-    // --- LB / RB cycle Catalog → Library → Downloads in both modes.
+    // --- LB / RB cycle all five Big Picture tabs one at a time in both modes:
+    //     Catalog → Library → Downloads → Sources → Settings, wrapping cleanly
+    //     at both ends (Catalog <-> Settings). app.js `cycleBpView` also parks
+    //     focus on the new view's first interactive card/control.
     if (pressed("lb")) { app().cycleBpView(-1); return; }
     if (pressed("rb")) { app().cycleBpView(1); return; }
 

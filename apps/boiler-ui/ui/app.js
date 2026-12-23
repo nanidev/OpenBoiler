@@ -475,7 +475,8 @@ function appendCatalogBatch(token) {
   const grid = $("catalog-grid");
   const end = Math.min(catalogBatchIndex + CATALOG_BATCH, catalogBatchGames.length);
   if (catalogBatchIndex >= end) return false;
-  const shelf = state.mode === "shelf";
+  // Big Picture Mode always appends shelf cover cards (see effectiveMode).
+  const shelf = effectiveMode() === "shelf";
   const html = [];
   for (let i = catalogBatchIndex; i < end; i++) {
     // The first 8 visible shelf cards get fetchpriority="high"; everything
@@ -513,6 +514,13 @@ function ensureCatalogSentinel() {
   catalogObserver.observe(sentinel);
 }
 
+// Big Picture Mode always renders the 16:9 cover-card shelf grid, even when
+// the desktop preference is the dense list view: horizontal `.row` cards get
+// squished inside BP's 4-column grid and clip their Install buttons off-screen.
+// `state.mode` itself is never mutated here, so exiting Big Picture restores
+// the user's chosen desktop grid/list layout cleanly.
+function effectiveMode() { return state.bigPicture ? "shelf" : state.mode; }
+
 function renderCatalog() {
   const games = filteredGames();
   renderPlayabilityPills();
@@ -525,8 +533,10 @@ function renderCatalog() {
   syncFavoritePills();
   const grid = $("catalog-grid");
   $("empty-state").classList.toggle("hidden", games.length > 0);
-  grid.classList.toggle("grid", state.mode === "shelf");
-  grid.classList.toggle("dense", state.mode !== "shelf");
+  // Class toggles follow the effective mode so BP never renders `.dense` rows
+  // inside its 4-column grid while the desktop preference stays untouched.
+  grid.classList.toggle("grid", effectiveMode() === "shelf");
+  grid.classList.toggle("dense", effectiveMode() !== "shelf");
   // No inline column overrides: the responsive auto-fill grid in styles.css
   // owns the layout. A fixed `repeat(N, minmax(230px, 300px))` track set here
   // overflowed narrow panes and pushed cards under #sidebar.
@@ -1708,18 +1718,20 @@ function toggleMode() {
 // ring on the active card, a persistent controller glyph bar, and a Quick
 // Overlay (Start / Guide or Esc) with resume / exit / view-switch / quit.
 
-const BP_VIEWS = ["catalog", "library", "downloads"];
-
-// Full Big Picture view-switcher bar (top pill row): the three LB/RB-cycleable
-// views plus Sources and Settings, reachable by click/tap. `hud` entries are
-// not part of the controller cycle — they only appear in this bar.
+// Full Big Picture view-switcher bar (top pill row). All five tabs belong to
+// the [LB] / [RB] controller cycle — Sources and Settings used to be click-only,
+// which made the shoulder buttons skip them entirely.
 const BP_VIEWS_BAR = [
   { key: "catalog", label: "Catalog" },
   { key: "library", label: "Library" },
   { key: "downloads", label: "Downloads" },
-  { key: "sources", label: "Sources", hud: true },
-  { key: "settings", label: "Settings", hud: true },
+  { key: "sources", label: "Sources" },
+  { key: "settings", label: "Settings" },
 ];
+
+// The LB/RB cycle order, derived from the pill bar so controller cycling and
+// the visible switcher can never drift apart.
+const BP_VIEWS = BP_VIEWS_BAR.map((v) => v.key);
 
 function bpFocusedGame() {
   return catalogBatchGames[state.bpFocusIndex] || null;
@@ -1876,8 +1888,11 @@ async function setBigPicture(on, syncNative = true) {
   // Fresh Big Picture session: park the focus ring on the first visible card so
   // D-Pad / stick input moves visibly from the very first press. Leaving BP mode
   // also drops any ribbon focus so desktop navigation starts clean.
-  if (entering) { state.bpFocusIndex = 0; state.bpRibbonFocus = false; state.bpRibbonIndex = 0; }
+  // Reset both focus trackers so the ring and roving tabindex start on card zero.
+  if (entering) { state.bpFocusIndex = 0; kbFocusIndex = 0; state.bpRibbonFocus = false; state.bpRibbonIndex = 0; }
   if (!on) state.bpRibbonFocus = false;
+  // Re-render so the catalog switches between the forced Big Picture shelf grid
+  // and the user's preserved desktop grid/list preference (see effectiveMode).
   if (state.view !== "catalog") switchView("catalog"); else renderCatalog();
 }
 
@@ -1913,14 +1928,44 @@ async function runBpAction(action) {
   }
 }
 
-// Cycle Catalog → Library → Downloads (LB / RB on the controller).
+// Cycle through all five Big Picture tabs one at a time with [LB] / [RB],
+// wrapping cleanly at both ends (Catalog <-> Settings).
 function cycleBpView(dir) {
   const i = BP_VIEWS.indexOf(state.view);
   const next = BP_VIEWS[(Math.max(0, i) + dir + BP_VIEWS.length) % BP_VIEWS.length];
   switchView(next);
+  // Land gamepad/keyboard focus on the first interactive card/control of the
+  // newly selected view so D-Pad / arrow input moves visibly right away.
+  focusBpViewStart();
   // Crisp transient HUD pop on the view-switcher pill bar so controller users
   // get instant visual confirmation of which view LB/RB just landed on.
   if (state.bigPicture) bpSwitcherHudPop(dir);
+}
+
+// Park focus on the first interactive element of the current view after an
+// [LB] / [RB] tab switch: the catalog resets its controller focus ring onto
+// card zero, while Library / Downloads / Sources / Settings take real DOM
+// focus on their first button or row (roving tabindex stays in sync).
+function focusBpViewStart() {
+  if (state.view === "catalog") {
+    state.bpFocusIndex = 0;
+    kbFocusIndex = 0;
+    applyRovingTabindex();
+    applyBigPictureFocus();
+    scrollCatalogToTop();
+    return;
+  }
+  const cards = kbNavCards(state.view);
+  if (cards.length) {
+    kbFocusIndex = 0;
+    applyRovingTabindex();
+    try { cards[0].focus({ preventScroll: true }); } catch (_) { /* detached */ }
+    return;
+  }
+  const viewEl = $(`${state.view}-view`);
+  if (!viewEl) return;
+  const first = viewEl.querySelector("button:not([disabled]), [tabindex='0'], a[href]");
+  if (first) { try { first.focus({ preventScroll: true }); } catch (_) { /* detached */ } }
 }
 
 // ---------- Big Picture [LB / RB] view-switch tracker ----------

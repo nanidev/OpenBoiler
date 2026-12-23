@@ -818,14 +818,21 @@ body.big-picture { font-size: 17px; }
 .big-picture #topbar { padding: 16px 28px; }
 .big-picture .view { padding: 24px 30px; }
 
-/* Large, readable 4-column card grid (overrides the responsive auto-fill and
-   the dense list layout so Big Picture always shows shelf-style cards). */
-.big-picture #catalog-grid.grid,
-.big-picture #catalog-grid.dense {
+/* Large, readable 4-column card grid (overrides the responsive auto-fill so
+   Big Picture always shows shelf-style cards; app.js `effectiveMode()` forces
+   shelf rendering in BP mode, so `.dense` rows never land in this grid). */
+.big-picture #catalog-grid.grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 22px;
 }
+
+/* Defensive guards: a list-style layout must NEVER be squished into the 4-column
+   Big Picture grid (that clipped Install buttons horizontally). If dense/list
+   rows ever render inside BP anyway, stack them in a single full-width column. */
+#app.big-picture #catalog-grid.list-view { grid-template-columns: 1fr; }
+#app.big-picture #catalog-grid.dense { display: flex; flex-direction: column; gap: 6px; }
+
 .big-picture .card h3 { font-size: clamp(18px, 1.35vw, 22px); }
 
 /* High-contrast focus ring on the controller-focused card. Purely box-shadow:
