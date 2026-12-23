@@ -104,7 +104,7 @@ export function mediaStageHtml(g) {
   return `
     <div class="media-stage" id="media-stage" data-has-trailer="${tr ? "1" : "0"}">
       ${art}
-      ${tr ? `<button class="trailer-watch-badge btn" id="trailer-play" type="button" title="Play the gameplay trailer in-app">&#9654; Watch Trailer</button>` : ""}
+      ${tr ? `<button class="trailer-watch-badge btn" id="trailer-play" data-trailer-action="play" type="button" title="Play the gameplay trailer in-app">&#9654; Watch Trailer</button>` : ""}
     </div>
     <div class="media-stage-fallback hidden" id="media-stage-fallback">
       ${tr ? `<a class="meta ext-link" href="${escapeHtml(tr.pageUrl)}" target="_blank" rel="noreferrer" title="Opens in your system browser">Open Trailer in Browser &#8599;</a>` : ""}
@@ -133,6 +133,31 @@ function buildPlayerEl(tr) {
   return el;
 }
 
+// Instant loading feedback: a sleek centered spinner + "Loading trailer…"
+// overlay sits on top of the 16:9 stage while the <iframe>/<video> loads and
+// fades out cleanly once media fires `load` / `loadeddata`. A safety timeout
+// guarantees the spinner can never get stuck (offline embeds, slow CDNs).
+const TRAILER_SPINNER_TIMEOUT_MS = 9000;
+
+function attachTrailerSpinner(stage, media) {
+  const spinner = document.createElement("div");
+  spinner.className = "trailer-loading";
+  spinner.setAttribute("role", "status");
+  spinner.innerHTML = `<span class="trailer-spinner" aria-hidden="true"></span><span class="trailer-loading-label">Loading trailer&hellip;</span>`;
+  stage.appendChild(spinner);
+  let settled = false;
+  const dismiss = () => {
+    if (settled) return;
+    settled = true;
+    spinner.classList.add("done"); // CSS fades it out, then it is removed
+    setTimeout(() => spinner.remove(), 300);
+  };
+  media.addEventListener("load", dismiss);       // iframe finished loading
+  media.addEventListener("loadeddata", dismiss); // <video> has its first frame
+  media.addEventListener("error", dismiss);      // failed load: never stick
+  setTimeout(dismiss, TRAILER_SPINNER_TIMEOUT_MS);
+}
+
 // Swaps the stage cover in-place for the active player (plus a subtle
 // "✕ Show Cover" toggle). Returns false when the game has no trailer.
 export function mountTrailer(g) {
@@ -140,7 +165,9 @@ export function mountTrailer(g) {
   const stage = $("media-stage");
   if (!tr || !stage) return false;
   stopTrailerPlayback(); // idempotent: never stack two players
-  stage.appendChild(buildPlayerEl(tr));
+  const media = buildPlayerEl(tr);
+  attachTrailerSpinner(stage, media);
+  stage.appendChild(media);
   stage.classList.add("playing");
   const badge = $("trailer-play");
   if (badge) badge.remove();
@@ -149,8 +176,8 @@ export function mountTrailer(g) {
   toggle.id = "trailer-show-cover";
   toggle.type = "button";
   toggle.title = "Switch back to the cover art";
+  toggle.setAttribute("data-trailer-action", "cover");
   toggle.innerHTML = "&#x2715; Show Cover";
-  toggle.addEventListener("click", () => showCoverAgain(g));
   stage.appendChild(toggle);
   const fallback = $("media-stage-fallback");
   if (fallback) fallback.classList.remove("hidden");
@@ -170,8 +197,8 @@ export function showCoverAgain(g) {
   badge.id = "trailer-play";
   badge.type = "button";
   badge.title = "Play the gameplay trailer in-app";
+  badge.setAttribute("data-trailer-action", "play");
   badge.innerHTML = "&#9654; Watch Trailer";
-  badge.addEventListener("click", () => mountTrailer(g));
   stage.appendChild(badge);
   const fallback = $("media-stage-fallback");
   if (fallback) fallback.classList.add("hidden");
@@ -179,7 +206,8 @@ export function showCoverAgain(g) {
 }
 
 // Closing the detail sheet must kill audio instantly: dropping the <video>/
-// <iframe> node unloads whatever was playing.
+// <iframe> node unloads whatever was playing. Any in-flight loading spinner
+// goes with it so a later open never inherits a stale overlay.
 export function stopTrailerPlayback() {
   const stage = $("media-stage");
   if (!stage) return;
@@ -188,6 +216,7 @@ export function stopTrailerPlayback() {
     if (media.tagName === "VIDEO") { try { media.pause(); } catch (_) { /* already stopped */ } }
     media.remove();
   }
+  stage.querySelectorAll(".trailer-loading").forEach((s) => s.remove());
   stage.classList.remove("playing");
 }
 
@@ -201,8 +230,25 @@ export function toggleTrailerPlayback() {
   return mountTrailer(window.state.selectedGame);
 }
 
-// Wires the unified stage inside a freshly rendered detail sheet.
-export function wireMediaStage(g) {
-  const playBtn = $("trailer-play");
-  if (playBtn) playBtn.addEventListener("click", () => mountTrailer(g));
+// Wires the unified stage's controls via ONE delegated listener on the detail
+// overlay, installed once at startup. Per-button listeners attached right after
+// a panel re-render are fragile: any later innerHTML swap (favorite toggle,
+// collection chips, batched refreshes) destroys the bound node and the next
+// click lands on nothing — the classic "first click does nothing" bug. The
+// delegated handler survives every re-render and resolves the game from
+// `state.selectedGame` at click time, so ▶ Watch Trailer works 100% reliably
+// on the very first press of a freshly opened sheet. Idempotent: safe to call
+// repeatedly; only the first call attaches anything.
+export function wireTrailerControls() {
+  const overlay = $("detail-overlay");
+  if (!overlay || overlay.dataset.trailerWired === "1") return;
+  overlay.dataset.trailerWired = "1";
+  overlay.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-trailer-action]");
+    if (!btn) return;
+    const g = window.state && window.state.selectedGame;
+    if (!g) return;
+    if (btn.dataset.trailerAction === "play") mountTrailer(g);
+    else if (btn.dataset.trailerAction === "cover") showCoverAgain(g);
+  });
 }

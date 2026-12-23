@@ -13,7 +13,7 @@ import {
 } from "./core.js";
 import {
   resolveTrailer, trailerBadge, mediaStageHtml, stopTrailerPlayback,
-  toggleTrailerPlayback, wireMediaStage,
+  toggleTrailerPlayback, wireTrailerControls,
 } from "./trailer.js";
 import {
   metaFor, formatPlaytimeShort, formatLastPlayed, formatPlaytime,
@@ -1115,7 +1115,9 @@ function openDetail(gameId) {
 
   showOverlay("detail-overlay");
   $("detail-close").addEventListener("click", closeDetail);
-  wireMediaStage(g); // ▶ Watch Trailer badge on the unified media stage
+  // ▶ Watch Trailer / ✕ Show Cover are handled by ONE delegated listener on
+  // #detail-overlay (trailer.js `wireTrailerControls`, installed at startup),
+  // so the very first click always works no matter how this panel re-renders.
   const favBtn = $("detail-favorite");
   if (favBtn) favBtn.addEventListener("click", async () => {
     try {
@@ -1690,6 +1692,7 @@ function switchView(view) {
   // ribbon focus so card navigation resumes immediately.
   if (view !== "catalog") state.bpRibbonFocus = false;
   renderAll();
+  syncBpViewSwitcher(); // slide the Big Picture tracker highlight to the new view
 }
 
 function toggleMode() {
@@ -1706,6 +1709,17 @@ function toggleMode() {
 // Overlay (Start / Guide or Esc) with resume / exit / view-switch / quit.
 
 const BP_VIEWS = ["catalog", "library", "downloads"];
+
+// Full Big Picture view-switcher bar (top pill row): the three LB/RB-cycleable
+// views plus Sources and Settings, reachable by click/tap. `hud` entries are
+// not part of the controller cycle — they only appear in this bar.
+const BP_VIEWS_BAR = [
+  { key: "catalog", label: "Catalog" },
+  { key: "library", label: "Library" },
+  { key: "downloads", label: "Downloads" },
+  { key: "sources", label: "Sources", hud: true },
+  { key: "settings", label: "Settings", hud: true },
+];
 
 function bpFocusedGame() {
   return catalogBatchGames[state.bpFocusIndex] || null;
@@ -1725,7 +1739,22 @@ function applyBigPictureFocus() {
   cards.forEach((el, i) => el.classList.toggle("bp-focus", showRing && i === state.bpFocusIndex));
   const focused = cards[state.bpFocusIndex];
   if (focused && showRing) {
-    focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+    // Top-row guard: walking horizontally across the first row (index < cols)
+    // must NEVER scrollIntoView — that jolts the hero banner off-screen on every
+    // card step. Instead take DOM focus without scrolling and keep the catalog
+    // container locked at scrollTop = 0 so rows 1→2→3→4 stay rock-steady.
+    const firstTop = cards[0].offsetTop;
+    let cols = 1;
+    for (let i = 1; i < cards.length; i++) {
+      if (cards[i].offsetTop > firstTop) break;
+      cols++;
+    }
+    if (state.bpFocusIndex < cols) {
+      try { focused.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+      scrollCatalogToTop();
+    } else {
+      focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
+    }
     // Nearing the bottom of the rendered list: pull the next batch in early so
     // controller navigation never hits an unrendered gap.
     if (catalogBatchIndex < catalogBatchGames.length && state.bpFocusIndex >= cards.length - 4) {
@@ -1778,8 +1807,12 @@ function renderBigPictureHero() {
   const playPill = playtime
     ? `<span class="pill amber" title="Recorded playtime">&#x23F1; ${escapeHtml(playtime)}</span>`
     : "";
+  // Fluent swap: re-animate the hero card only when the focused game actually
+  // changes (not on unrelated re-renders), so D-Pad steps feel GPU-smooth.
+  const swapped = state.lastBpHeroId !== g.id;
+  state.lastBpHeroId = g.id;
   hero.innerHTML = `
-    <div class="bp-hero-inner">
+    <div class="bp-hero-inner${swapped ? " bp-swap-in" : ""}">
       ${art}
       <div class="bp-hero-info">
         <h1>${escapeHtml(g.title)}</h1>
@@ -1834,6 +1867,7 @@ async function setBigPicture(on, syncNative = true) {
   if (appEl) appEl.classList.toggle("big-picture", on);
   $("bigpicture-btn").classList.toggle("active", on);
   $("bp-glyphbar").classList.toggle("hidden", !on);
+  syncBpViewSwitcher(); // show/hide + position the [LB / RB] view-switch tracker
   if (on) renderGlyphBar();
   if (syncNative) {
     try { await invoke("set_big_picture", { enabled: on }); } catch (_) { /* dev/headless */ }
@@ -1884,6 +1918,78 @@ function cycleBpView(dir) {
   const i = BP_VIEWS.indexOf(state.view);
   const next = BP_VIEWS[(Math.max(0, i) + dir + BP_VIEWS.length) % BP_VIEWS.length];
   switchView(next);
+  // Crisp transient HUD pop on the view-switcher pill bar so controller users
+  // get instant visual confirmation of which view LB/RB just landed on.
+  if (state.bigPicture) bpSwitcherHudPop(dir);
+}
+
+// ---------- Big Picture [LB / RB] view-switch tracker ----------
+// Steam-style pill bar at the top of Big Picture Mode: [LB] · Catalog ·
+// Library · Downloads · Settings · [RB] with an animated sliding active
+// highlight. Rendered once; `updateBpViewSwitcher` only moves the highlight
+// and toggles active classes so the slide transition stays GPU-composited.
+
+function renderBpViewSwitcher() {
+  const bar = $("bp-view-switcher");
+  if (!bar) return;
+  if (bar.dataset.wired === "1") { updateBpViewSwitcher(); return; }
+  bar.dataset.wired = "1";
+  bar.innerHTML = `
+    <span class="bpv-shoulder" aria-hidden="true">[LB]</span>
+    <span class="bpv-track">
+      ${BP_VIEWS_BAR.map((v) => `<button type="button" class="bpv-pill" data-bp-view="${v.key}">${escapeHtml(v.label)}</button>`).join("")}
+      <span class="bpv-highlight" aria-hidden="true"></span>
+    </span>
+    <span class="bpv-shoulder" aria-hidden="true">[RB]</span>`;
+  bar.querySelectorAll("[data-bp-view]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.bpView);
+      if (state.bigPicture) bpSwitcherHudPop(0);
+    }));
+  updateBpViewSwitcher();
+}
+
+// Moves the sliding highlight under the active view pill and refreshes the
+// active classes. Views outside the LB/RB cycle (Sources / Settings) still get
+// a highlight so couch users always know where they are.
+function updateBpViewSwitcher() {
+  const bar = $("bp-view-switcher");
+  if (!bar || bar.dataset.wired !== "1") return;
+  const pills = [...bar.querySelectorAll("[data-bp-view]")];
+  const activeIdx = Math.max(0, pills.findIndex((b) => b.dataset.bpView === state.view));
+  pills.forEach((b, i) => {
+    b.classList.toggle("active", i === activeIdx);
+    b.setAttribute("aria-pressed", i === activeIdx ? "true" : "false");
+  });
+  const track = bar.querySelector(".bpv-track");
+  const highlight = bar.querySelector(".bpv-highlight");
+  const pill = pills[activeIdx];
+  if (!track || !highlight || !pill) return;
+  // Position the highlight from live layout so it slides (CSS transition) to
+  // wherever the active pill sits, at any viewport width.
+  highlight.style.width = `${pill.offsetWidth}px`;
+  highlight.style.transform = `translateX(${pill.offsetLeft - track.clientLeft}px)`;
+}
+
+// Transient HUD pop: a quick scale/glow pulse on the whole bar when LB/RB (or
+// a click) switches views, giving couch users crisp orientation feedback.
+function bpSwitcherHudPop(dir) {
+  const bar = $("bp-view-switcher");
+  if (!bar || !state.bigPicture) return;
+  bar.classList.remove("hud-pop-left", "hud-pop-right");
+  void bar.offsetWidth; // restart the animation even on rapid repeats
+  bar.classList.add(dir < 0 ? "hud-pop-left" : "hud-pop-right");
+}
+
+// Show/hide the tracker with Big Picture Mode and keep it in sync on every
+// view change (controller cycle, sidebar clicks, palette jumps).
+function syncBpViewSwitcher() {
+  const bar = $("bp-view-switcher");
+  if (!bar) return;
+  bar.classList.toggle("hidden", !state.bigPicture);
+  // renderBpViewSwitcher is idempotent: wires the bar once, then just moves
+  // the sliding highlight to the active pill.
+  if (state.bigPicture) renderBpViewSwitcher();
 }
 
 // Keyboard/controller focus movement inside the catalog grid (2D spatial nav).
@@ -2685,6 +2791,11 @@ $("local-import-form").addEventListener("submit", async (e) => {
 $("palette-input").addEventListener("input", (e) => { paletteIndex = 0; renderPalette(e.target.value); });
 $("detail-overlay").addEventListener("click", (e) => { if (e.target.id === "detail-overlay") closeDetail(); });
 $("palette-overlay").addEventListener("click", (e) => { if (e.target.id === "palette-overlay") closePalette(); });
+// Delegated ▶ Watch Trailer / ✕ Show Cover controls: one listener for the whole
+// detail overlay, immune to panel re-renders (first click always works).
+wireTrailerControls();
+// Keep the Big Picture view-switcher highlight glued to its pill on resizes.
+window.addEventListener("resize", () => { if (state.bigPicture) updateBpViewSwitcher(); });
 
 document.addEventListener("keydown", (e) => {
   const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);

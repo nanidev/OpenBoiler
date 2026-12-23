@@ -39,6 +39,11 @@
 	<!-- Dismissible status banners (source failures, self-check notes) -->
 	<div id="banners"></div>
 
+	<!-- Big Picture [LB / RB] view-switch tracker: Steam-style pill bar with an
+		 animated sliding active highlight + transient HUD pop on LB/RB presses.
+		 Contents are rendered/updated by app.js (`renderBpViewSwitcher`). -->
+	<div id="bp-view-switcher" class="hidden" role="group" aria-label="Big Picture views"></div>
+
 	<section id="catalog-view" class="view active">
 	  <!-- Catalog filter bar: playability pills, genre select, sort, live count. -->
 	  <div id="catalog-filters" class="filter-bar">

@@ -849,6 +849,106 @@ body.big-picture { font-size: 17px; }
    overflow (which would spawn an extra scrollbar and shift the grid). */
 #catalog-view.view { overflow-x: hidden; }
 
+/* Focus-glow breathing room: the shelf grid's outer box-shadow ring (up to a
+   44px blur in Big Picture) is clipped by the scroll container's bounds. Clean
+   inner padding on every edge keeps left/right/top/bottom card glows whole,
+   and the generous bottom pad clears the fixed glyph bar. */
+#app.big-picture #catalog-grid.grid { padding: 10px 12px 92px; box-sizing: border-box; }
+
+/* Fluent Big Picture micro-animations (GPU-composited transform/opacity only,
+   ~200ms Apple-style easing). The global prefers-reduced-motion block above
+   collapses these to instant for motion-sensitive users. */
+
+/* Hero stage swap: the focused-game banner glides in when D-Pad focus lands on
+   a different game (class applied by renderBigPictureHero only on real swaps). */
+.bp-hero-inner.bp-swap-in { animation: bp-swap-in 200ms var(--ease-out); will-change: transform, opacity; }
+@keyframes bp-swap-in {
+  from { opacity: 0.55; transform: scale(0.985) translateY(6px); }
+  to   { opacity: 1;    transform: none; }
+}
+
+/* Filtered cards fade/slide in smoothly when a filter pill ([LT/RT] or click)
+   re-renders the grid, instead of snapping harshly. `backwards` fill keeps the
+   hover transform transition working after each card settles. */
+.big-picture #catalog-grid .card { animation: bp-card-in 200ms var(--ease-out) backwards; }
+@keyframes bp-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- [LB / RB] view-switch tracker (Big Picture top pill bar) ---------- */
+#bp-view-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 0 20px;
+}
+.bpv-shoulder {
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: rgba(78, 168, 222, 0.12);
+  border: 1px solid rgba(78, 168, 222, 0.45);
+  border-radius: 999px;
+  padding: 7px 14px;
+  white-space: nowrap;
+}
+.bpv-track {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(13, 17, 24, 0.92);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+/* Animated sliding active highlight: positioned/sized from live pill layout by
+   app.js `updateBpViewSwitcher`, so it glides between views on every switch. */
+.bpv-highlight {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  height: calc(100% - 12px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(78, 168, 222, 0.35), rgba(78, 168, 222, 0.2));
+  box-shadow: inset 0 0 0 1px rgba(78, 168, 222, 0.65), 0 0 18px rgba(78, 168, 222, 0.35);
+  transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+  will-change: transform;
+  pointer-events: none;
+}
+.bpv-pill {
+  all: unset;
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+  padding: 9px 20px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color 180ms var(--ease-out);
+}
+.bpv-pill:hover { color: var(--text); }
+.bpv-pill.active { color: #fff; }
+.bpv-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Crisp transient HUD pop when [LB] / [RB] (or a click) switches views: the
+   whole bar pulses with a directional nudge for instant orientation feedback. */
+#bp-view-switcher.hud-pop-left .bpv-track { animation: bpv-hud-left 220ms var(--ease-out); }
+#bp-view-switcher.hud-pop-right .bpv-track { animation: bpv-hud-right 220ms var(--ease-out); }
+@keyframes bpv-hud-left {
+  0% { transform: translateX(6px) scale(0.985); box-shadow: 0 0 0 3px rgba(78, 168, 222, 0.55), 0 8px 24px rgba(0, 0, 0, 0.4); }
+  100% { transform: none; }
+}
+@keyframes bpv-hud-right {
+  0% { transform: translateX(-6px) scale(0.985); box-shadow: 0 0 0 3px rgba(78, 168, 222, 0.55), 0 8px 24px rgba(0, 0, 0, 0.4); }
+  100% { transform: none; }
+}
+
 /* Wide 16:9 hero focus banner for the selected game. */
 #bp-hero { margin-bottom: 18px; }
 .bp-hero-inner {
@@ -1069,6 +1169,40 @@ body.big-picture .view {
 }
 .trailer-show-cover:hover { background: var(--accent); border-color: var(--accent); }
 .media-stage-fallback { margin: 4px 0 10px; }
+
+/* Instant trailer loading feedback: sleek centered spinner + "Loading trailer…"
+   overlay on the 16:9 stage while the <iframe>/<video> loads. Fades out cleanly
+   on `load` / `loadeddata`; a JS safety timeout removes it if neither fires, so
+   the spinner can never get stuck. */
+.trailer-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(5, 8, 12, 0.72);
+  backdrop-filter: blur(3px);
+  color: #fff;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  opacity: 1;
+  transition: opacity 260ms var(--ease-out);
+  pointer-events: none; /* never swallow clicks meant for the player beneath */
+}
+.trailer-loading.done { opacity: 0; }
+.trailer-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: var(--accent);
+  animation: trailer-spin 0.8s linear infinite;
+  will-change: transform; /* GPU-composited rotation */
+}
+@keyframes trailer-spin { to { transform: rotate(360deg); } }
 
 /* Keyboard arrow navigation: cards/rows take real DOM focus with a roving
    tabindex, so the focus ring must be visible on grid items too. */
