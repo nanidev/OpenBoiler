@@ -146,5 +146,9 @@ export async function toggleFavoriteGame(gameId) {
     if (actions.refreshInstalled) await actions.refreshInstalled();
     if (actions.renderAll) actions.renderAll();
     toast(meta.favorite ? `Removed ${gameId} from favorites` : `Added ${gameId} to favorites`, "success");
-  } catch (_) { /* backend unavailable (plain browser dev) */ }
+  } catch (e) {
+    // Surface the failure instead of silently dropping the toggle (also covers
+    // plain-browser dev where no Tauri bridge exists).
+    toast(`Favorite failed for ${gameId}: ${e}`, "error");
+  }
 }

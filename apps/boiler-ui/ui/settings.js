@@ -103,7 +103,12 @@ export async function renderTorrentSettings() {
     $("torrent-clients-note").textContent = clients.length
       ? "Detected clients: " + clients.join(", ")
       : "No BitTorrent client detected (aria2c / transmission-remote / rqbit); installs fall back to HTTPS mirrors. Install one of these and restart OpenBoiler to enable torrent transport.";
-  } catch (_) { /* torrent feature unavailable */ }
+  } catch (e) {
+    // Never fail silently: surface why the torrent panel could not load so a
+    // backend error is distinguishable from "feature unavailable".
+    const note = $("torrent-clients-note");
+    if (note) note.textContent = `BitTorrent settings unavailable: ${e}. Installs fall back to HTTPS mirrors.`;
+  }
 }
 
 export function applyAppearance() {
