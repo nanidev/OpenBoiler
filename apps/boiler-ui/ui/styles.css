@@ -9,6 +9,8 @@
   --green: #2ec48e;
   --red: #e5534b;
   --amber: #d9a03f;
+  /* Surface alias used by the Steam-style footer activity bar. */
+  --surface: var(--panel);
 }
 * { box-sizing: border-box; }
 /* Dynamic viewport shell: the window (not the page) owns scrolling. The body
@@ -1544,5 +1546,59 @@ body.big-picture .view {
   color: var(--accent);
 }
 .digest-copy:hover { background: rgba(78, 168, 222, 0.3); }
+
+/* ---------- Steam-style persistent bottom activity & download bar ---------- */
+.steam-footer {
+  flex-shrink: 0;
+  height: 30px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+}
+.steam-footer:hover { background: var(--panel-2); }
+.steam-footer:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+/* Translucent progress backdrop that animates its width with live transfer %. */
+.steam-footer-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background: rgba(47, 129, 247, 0.28);
+  transition: width 0.35s var(--ease-out), background 0.35s var(--ease-out);
+  pointer-events: none;
+}
+.steam-footer.is-active .steam-footer-fill { background: rgba(47, 129, 247, 0.4); }
+.steam-footer-inner {
+  position: relative; /* above the fill backdrop */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+.steam-footer-icon { color: var(--muted); line-height: 1; }
+.steam-footer.is-active .steam-footer-icon { color: #58a6ff; }
+.steam-footer-status {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.steam-footer.is-active .steam-footer-status { color: #58a6ff; }
+.steam-footer-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.steam-footer-pct { font-weight: 600; color: var(--text); white-space: nowrap; }
+
+/* Big Picture Mode owns the full viewport: hide the desktop footer bar. */
+#app.big-picture .steam-footer { display: none; }
 
 #runner-guide .row { background: var(--panel-2); border: 1px solid var(--border); box-shadow: none; margin-bottom: 6px; padding: 8px 12px; }

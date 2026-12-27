@@ -3,18 +3,14 @@
 // controller focus movement and the keyboard arrow-navigation roving tabindex.
 // Split out of app.js; shared state/primitives still come from core.js.
 import {
-  state, $, escapeHtml, uiScrollBehavior, resolveCoverImage, fallbackCoverSvg,
+  state, actions, $, escapeHtml, uiScrollBehavior, resolveCoverImage,
+  fallbackCoverSvg, isInstalled, isInLibrary,
 } from "./core.js";
 import { metaFor, formatPlaytimeShort, toggleFavoriteGame } from "./collections.js";
 import { resolveTrailer } from "./trailer.js";
-import {
-  isInstalled, isInLibrary, renderCatalog, switchView, catalogPillCounts,
-  // Batched-catalog state (live bindings): the focus ring prefetches the next
-  // batch near the bottom of the rendered list.
-  catalogBatchGames, catalogBatchIndex, scheduleCatalogBatches, catalogRenderToken,
-} from "./app.js";
-import { launchInstalledGame } from "./library_ui.js";
-import { openDetail } from "./detail_ui.js";
+// No imports from ./app.js / ./library_ui.js / ./detail_ui.js: catalog batch
+// state, pill counts and cross-view actions are reached through core.js so the
+// ES-module graph stays a strict DAG (zero circular imports).
 
 const { invoke } = window.__TAURI__.core;
 
@@ -47,7 +43,7 @@ export function applyBpFilter(key) {
   state.filters.favoritesOnly = key === "favorites";
   state.catalogFilter.playability = key === "favorites" ? "all" : key;
   state.bpFocusIndex = 0;
-  renderCatalog();
+  actions.renderCatalog();
 }
 
 // [LT / RT] trigger cycling through the ribbon pills (wraps around).
@@ -66,7 +62,7 @@ export function renderBpFilterRibbon() {
     ribbon.innerHTML = "";
     return;
   }
-  const counts = catalogPillCounts();
+  const counts = actions.catalogPillCounts();
   const activeKey = bpFilterKey();
   ribbon.innerHTML = BP_FILTERS.map((f, i) => {
     const count = f.key === "all" ? counts.all : counts[f.key] ?? 0;
@@ -107,7 +103,9 @@ export const BP_VIEWS_BAR = [
 export const BP_VIEWS = BP_VIEWS_BAR.map((v) => v.key);
 
 export function bpFocusedGame() {
-  return catalogBatchGames[state.bpFocusIndex] || null;
+  // Live batched-catalog list: app.js keeps `state.catalogBatch` in sync with
+  // every renderCatalog()/batch append.
+  return (state.catalogBatch && state.catalogBatch.games[state.bpFocusIndex]) || null;
 }
 
 // High-contrast focus ring on the active card + hero banner refresh. Called
@@ -136,8 +134,9 @@ export function applyBigPictureFocus() {
     }
     // Nearing the bottom of the rendered list: pull the next batch in early so
     // controller navigation never hits an unrendered gap.
-    if (catalogBatchIndex < catalogBatchGames.length && state.bpFocusIndex >= cards.length - 4) {
-      scheduleCatalogBatches(catalogRenderToken);
+    const batch = state.catalogBatch;
+    if (batch && batch.index < batch.games.length && state.bpFocusIndex >= cards.length - 4) {
+      actions.scheduleCatalogBatches(batch.token);
     }
   }
   renderBpFilterRibbon();
@@ -285,7 +284,7 @@ export async function setBigPicture(on, syncNative = true) {
   if (!on) state.bpRibbonFocus = false;
   // Re-render so the catalog switches between the forced Big Picture shelf grid
   // and the user's preserved desktop grid/list preference (see effectiveMode).
-  if (state.view !== "catalog") switchView("catalog"); else renderCatalog();
+  if (state.view !== "catalog") actions.switchView("catalog"); else actions.renderCatalog();
 }
 
 export function toggleBigPicture() { setBigPicture(!state.bigPicture); }
@@ -311,9 +310,9 @@ export async function runBpAction(action) {
   switch (action) {
     case "resume": break; // dismissing the overlay is the resume
     case "exit-big-picture": await setBigPicture(false); break;
-    case "view-catalog": switchView("catalog"); break;
-    case "view-library": switchView("library"); break;
-    case "view-downloads": switchView("downloads"); break;
+    case "view-catalog": actions.switchView("catalog"); break;
+    case "view-library": actions.switchView("library"); break;
+    case "view-downloads": actions.switchView("downloads"); break;
     case "quit":
       try { await invoke("quit_app"); } catch (_) { /* dev/headless */ }
       break;
@@ -325,7 +324,7 @@ export async function runBpAction(action) {
 export function cycleBpView(dir) {
   const i = BP_VIEWS.indexOf(state.view);
   const next = BP_VIEWS[(Math.max(0, i) + dir + BP_VIEWS.length) % BP_VIEWS.length];
-  switchView(next);
+  actions.switchView(next);
   // Land gamepad/keyboard focus on the first interactive card/control of the
   // newly selected view so D-Pad / arrow input moves visibly right away.
   focusBpViewStart();
@@ -462,7 +461,8 @@ export function moveBpFocus(dx, dy) {
     cols++;
   }
   let next = state.bpFocusIndex + dx + dy * cols;
-  next = Math.max(0, Math.min(next, catalogBatchGames.length - 1));
+  const batchLen = (state.catalogBatch && state.catalogBatch.games.length) || cards.length;
+  next = Math.max(0, Math.min(next, batchLen - 1));
   // Landing back on the top row (index < columns): scroll the main container
   // cleanly to the very top so the Big Picture hero banner / filter ribbon comes
   // fully back into view instead of stopping short. Also fires when Up is
@@ -506,17 +506,17 @@ export function scrollCatalogToTop() {
 export function activateBpFocus() {
   const g = bpFocusedGame();
   if (!g) return;
-  if (isInstalled(g.id)) { launchInstalledGame(g.id); return; }
-  if (isInLibrary(g.id)) { launchInstalledGame(g.id); return; }
+  if (isInstalled(g.id)) { actions.launchInstalledGame(g.id); return; }
+  if (isInLibrary(g.id)) { actions.launchInstalledGame(g.id); return; }
   const btn = $("catalog-grid").querySelector(`[data-game="${CSS.escape(g.id)}"] [data-install], [data-game="${CSS.escape(g.id)}"] [data-adopt]`);
   if (btn) { btn.click(); return; }
-  openDetail(g.id);
+  actions.openDetail(g.id);
 }
 
 // Y / triangle: details for the focused game.
 export function detailsBpFocus() {
   const g = bpFocusedGame();
-  if (g) openDetail(g.id);
+  if (g) actions.openDetail(g.id);
 }
 
 // ---------- keyboard arrow navigation & roving tabindex ----------
@@ -606,7 +606,7 @@ export function kbActivate() {
   if (!el) return;
   const id = el.dataset.game || el.dataset.librow;
   if (!id) return;
-  if (state.view === "catalog") { openDetail(id); return; }
+  if (state.view === "catalog") { actions.openDetail(id); return; }
   const launchBtn = el.querySelector("[data-launch]");
   if (launchBtn) launchBtn.click();
 }

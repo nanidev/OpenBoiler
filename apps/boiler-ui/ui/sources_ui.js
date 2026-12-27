@@ -3,10 +3,38 @@
 // workflow, the feed authoring wizard, one-command release bundle builder, and
 // "Verify & Test Feed" dry-run. Pure DOM/IPC adapters; all verification
 // logic lives in boiler-core behind the Tauri commands.
-import { state, $, toast } from "./core.js";
-import { renderSources, switchView } from "./app.js";
+import { state, actions, $, escapeHtml, toast, isBundledSeedSource, isDemoSource } from "./core.js";
 
 const { invoke } = window.__TAURI__.core;
+
+// ---------- Sources list rendering (moved out of app.js to keep the module DAG acyclic) ----------
+
+export function renderSources() {
+  $("sources-list").innerHTML = state.sources.map((s) => `
+    <div class="row">
+      <div class="grow">
+        <h3>${escapeHtml(s.name)} ${s.enabled ? '<span class="pill green">enabled</span>' : '<span class="pill amber">disabled</span>'} ${s.is_default ? '<span class="pill">default</span>' : ""} ${isBundledSeedSource(s.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — no network required">bundled seed</span>' : isDemoSource(s.manifest_url) ? '<span class="pill amber" title="Placeholder URL — demo/fixture data only">demo</span>' : ""}</h3>
+        <div class="meta">${escapeHtml(s.source_id)} · ${escapeHtml(s.manifest_url)}</div>
+        ${(s.extra_pubkey_ed25519 || []).length ? `<div class="meta">extra trusted keys: ${s.extra_pubkey_ed25519.length}</div>` : ""}
+        ${s.license ? `<div class="meta">license: ${escapeHtml(s.license)}${s.redistribution ? ` · redistribution: ${escapeHtml(s.redistribution)}` : ""}</div>` : ""}
+      </div>
+      <button class="btn secondary" data-toggle-source="${escapeHtml(s.source_id)}" data-enable="${!s.enabled}">${s.enabled ? "Disable" : "Enable"}</button>
+      ${s.is_default ? "" : `<button class="btn danger" data-delete-source="${escapeHtml(s.source_id)}">Delete</button>`}
+    </div>`).join("");
+
+  $("sources-list").querySelectorAll("[data-toggle-source]").forEach((b) => b.addEventListener("click", async () => {
+    try { state.sources = await invoke("set_source_enabled", { sourceId: b.dataset.toggleSource, enabled: b.dataset.enable === "true" }); renderSources(); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+  $("sources-list").querySelectorAll("[data-delete-source]").forEach((b) => b.addEventListener("click", async () => {
+    try { state.sources = await invoke("delete_source", { sourceId: b.dataset.deleteSource }); renderSources(); toast(`Deleted ${b.dataset.deleteSource}`, "success"); }
+    catch (e) { toast(String(e), "error"); }
+  }));
+}
+
+// app.js's renderAll() re-renders the Sources view through this hook instead of
+// importing this module directly.
+actions.renderSources = renderSources;
 
 $("source-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -112,7 +140,7 @@ $("import-form").addEventListener("submit", async (e) => {
   try {
     const snap = await invoke("import_catalog_file", { path: $("import-path").value.trim(), pubkeyB64: pubkey || null });
     state.snapshots.push(snap);
-    switchView("catalog");
+    actions.switchView("catalog");
     toast(snap.source.games.length + (snap.source.games.length === 1 ? " game" : " games") + (snap.games[0]?.signature_verified ? " imported & verified" : " imported as UNVERIFIED demo data"), snap.games[0]?.signature_verified ? "success" : "error");
   } catch (err) { toast(String(err), "error"); }
 });

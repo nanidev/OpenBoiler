@@ -37,6 +37,12 @@ export const state = {
   lastBpHeroId: null,     // game id currently shown in the Big Picture hero (drives swap animation)
   gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
   gameRunning: false,     // a launched game process is alive; pauses controller input (gamepad.js)
+  updatesAvailable: {},   // gameId -> latest AvailableUpdate row from `check_updates` (live update badges)
+  // Live batched-catalog state ({ games, index, token }): app.js keeps it in
+  // sync on every renderCatalog()/batch append; bigpicture.js's focus ring reads
+  // it to prefetch the next batch. Shared via core.js so neither module imports
+  // the other (strict DAG).
+  catalogBatch: { games: [], index: 0, token: 0 },
 };
 
 // gamepad.js and other modules read this via `window.state`: ES module
@@ -45,13 +51,137 @@ export const state = {
 window.state = state;
 
 // Late-bound app actions: app.js registers its orchestrator functions here at
-// startup so leaf modules (collections, settings) can trigger full refreshes
-// without circular imports.
+// module init so leaf modules (collections, settings, downloads, library,
+// detail, big picture, sources) can trigger cross-view work without importing
+// ./app.js. This keeps the ES-module graph a strict DAG — no circular imports,
+// so Chromium/WebView2 can never hit a TDZ "Cannot access '...' before
+// initialization" ReferenceError while evaluating the startup module chain.
 export const actions = {
-  refreshInstalled: null, // () => Promise<void> — reload installed/library/rows state
-  renderAll: null,        // () => void — re-render the active view
-  closeDetail: null,      // () => void — close the Game Detail / drawer overlay
+  refreshInstalled: null,    // () => Promise<void> — reload installed/library/rows state
+  renderAll: null,           // () => void — re-render the active view
+  renderCatalog: null,       // () => void — re-render the Catalog grid + pills
+  renderLibrary: null,       // () => void — re-render the Library list
+  renderDownloads: null,     // () => void — re-render the Downloads / Transfers view
+  renderSources: null,       // () => void — re-render the Sources list
+  startInstall: null,        // (gameId) => Promise<void> — queue/verify an install
+  openDetail: null,          // (gameId) => void — open the Game Detail sheet
+  closeDetail: null,         // () => void — close the Game Detail / drawer overlay
+  openConfigure: null,       // (gameId) => void — open the Configure drawer
+  switchView: null,          // (view) => void — switch the active top-level view
+  toggleMode: null,          // () => void — shelf <-> dense list toggle
+  refreshCatalogs: null,     // () => Promise<void> — refresh every catalog source
+  syncAvailableUpdates: null, // (updates) => void — store check_updates results for badges
+  catalogPillCounts: null,   // () => counts — live playability pill counts
+  scheduleCatalogBatches: null, // (token) => void — pull the next catalog card batch
+  launchInstalledGame: null, // (gameId) => Promise<void> — launch + first-launch firewall tip
+  filteredGames: null,       // () => games[] — query/genre/sort-filtered catalog list
+  clearLibDiskCache: null,   // () => void — drop cached per-game disk sizes (library_ui.js)
 };
+
+// ---------- pure shared state helpers ----------
+// These read `state` only and are imported by every view module. They live in
+// core.js (never app.js) so no view module ever imports the orchestrator:
+// the dependency graph stays acyclic and first paint can never be blocked by
+// a circular-import initialization error.
+
+export function allGames() {
+  return state.snapshots.flatMap((snap) =>
+    snap.games.map((g) => ({ ...g, source_id: g.source_id ?? snap.source.source_id }))
+  );
+}
+
+export function hostTargetKey() {
+  return state.snapshots[0]?.host_target || "";
+}
+
+// The artifact the in-app Install button would fetch for this game: the native
+// host target, or a detected runner fallback (Wine/Proton on Linux, WSL2 on
+// Windows) when the native target is missing/unverified.
+export function effectiveTarget(g) {
+  const host = hostTargetKey();
+  const native = (g.targets || {})[host] || null;
+  if (native && g.availability_status === "verified" && native.blake3) {
+    return { key: host, artifact: native, viaRunner: false };
+  }
+  if (g.fallback_target && g.fallback_url) {
+    const fb = (g.targets || {})[g.fallback_target] || null;
+    return { key: g.fallback_target, artifact: fb, viaRunner: true };
+  }
+  return null;
+}
+
+// True when no digest-verified in-app install exists: the card must offer an
+// external "Get Installer" link instead of ever enqueueing a download that
+// would fail with `BLAKE3 digest mismatch: expected , got ...`.
+export function isExternalOnly(g) {
+  return effectiveTarget(g) === null;
+}
+
+// Official download URL for the external-installer flow (native target first,
+// then any declared target, so the button always has a real https link).
+export function externalUrlFor(g) {
+  const host = hostTargetKey();
+  const native = (g.targets || {})[host];
+  if (native && /^https:\/\//i.test(native.url)) return native.url;
+  for (const t of Object.values(g.targets || {})) {
+    if (t && /^https:\/\//i.test(t.url)) return t.url;
+  }
+  return null;
+}
+
+export function isInstalled(gameId) {
+  return state.installed.some((r) => r.game_id === gameId);
+}
+
+// True when the game was adopted/imported into the local Library (launchable
+// even without a digest-verified in-app install).
+export function isInLibrary(gameId) {
+  return state.rows.some((r) => r.game_id === gameId);
+}
+
+// First non-duplicate external installation detected for a catalog game id
+// (from detect_external_installs: standard OS install locations sweep).
+export function detectedInstallFor(gameId) {
+  return state.externalInstalls.find((i) => i.game_id === gameId && !i.duplicate) || null;
+}
+
+// Bundled offline seed catalog: real FOSS games with provenance, no remote signature yet.
+export function isBundledSeedSource(sourceId) {
+  return sourceId === "bundled-oss";
+}
+
+// Placeholder/demo sources (example.org URLs) are labeled, never silently trusted.
+export function isDemoSource(url) {
+  return /example\.(org|com|net)/i.test(String(url || ""));
+}
+
+// Primary card action: digest-verified in-app Install, or an external
+// "Get Installer" link for unverified/empty-digest targets (never enqueue a
+// download that would trip `BLAKE3 digest mismatch: expected , got ...`).
+export function primaryInstallButton(g) {
+  if (isInstalled(g.id)) return '<span class="pill green">&#x2713; installed</span>';
+  // Adopted external installs are launchable from the Library view.
+  if (isInLibrary(g.id)) return '<span class="pill green">&#x2713; in library</span>';
+  const eff = effectiveTarget(g);
+  if (!eff) {
+    const url = externalUrlFor(g);
+    const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
+    // Externally installed game detected on this host: offer one-click adoption.
+    const detected = detectedInstallFor(g.id);
+    const adoptBtn = detected
+      ? `<button class="btn" data-adopt="${escapeHtml(detected.exec_path)}" title="Found at ${escapeHtml(detected.exec_path)} — adopt into the Library and play">&#9654; Play (Detected)</button>`
+      : "";
+    const getLink = url
+      ? `<a class="btn secondary ext-link" href="${escapeHtml(url)}"${note}>Get Installer &#8599;</a>`
+      : "";
+    if (adoptBtn || getLink) return adoptBtn + getLink;
+    return '<button class="btn" disabled title="No download link available">Install</button>';
+  }
+  const via = eff.viaRunner && g.fallback_playability
+    ? ` title="${escapeHtml(g.fallback_playability)}: ${escapeHtml(eff.key)} build installed and launched through the detected runner"`
+    : "";
+  return `<button class="btn" data-install="${escapeHtml(g.id)}"${via}>Install</button>`;
+}
 
 export const $ = (id) => document.getElementById(id);
 

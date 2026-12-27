@@ -3,7 +3,6 @@
 // Setup Guide, CSP-accurate self-check, and redacted diagnostics export.
 
 import { state, $, escapeHtml, formatBytes, toast, showOverlay, actions } from "./core.js";
-import { switchView } from "./app.js";
 
 const { invoke } = window.__TAURI__.core;
 
@@ -364,7 +363,7 @@ $("test-local-feed-btn").addEventListener("click", async () => {
   }
 });
 
-$("goto-sources-btn").addEventListener("click", () => switchView("sources"));
+$("goto-sources-btn").addEventListener("click", () => actions.switchView("sources"));
 
 // Controllers tab: glyph style, deadzone slider and couch chord toggle.
 $("set-deadzone").addEventListener("input", () => {

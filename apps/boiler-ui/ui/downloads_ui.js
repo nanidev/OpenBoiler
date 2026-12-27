@@ -2,10 +2,10 @@
 // flow and the queue poll loop. Split out of app.js so the orchestrator stays
 // focused; catalog/library state still flows through core.js `state`.
 import {
-  state, $, escapeHtml, formatBytes, formatSpeed, jobIsDownloading,
+  state, actions, $, escapeHtml, formatBytes, formatSpeed, jobIsDownloading,
   formatEta, toast, pushBanner,
+  allGames, isInstalled, effectiveTarget, externalUrlFor,
 } from "./core.js";
-import { allGames, isInstalled, effectiveTarget, externalUrlFor, refreshInstalled, renderAll } from "./app.js";
 
 const { invoke } = window.__TAURI__.core;
 
@@ -198,6 +198,75 @@ export function updateQueueBadge() {
     $("queue-pill-count").textContent = String(active);
     pill.classList.toggle("hidden", active === 0);
   }
+  updateSteamFooterBar();
+}
+
+// ---------- persistent Steam-style bottom activity & download bar ----------
+
+// Always-visible transfer telemetry strip at the bottom of <main> (mirrors the
+// Steam client's download bar): live phase + per-job bytes/speed/ETA while a
+// transfer runs, a paused summary when suspended, and an idle "manage
+// downloads" state otherwise. Clicking / pressing Enter on it opens Downloads.
+export function updateSteamFooterBar() {
+  const bar = $("steam-footer-bar");
+  if (!bar) return;
+  const fill = $("steam-footer-fill");
+  const statusEl = $("steam-footer-status");
+  const detailEl = $("steam-footer-detail");
+  const pctEl = $("steam-footer-pct");
+
+  const activeJobs = state.jobs.filter((j) => j.state === "active" || j.state === "queued");
+  const pausedCount = state.jobs.filter((j) => j.state === "paused").length;
+  const doneCount = state.jobs.filter((j) => j.state === "done").length;
+
+  const setFill = (pct) => { if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`; };
+
+  if (activeJobs.length > 0) {
+    // Lead job: prefer an actively downloading one, else the newest active/queued.
+    const live = state.queue.get(activeJobs[0].game_id);
+    const job = live && ["verifying", "extracting"].includes(live.phase)
+      ? { ...activeJobs[0], _phase: live.phase }
+      : activeJobs.find((j) => j.state === "active") || activeJobs[0];
+    const prog = state.queue.get(job.game_id);
+    const total = (prog && prog.bytesTotal) || job.total_bytes || 0;
+    const done = (prog && prog.bytesDone != null ? prog.bytesDone : job.done_bytes) || 0;
+    const pct = total > 0 ? Math.min(100, (done / total) * 100) : 0;
+    const phase = job._phase
+      ? (job._phase === "verifying" ? "VERIFYING" : "EXTRACTING")
+      : "DOWNLOADING";
+    const speed = jobIsDownloading(job) && !job._phase ? formatSpeed(job.bytes_per_sec) : "";
+    const eta = jobIsDownloading(job) && !job._phase ? formatEta(jobEtaSeconds(job)) : "";
+    bar.classList.add("is-active");
+    if (statusEl) statusEl.textContent = `${phase} ${activeJobs.indexOf(job) + 1} OF ${activeJobs.length}`;
+    if (detailEl) {
+      detailEl.textContent = [
+        job.game_id,
+        total > 0 ? `${formatBytes(done)}/${formatBytes(total)}` : formatBytes(done),
+        speed, eta ? `ETA ${eta}` : "",
+      ].filter(Boolean).join(" · ");
+    }
+    if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
+    setFill(pct);
+    return;
+  }
+
+  bar.classList.remove("is-active");
+  if (pausedCount > 0) {
+    if (statusEl) statusEl.textContent = "DOWNLOADS PAUSED";
+    if (detailEl) detailEl.textContent = `${pausedCount} paused transfer${pausedCount === 1 ? "" : "s"} — click to resume`;
+    if (pctEl) pctEl.textContent = "";
+    setFill(0);
+    return;
+  }
+
+  if (statusEl) statusEl.textContent = "MANAGE DOWNLOADS";
+  if (detailEl) {
+    detailEl.textContent = doneCount > 0
+      ? `All downloads complete (${doneCount} finished)`
+      : "No active transfers";
+  }
+  if (pctEl) pctEl.textContent = "";
+  setFill(0);
 }
 
 let queuePollTimer = null;
@@ -225,7 +294,7 @@ export function syncDrawerWithJobs() {
 // there is live work (active/queued jobs or an in-flight cancel). Called after
 // every queue mutation so UI updates never require a manual Refresh.
 export function refreshQueueUi() {
-  updateQueueBadge();
+  updateQueueBadge(); // also refreshes the Steam footer bar
   if (state.view === "downloads") renderDownloads();
   const hasActive = state.jobs.some((j) => j.state === "active" || j.state === "queued") || state.cancelling.size > 0;
   if (hasActive && !queuePollTimer) {
@@ -286,9 +355,9 @@ export async function startInstall(gameId) {
     await invoke("install_game", { sourceId: g.source_id, gameId, target: eff.viaRunner ? eff.key : null });
     toast(`${gameId} installed and verified`, "success");
     setTimeout(() => { state.queue.delete(gameId); renderQueue(); }, 1500);
-    await refreshInstalled();
+    await actions.refreshInstalled();
     refreshQueue();
-    renderAll();
+    actions.renderAll();
   } catch (e) {
     // The backend prefixes user Cancel/Pause aborts so they never surface as a
     // red install-failure toast; the Downloads row/drawer reflect the real state.
@@ -321,6 +390,7 @@ export function renderQueue() {
         <div class="progress-track"><div class="progress-fill${phaseLabel ? " indeterminate" : ""}" style="width:${phaseLabel ? 100 : (pct ?? 4)}%"></div></div>
       </div>`;
   }).join("");
+  updateSteamFooterBar(); // drawer + footer bar always show identical telemetry
 }
 
 // ---------- queue controls wiring (split out with the Downloads surface) ----------

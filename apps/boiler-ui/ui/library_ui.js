@@ -2,14 +2,13 @@
 // fill, "⋯ More" popovers, verify/repair and per-game save backup/restore.
 // Split out of app.js; shared state/primitives still come from core.js.
 import {
-  state, $, escapeHtml, formatBytes, pushBanner, toast,
-  resolveCoverImage, fallbackCoverSvg,
+  state, actions, $, escapeHtml, formatBytes, pushBanner, toast,
+  resolveCoverImage, fallbackCoverSvg, allGames, effectiveTarget,
 } from "./core.js";
-import { metaFor, formatPlaytimeShort, formatLastPlayed } from "./collections.js";
+import { metaFor, formatPlaytimeShort, formatLastPlayed, inCollection } from "./collections.js";
 import { trailerBadge } from "./trailer.js";
-import { allGames, effectiveTarget, refreshInstalled, renderAll, passesFilters, renderTagFilterOptions, switchView } from "./app.js";
-import { closeDetail, openConfigure } from "./detail_ui.js";
-import { startInstall } from "./downloads_ui.js";
+// One-way edge only (bigpicture.js never imports this module): the ES-module
+// graph stays a strict DAG — cross-view work goes through core.js `actions`.
 import { applyRovingTabindex } from "./bigpicture.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -59,6 +58,44 @@ export function libraryActions(gameId, moreItems) {
 const libDiskCache = new Map(); // gameId -> total bytes (game dir + prefix + shader cache)
 let libDiskToken = 0;           // guards against out-of-order async disk reports
 
+// Install/uninstall changes the disk footprint, so app.js's refreshInstalled()
+// drops every cached size through this hook (registered on the actions object).
+export function clearLibDiskCache() { libDiskCache.clear(); }
+actions.clearLibDiskCache = clearLibDiskCache;
+
+// ---------- Library filters (moved out of app.js to keep the module DAG acyclic) ----------
+
+export function passesFilters(gameId) {
+  const meta = metaFor(gameId);
+  const f = state.filters;
+  if (meta.hidden && !f.showHidden) return false;
+  if (f.favoritesOnly && !meta.favorite) return false;
+  if (f.tag && !meta.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
+  if (f.collection && !inCollection(gameId, f.collection)) return false;
+  return true;
+}
+
+export function renderTagFilterOptions() {
+  const sel = $("lib-tag-filter");
+  if (!sel) return;
+  const tags = [...new Set(state.rows.flatMap((r) => r.meta.tags || []))].sort();
+  const current = sel.value;
+  sel.innerHTML = '<option value="">All tags</option>' +
+    tags.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+  if (tags.includes(current)) sel.value = current;
+}
+
+// ---------- live "Update Available" badges ----------
+
+// Stores the latest `check_updates` rows (gameId -> update) so Library rows and
+// detail sheets can render one-click ⬆ Update badges. app.js calls this both
+// for the manual "Check All for Updates" sweep and the launch auto-check.
+export function syncAvailableUpdates(updates) {
+  for (const u of updates || []) {
+    if (u && u.game_id) state.updatesAvailable[u.game_id] = u;
+  }
+}
+
 export function renderLibrarySummary(installedVisible, localRows) {
   const bar = $("library-summary");
   if (!bar) return;
@@ -106,6 +143,14 @@ export function renderLibrary() {
       const meta = metaFor(r.game_id);
       // Trailer / controller badges mirror the catalog entry when it exists.
       const catGame = allGames().find((x) => x.id === r.game_id);
+      // Live "Update Available" badge + one-click reinstall of the newest build.
+      const upd = state.updatesAvailable[r.game_id];
+      const updatePill = upd && upd.latest_version
+        ? `<span class="pill" style="background:rgba(47,129,247,0.18);color:#58a6ff;border-color:rgba(47,129,247,0.45)" title="v${escapeHtml(upd.installed_version || r.version)} → v${escapeHtml(upd.latest_version)} available">&#x2B06; Update v${escapeHtml(upd.latest_version)}</span>`
+        : "";
+      const updateBtn = upd && upd.latest_version
+        ? `<button class="btn" data-update-game="${escapeHtml(r.game_id)}" title="Download and verify v${escapeHtml(upd.latest_version)}">&#x2B06; Update</button>`
+        : "";
       const coverSrc = resolveCoverImage(catGame || { id: r.game_id, title: r.game_id });
       const playBits = [];
       if (meta.play_seconds > 0) playBits.push(formatPlaytimeShort(meta.play_seconds));
@@ -117,7 +162,7 @@ export function renderLibrary() {
     <div class="row" data-librow="${escapeHtml(r.game_id)}" tabindex="-1">
       <div class="lib-thumb">${fallbackCoverSvg(catGame || { id: r.game_id, title: r.game_id })}${coverSrc ? `<img src="${coverSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}</div>
       <div class="grow">
-        <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span></h3>
+        <h3>${escapeHtml(r.game_id)} ${meta.favorite ? "&#9733;" : ""} <span class="pill green">v${escapeHtml(r.version)}</span> ${updatePill}</h3>
         <div class="lib-badges">
           ${health.healthy ? '<span class="pill green">&#x2713; integrity OK</span>' : '<span class="pill red">&#x26a0; repair needed</span>'}
           ${catGame && catGame.controller_support === "full" ? '<span class="pill green" title="Full controller support declared">&#x1F3AE; controller</span>' : ""}
@@ -126,6 +171,7 @@ export function renderLibrary() {
         <div class="meta">${playBits.length ? playBits.join(" · ") : "Not played yet"} · source: ${escapeHtml(r.source_id)} · disk: <span data-disk="${escapeHtml(r.game_id)}">measuring…</span></div>
         ${(health.issues || []).length ? `<div class="meta" style="color:var(--warn,#e0a030)">${health.issues.map(escapeHtml).join("<br/>")}</div>` : ""}
       </div>
+      ${updateBtn}
       ${libraryActions(r.game_id, [
         ["verify", "&#x2713; Verify"],
         ["dryrun", "Dry run"],
@@ -174,8 +220,11 @@ export function renderLibrary() {
     } catch (e) { toast(String(e), "error"); }
   }));
   list.querySelectorAll("[data-launch]").forEach((b) => b.addEventListener("click", () => launchInstalledGame(b.dataset.launch)));
+  // One-click update: re-download + verify the newest catalog build over the
+  // installed one (startInstall guards digest-verified targets only).
+  list.querySelectorAll("[data-update-game]").forEach((b) => b.addEventListener("click", () => actions.startInstall(b.dataset.updateGame)));
   list.querySelectorAll("[data-uninstall]").forEach((b) => b.addEventListener("click", async () => {
-    try { await invoke("uninstall_game", { gameId: b.dataset.uninstall }); toast(`Uninstalled ${b.dataset.uninstall}`, "success"); await refreshInstalled(); renderAll(); }
+    try { await invoke("uninstall_game", { gameId: b.dataset.uninstall }); toast(`Uninstalled ${b.dataset.uninstall}`, "success"); await actions.refreshInstalled(); actions.renderAll(); }
     catch (e) { toast(String(e), "error"); }
   }));
   list.querySelectorAll("[data-dryrun]").forEach((b) => b.addEventListener("click", async () => {
@@ -187,15 +236,15 @@ export function renderLibrary() {
   }));
   list.querySelectorAll("[data-fav]").forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.fav;
-    try { await invoke("set_favorite", { gameId: id, favorite: !metaFor(id).favorite }); await refreshInstalled(); renderAll(); }
+    try {      await invoke("set_favorite", { gameId: id, favorite: !metaFor(id).favorite }); await actions.refreshInstalled(); actions.renderAll(); }
     catch (e) { toast(String(e), "error"); }
   }));
   list.querySelectorAll("[data-hide]").forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.hide;
-    try { await invoke("set_hidden", { gameId: id, hidden: !metaFor(id).hidden }); await refreshInstalled(); renderAll(); }
+    try {      await invoke("set_hidden", { gameId: id, hidden: !metaFor(id).hidden }); await actions.refreshInstalled(); actions.renderAll(); }
     catch (e) { toast(String(e), "error"); }
   }));
-  list.querySelectorAll("[data-configure]").forEach((b) => b.addEventListener("click", () => openConfigure(b.dataset.configure)));
+  list.querySelectorAll("[data-configure]").forEach((b) => b.addEventListener("click", () => actions.openConfigure(b.dataset.configure)));
   list.querySelectorAll("[data-desktop]").forEach((b) => b.addEventListener("click", async () => {
     try {
       const info = await invoke("generate_desktop_entry", { gameId: b.dataset.desktop, destDir: null });
@@ -215,7 +264,7 @@ export function renderLibrary() {
     } catch (e) { toast(String(e), "error"); }
   }));
   list.querySelectorAll("[data-remove-local]").forEach((b) => b.addEventListener("click", async () => {
-    try { await invoke("remove_local_game", { gameId: b.dataset.removeLocal }); await refreshInstalled(); renderAll(); toast("Local entry removed", "success"); }
+    try { await invoke("remove_local_game", { gameId: b.dataset.removeLocal }); await actions.refreshInstalled(); actions.renderAll(); toast("Local entry removed", "success"); }
     catch (e) { toast(String(e), "error"); }
   }));
   applyRovingTabindex(); // one tabbable library row for arrow-key navigation
@@ -288,8 +337,8 @@ export async function runVerifyRepair(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   const canRepair = !!g && !!effectiveTarget(g);
   if (canRepair && window.confirm(`${gameId} needs repair:\n${issues}\n\nReinstall now?`)) {
-    closeDetail();
-    startInstall(gameId);
+    actions.closeDetail();
+    actions.startInstall(gameId);
     return;
   }
   toast(canRepair ? `${gameId}: ${issues}` : `${gameId}: ${issues} (no verified catalog target to reinstall from)`, "error");
@@ -354,6 +403,9 @@ $("lib-check-updates")?.addEventListener("click", async (ev) => {
     const results = await invoke("check_updates") || [];
     const updates = results.filter((r) => r.game_id);
     const errors = results.filter((r) => r.error);
+    // Store the sweep so every installed row can show its live ⬆ Update badge.
+    syncAvailableUpdates(updates);
+    renderLibrary();
     if (updates.length === 0 && errors.length === 0) toast("All installed games are up to date", "success");
     else if (updates.length > 0) {
       pushBanner({
@@ -369,7 +421,7 @@ $("lib-check-updates")?.addEventListener("click", async (ev) => {
 });
 
 // Empty-library state shortcuts: jump to the Catalog, or open the scan drawer.
-$("library-empty-browse")?.addEventListener("click", () => switchView("catalog"));
+$("library-empty-browse")?.addEventListener("click", () => actions.switchView("catalog"));
 $("library-empty-scan")?.addEventListener("click", () => {
   $("add-scan-drawer").classList.remove("hidden");
   $("add-scan-toggle").setAttribute("aria-expanded", "true");
@@ -407,8 +459,8 @@ $("scan-form").addEventListener("submit", async (e) => {
       try {
         await invoke("import_scan_candidate", { execPath: c.exec_path });
         toast(`Imported ${c.derived_id}`, "success");
-        await refreshInstalled();
-        renderAll();
+        await actions.refreshInstalled();
+        actions.renderAll();
       } catch (err) { toast(String(err), "error"); }
     }));
   } catch (err) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`; }
@@ -428,8 +480,8 @@ $("local-import-form").addEventListener("submit", async (e) => {
     // reset() restores the first option; keep the host-appropriate default.
     const kindSel = $("li-kind");
     if (kindSel) kindSel.value = state.isWindows ? "native-exe" : "binary";
-    await refreshInstalled();
-    renderAll();
+    await actions.refreshInstalled();
+    actions.renderAll();
     toast("Local game imported", "success");
   } catch (err) { toast(String(err), "error"); }
 });

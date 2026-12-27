@@ -13,6 +13,9 @@
 import {
   state, actions, $, escapeHtml, uiScrollBehavior, toast,
   pushBanner, clearBanners, fallbackCoverSvg, resolveCoverImage, cardArtwork,
+  allGames, hostTargetKey, effectiveTarget, externalUrlFor, isInstalled,
+  isInLibrary, detectedInstallFor, isBundledSeedSource, isDemoSource,
+  primaryInstallButton,
 } from "./core.js";
 import {
   resolveTrailer, trailerBadge, toggleTrailerPlayback,
@@ -20,14 +23,16 @@ import {
 import {
   metaFor, loadCollections, inCollection, renderCollectionFilterOptions,
   syncCollectionSelects, toggleFavoriteGame,
+  GENRE_KEYWORDS, filteredGames, catalogPillCounts, renderPlayabilityPills,
 } from "./collections.js";
 import {
   renderSettings, applyAppearance, SETTINGS_TABS, activateSettingsTab,
+  openRunnerGuideModal,
 } from "./settings.js";
-import { renderDownloads, refreshQueue, renderQueue, updateQueueBadge } from "./downloads_ui.js";
-import { launchInstalledGame, renderLibrary } from "./library_ui.js";
+import { renderDownloads, refreshQueue, renderQueue, updateQueueBadge, updateSteamFooterBar, startInstall } from "./downloads_ui.js";
+import { launchInstalledGame, renderLibrary, syncAvailableUpdates } from "./library_ui.js";
 import {
-  openDetail, closeDetail, openCouchModal, closeCouchModal,
+  openDetail, closeDetail, openConfigure, openCouchModal, closeCouchModal,
   closeRunningGameNow, openPalette, closePalette,
   paletteStep, paletteRunSelected,
 } from "./detail_ui.js";
@@ -43,196 +48,13 @@ import "./sources_ui.js";
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-export function allGames() {
-  return state.snapshots.flatMap((snap) =>
-    snap.games.map((g) => ({ ...g, source_id: g.source_id ?? snap.source.source_id }))
-  );
-}
-
 // ---------- catalog playability & filters ----------
-
-export function hostTargetKey() {
-  return state.snapshots[0]?.host_target || "";
-}
-
-// The artifact the in-app Install button would fetch for this game: the native
-// host target, or a detected runner fallback (Wine/Proton on Linux, WSL2 on
-// Windows) when the native target is missing/unverified.
-export function effectiveTarget(g) {
-  const host = hostTargetKey();
-  const native = (g.targets || {})[host] || null;
-  if (native && g.availability_status === "verified" && native.blake3) {
-    return { key: host, artifact: native, viaRunner: false };
-  }
-  if (g.fallback_target && g.fallback_url) {
-    const fb = (g.targets || {})[g.fallback_target] || null;
-    return { key: g.fallback_target, artifact: fb, viaRunner: true };
-  }
-  return null;
-}
-
-// True when no digest-verified in-app install exists: the card must offer an
-// external "Get Installer" link instead of ever enqueueing a download that
-// would fail with `BLAKE3 digest mismatch: expected , got ...`.
-function isExternalOnly(g) {
-  return effectiveTarget(g) === null;
-}
-
-// Official download URL for the external-installer flow (native target first,
-// then any declared target, so the button always has a real https link).
-export function externalUrlFor(g) {
-  const host = hostTargetKey();
-  const native = (g.targets || {})[host];
-  if (native && /^https:\/\//i.test(native.url)) return native.url;
-  for (const t of Object.values(g.targets || {})) {
-    if (t && /^https:\/\//i.test(t.url)) return t.url;
-  }
-  return null;
-}
-
-// Genre buckets for the catalog genre dropdown: a game matches when any of its
-// tags contains one of the bucket keywords.
-const GENRE_KEYWORDS = {
-  "FPS": ["fps", "shooter", "arena", "deathmatch"],
-  "RTS": ["rts", "real-time strategy", "realtime strategy"],
-  "Strategy": ["strategy", "turn-based", "tbs", "4x", "wargame", "tower defense"],
-  "RPG / Roguelike": ["rpg", "roguelike", "roguelite", "role-playing"],
-  "Simulation": ["simulation", "sim", "tycoon", "city", "farming", "vehicle", "flight", "life"],
-  "Space": ["space", "sci-fi", "scifi", "astronomy", "orbit", "star"],
-  "Racing": ["racing", "race", "rally", "driving", "kart"],
-  "Platformer": ["platformer", "platform", "mario"],
-  "Sandbox / Puzzle": ["sandbox", "puzzle", "blocks", "physics", "minesweeper", "sokoban"],
-};
-
-function gameMatchesGenre(g, genre) {
-  if (!genre) return true;
-  const keywords = GENRE_KEYWORDS[genre] || [];
-  const tags = (g.tags || []).join(" ").toLowerCase();
-  return keywords.some((k) => tags.includes(k));
-}
-
-// Playability bucket for a game under the current filter semantics:
-// "oneclick" | "playable" (native verified incl. runner fallbacks) |
-// "external" (official link only). "installed" is orthogonal.
-function playabilityBucket(g) {
-  if (isInstalled(g.id)) return "installed";
-  const host = hostTargetKey();
-  const native = (g.targets || {})[host];
-  if (native && g.availability_status === "verified" && native.blake3) return "oneclick";
-  if (g.fallback_target && g.fallback_url) return "playable";
-  return "external";
-}
-
-export function filteredGames() {
-  const q = state.query.trim().toLowerCase();
-  const f = state.catalogFilter;
-  let games = allGames().filter((g) => {
-    if (q && ![g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
-      .join(" ").toLowerCase().includes(q)) return false;
-    if (!gameMatchesGenre(g, f.genre)) return false;
-    // The catalog "★ Favorites" pill mirrors the Library favorites-only filter.
-    if (state.filters.favoritesOnly && !metaFor(g.id).favorite) return false;
-    if (state.filters.collection && !inCollection(g.id, state.filters.collection)) return false;
-    const bucket = playabilityBucket(g);
-    switch (f.playability) {
-      case "oneclick": return bucket === "oneclick";
-      case "playable": return bucket === "oneclick" || bucket === "playable";
-      case "external": return bucket === "external";
-      case "installed": return bucket === "installed";
-      // "Controller Friendly": games whose manifest declares controller_support
-      // (full or partial). Optional field — absent means unknown, not filtered.
-      case "controller": return g.controller_support === "full" || g.controller_support === "partial";
-      // "Has Trailer": games whose manifest trailer resolves to a supported source.
-      case "trailer": return !!resolveTrailer(g);
-      default: return true;
-    }
-  });
-  if (f.sort === "az") {
-    games = [...games].sort((a, b) => String(a.title).localeCompare(String(b.title)));
-  } else if (f.sort === "size") {
-    const sizeOf = (g) => {
-      const t = effectiveTarget(g);
-      return t && t.artifact ? (t.artifact.size || Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
-    };
-    games = [...games].sort((a, b) => sizeOf(a) - sizeOf(b));
-  }
-  return games;
-}
-
-// Live counts for the playability pills AND the Big Picture quick filter ribbon
-// (computed over the query+genre-filtered set so pill numbers stay consistent
-// with what the user is looking at).
-export function catalogPillCounts() {
-  const f = state.catalogFilter;
-  const q = state.query.trim().toLowerCase();
-  const base = allGames().filter((g) => {
-    if (q && ![g.title, g.id, g.version, g.source_id, ...(g.tags || [])]
-      .join(" ").toLowerCase().includes(q)) return false;
-    return gameMatchesGenre(g, f.genre);
-  });
-  const counts = { all: base.length, oneclick: 0, playable: 0, external: 0, installed: 0, controller: 0, favorites: 0, trailer: 0 };
-  for (const g of base) {
-    const b = playabilityBucket(g);
-    if (b === "oneclick") { counts.oneclick++; counts.playable++; }
-    else if (b === "playable") counts.playable++;
-    else if (b === "external") counts.external++;
-    else if (b === "installed") counts.installed++;
-    if (g.controller_support === "full" || g.controller_support === "partial") counts.controller++;
-    if (metaFor(g.id).favorite) counts.favorites++;
-    if (resolveTrailer(g)) counts.trailer++;
-  }
-  return counts;
-}
-
-function renderPlayabilityPills() {
-  const box = $("playability-pills");
-  if (!box) return;
-  const f = state.catalogFilter;
-  const counts = catalogPillCounts();
-  const pills = [
-    ["all", `All (${counts.all})`],
-    ["oneclick", `1-Click Install (${counts.oneclick})`],
-    ["playable", `Playable incl. Runners (${counts.playable})`],
-    ["external", `External Installer (${counts.external})`],
-    ["installed", `Installed (${counts.installed})`],
-    ["controller", `Controller Friendly (${counts.controller})`],
-    ["trailer", `Has Trailer (${counts.trailer})`],
-  ];
-  box.innerHTML = pills.map(([key, label]) =>
-    `<button class="pill filter-pill${f.playability === key ? " active" : ""}" data-playfilter="${key}">${label}</button>`
-  ).join("");
-  box.querySelectorAll("[data-playfilter]").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      state.catalogFilter.playability = btn.dataset.playfilter;
-      renderCatalog();
-    }));
-}
-
-export function isInstalled(gameId) {
-  return state.installed.some((r) => r.game_id === gameId);
-}
-
-// True when the game was adopted/imported into the local Library (launchable
-// even without a digest-verified in-app install).
-export function isInLibrary(gameId) {
-  return state.rows.some((r) => r.game_id === gameId);
-}
-
-// First non-duplicate external installation detected for a catalog game id
-// (from detect_external_installs: standard OS install locations sweep).
-function detectedInstallFor(gameId) {
-  return state.externalInstalls.find((i) => i.game_id === gameId && !i.duplicate) || null;
-}
-
-// Placeholder/demo sources (example.org URLs) are labeled, never silently trusted.
-function isDemoSource(url) {
-  return /example\.(org|com|net)/i.test(String(url || ""));
-}
-
-// Bundled offline seed catalog: real FOSS games with provenance, no remote signature yet.
-export function isBundledSeedSource(sourceId) {
-  return sourceId === "bundled-oss";
-}
+// (Pure shared state helpers — allGames, hostTargetKey, effectiveTarget,
+// externalUrlFor, isInstalled, isInLibrary, detectedInstallFor,
+// isBundledSeedSource, isDemoSource — live in core.js, and the query/genre/
+// playability filtering + pill rendering (GENRE_KEYWORDS, filteredGames,
+// catalogPillCounts, renderPlayabilityPills) live in collections.js, so the
+// module graph stays a strict DAG with zero circular imports.)
 
 // Verification badges: signed catalogs vs bundled seed vs unverified fixtures.
 function signatureBadge(g) {
@@ -267,34 +89,7 @@ function gameStatusPill(gameId) {
 }
 
 // ---------- rendering ----------
-
-// Primary card action: digest-verified in-app Install, or an external
-// "Get Installer" link for unverified/empty-digest targets (never enqueue a
-// download that would trip `BLAKE3 digest mismatch: expected , got ...`).
-export function primaryInstallButton(g) {
-  if (isInstalled(g.id)) return '<span class="pill green">&#x2713; installed</span>';
-  // Adopted external installs are launchable from the Library view.
-  if (isInLibrary(g.id)) return '<span class="pill green">&#x2713; in library</span>';
-  const eff = effectiveTarget(g);
-  if (!eff) {
-    const url = externalUrlFor(g);
-    const note = g.availability_note ? ` title="${escapeHtml(g.availability_note)}"` : "";
-    // Externally installed game detected on this host: offer one-click adoption.
-    const detected = detectedInstallFor(g.id);
-    const adoptBtn = detected
-      ? `<button class="btn" data-adopt="${escapeHtml(detected.exec_path)}" title="Found at ${escapeHtml(detected.exec_path)} — adopt into the Library and play">&#9654; Play (Detected)</button>`
-      : "";
-    const getLink = url
-      ? `<a class="btn secondary ext-link" href="${escapeHtml(url)}"${note}>Get Installer &#8599;</a>`
-      : "";
-    if (adoptBtn || getLink) return adoptBtn + getLink;
-    return '<button class="btn" disabled title="No download link available">Install</button>';
-  }
-  const via = eff.viaRunner && g.fallback_playability
-    ? ` title="${escapeHtml(g.fallback_playability)}: ${escapeHtml(eff.key)} build installed and launched through the detected runner"`
-    : "";
-  return `<button class="btn" data-install="${escapeHtml(g.id)}"${via}>Install</button>`;
-}
+// (primaryInstallButton lives in core.js next to the state helpers it reads.)
 
 // Small badge describing how this game plays on the current host. The plain
 // "external installer" state is intentionally NOT rendered here: the amber
@@ -316,15 +111,15 @@ function playabilityPill(g) {
 // render synchronously so the viewport appears instantly, and the remaining
 // chunks append 16-per-frame via requestAnimationFrame. An IntersectionObserver
 // sentinel at the bottom of the grid is a backstop for very tall viewports.
-// Every re-render bumps `catalogRenderToken`, so rapid typing / filter changes
-// cancel in-flight batches instead of landing stale cards.
+// Every re-render bumps `state.catalogBatch.token`, so rapid typing / filter
+// changes cancel in-flight batches instead of landing stale cards.
 
 const CATALOG_BATCH = 16;
-export let catalogRenderToken = 0;
 let catalogBatchRaf = 0;
 let catalogObserver = null;
-export let catalogBatchGames = [];   // filtered list the current batches are appending from
-export let catalogBatchIndex = 0;    // next card index to append
+// The batched-catalog state (games / index / token) lives on core.js `state`
+// (`state.catalogBatch`) so bigpicture.js's focus ring can prefetch the next
+// batch without importing this module — the dependency graph stays a DAG.
 
 function shelfCardHtml(g, priority, stagger = -1) {
   // `stagger` drives the cascaded entrance animation (capped at the first 16
@@ -412,35 +207,36 @@ function wireCatalogCards(nodes) {
 // Append the next chunk of cards. Returns false when the list is exhausted or
 // this batch was cancelled by a newer renderCatalog() call.
 function appendCatalogBatch(token) {
-  if (token !== catalogRenderToken) return false;
+  const batch = state.catalogBatch;
+  if (token !== batch.token) return false;
   const grid = $("catalog-grid");
-  const end = Math.min(catalogBatchIndex + CATALOG_BATCH, catalogBatchGames.length);
-  if (catalogBatchIndex >= end) return false;
+  const end = Math.min(batch.index + CATALOG_BATCH, batch.games.length);
+  if (batch.index >= end) return false;
   // Big Picture Mode always appends shelf cover cards (see effectiveMode).
   const shelf = effectiveMode() === "shelf";
   const html = [];
-  for (let i = catalogBatchIndex; i < end; i++) {
+  for (let i = batch.index; i < end; i++) {
     // The first 8 visible shelf cards get fetchpriority="high"; everything
     // else lazy-decodes. Dense rows use real covers when available.
     const priority = shelf && i < 8;
     // Cascaded entrance stagger, capped at the first 16 visible cards.
     const stagger = i < 16 ? i : -1;
     html.push(shelf
-      ? shelfCardHtml(catalogBatchGames[i], priority, stagger)
-      : denseRowHtml(catalogBatchGames[i], stagger));
+      ? shelfCardHtml(batch.games[i], priority, stagger)
+      : denseRowHtml(batch.games[i], stagger));
   }
   grid.insertAdjacentHTML("beforeend", html.join(""));
-  wireCatalogCards([...grid.children].slice(catalogBatchIndex, end));
-  catalogBatchIndex = end;
+  wireCatalogCards([...grid.children].slice(batch.index, end));
+  batch.index = end;
   applyRovingTabindex(); // keep exactly one tabbable card as batches append
-  return catalogBatchIndex < catalogBatchGames.length;
+  return batch.index < batch.games.length;
 }
 
 export function scheduleCatalogBatches(token) {
   cancelAnimationFrame(catalogBatchRaf);
   const step = () => {
-    if (token !== catalogRenderToken) return; // cancelled by a newer render
-    if (!appendCatalogBatch(token)) return;   // done or stale
+    if (token !== state.catalogBatch.token) return; // cancelled by a newer render
+    if (!appendCatalogBatch(token)) return;         // done or stale
     catalogBatchRaf = requestAnimationFrame(step);
   };
   catalogBatchRaf = requestAnimationFrame(step);
@@ -453,7 +249,7 @@ function ensureCatalogSentinel() {
   catalogObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       // Sentinel scrolled into view: pull the next chunk in immediately.
-      if (entry.isIntersecting) scheduleCatalogBatches(catalogRenderToken);
+      if (entry.isIntersecting) scheduleCatalogBatches(state.catalogBatch.token);
     }
   }, { rootMargin: "600px 0px" });
   catalogObserver.observe(sentinel);
@@ -487,16 +283,17 @@ export function renderCatalog() {
   // overflowed narrow panes and pushed cards under #sidebar.
 
   // Cancel any in-flight batched appends from a previous filter/search state.
-  catalogRenderToken++;
+  const batch = state.catalogBatch;
+  batch.token++;
   cancelAnimationFrame(catalogBatchRaf);
   grid.innerHTML = "";
-  catalogBatchGames = games;
-  catalogBatchIndex = 0;
+  batch.games = games;
+  batch.index = 0;
 
   // First batch renders synchronously so the viewport is never empty.
-  appendCatalogBatch(catalogRenderToken);
-  if (catalogBatchIndex < catalogBatchGames.length) {
-    scheduleCatalogBatches(catalogRenderToken);
+  appendCatalogBatch(batch.token);
+  if (batch.index < batch.games.length) {
+    scheduleCatalogBatches(batch.token);
     ensureCatalogSentinel();
   }
   // Keep the Big Picture focus ring valid when filters shrink the list; with an
@@ -504,51 +301,6 @@ export function renderCatalog() {
   state.bpFocusIndex = Math.min(state.bpFocusIndex, Math.max(0, games.length - 1));
   applyBigPictureFocus();
   applyRovingTabindex();
-}
-
-export function passesFilters(gameId) {
-  const meta = metaFor(gameId);
-  const f = state.filters;
-  if (meta.hidden && !f.showHidden) return false;
-  if (f.favoritesOnly && !meta.favorite) return false;
-  if (f.tag && !meta.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
-  if (f.collection && !inCollection(gameId, f.collection)) return false;
-  return true;
-}
-
-export function renderTagFilterOptions() {
-  const sel = $("lib-tag-filter");
-  if (!sel) return;
-  const tags = [...new Set(state.rows.flatMap((r) => r.meta.tags || []))].sort();
-  const current = sel.value;
-  sel.innerHTML = '<option value="">All tags</option>' +
-    tags.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
-  if (tags.includes(current)) sel.value = current;
-}
-
-// ---------- Sources view ----------
-
-export function renderSources() {
-  $("sources-list").innerHTML = state.sources.map((s) => `
-    <div class="row">
-      <div class="grow">
-        <h3>${escapeHtml(s.name)} ${s.enabled ? '<span class="pill green">enabled</span>' : '<span class="pill amber">disabled</span>'} ${s.is_default ? '<span class="pill">default</span>' : ""} ${isBundledSeedSource(s.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — no network required">bundled seed</span>' : isDemoSource(s.manifest_url) ? '<span class="pill amber" title="Placeholder URL — demo/fixture data only">demo</span>' : ""}</h3>
-        <div class="meta">${escapeHtml(s.source_id)} · ${escapeHtml(s.manifest_url)}</div>
-        ${(s.extra_pubkey_ed25519 || []).length ? `<div class="meta">extra trusted keys: ${s.extra_pubkey_ed25519.length}</div>` : ""}
-        ${s.license ? `<div class="meta">license: ${escapeHtml(s.license)}${s.redistribution ? ` · redistribution: ${escapeHtml(s.redistribution)}` : ""}</div>` : ""}
-      </div>
-      <button class="btn secondary" data-toggle-source="${escapeHtml(s.source_id)}" data-enable="${!s.enabled}">${s.enabled ? "Disable" : "Enable"}</button>
-      ${s.is_default ? "" : `<button class="btn danger" data-delete-source="${escapeHtml(s.source_id)}">Delete</button>`}
-    </div>`).join("");
-
-  $("sources-list").querySelectorAll("[data-toggle-source]").forEach((b) => b.addEventListener("click", async () => {
-    try { state.sources = await invoke("set_source_enabled", { sourceId: b.dataset.toggleSource, enabled: b.dataset.enable === "true" }); renderSources(); }
-    catch (e) { toast(String(e), "error"); }
-  }));
-  $("sources-list").querySelectorAll("[data-delete-source]").forEach((b) => b.addEventListener("click", async () => {
-    try { state.sources = await invoke("delete_source", { sourceId: b.dataset.deleteSource }); renderSources(); toast(`Deleted ${b.dataset.deleteSource}`, "success"); }
-    catch (e) { toast(String(e), "error"); }
-  }));
 }
 
 export function renderAll() {
@@ -559,7 +311,7 @@ export function renderAll() {
   if (state.view === "catalog") renderCatalog();
   if (state.view === "library") renderLibrary();
   if (state.view === "downloads") { renderDownloads(); refreshQueue(); }
-  if (state.view === "sources") renderSources();
+  if (state.view === "sources" && actions.renderSources) actions.renderSources();
   if (state.view === "settings") renderSettings();
 }
 
@@ -610,8 +362,9 @@ export async function refreshCatalogs() {
 }
 
 export async function refreshInstalled() {
-  // Install/uninstall changes disk footprint, so the summary cache is stale.
-  libDiskCache.clear();
+  // Install/uninstall changes disk footprint, so the Library's cached per-game
+  // disk sizes are stale (the cache lives in library_ui.js).
+  if (actions.clearLibDiskCache) actions.clearLibDiskCache();
   try { state.installed = await invoke("list_installed") || []; }
   catch { state.installed = []; }
   try { state.library = await invoke("library") || []; }
@@ -689,6 +442,18 @@ document.querySelectorAll("[data-bp-action]").forEach((b) =>
 $("refresh-btn").addEventListener("click", refreshCatalogs);
 $("search").addEventListener("input", (e) => { state.query = e.target.value; renderCatalog(); });
 $("queue-pill").addEventListener("click", () => switchView("downloads"));
+
+// Persistent Steam-style bottom activity bar: click or Enter/Space opens the
+// Downloads / Transfers view (keyboard-accessible via role="button" + tabindex).
+{
+  const footer = $("steam-footer-bar");
+  if (footer) {
+    footer.addEventListener("click", () => switchView("downloads"));
+    footer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); switchView("downloads"); }
+    });
+  }
+}
 
 // ---------- catalog filter bar wiring ----------
 
@@ -853,6 +618,7 @@ listen("boiler://download-progress", (event) => {
   }
   renderQueue();
   updateQueueBadge();
+  updateSteamFooterBar(); // keep the persistent Steam-style bottom bar live
   if (state.view === "downloads") renderDownloads();
 });
 
@@ -873,11 +639,17 @@ Object.assign(window, {
 });
 
 (async function init() {
-  // Late-bound orchestrator actions for the leaf modules (collections.js and
-  // settings.js trigger full refreshes through these without circular imports).
-  actions.refreshInstalled = refreshInstalled;
-  actions.renderAll = renderAll;
-  actions.closeDetail = closeDetail;
+  // Late-bound orchestrator actions for every leaf module. Registering them
+  // here (instead of importing ./app.js from the views) keeps the ES-module
+  // graph a strict DAG: no view module can trigger a circular-import TDZ
+  // ReferenceError before renderCatalog() paints.
+  Object.assign(actions, {
+    refreshInstalled, renderAll, closeDetail,
+    renderCatalog, renderLibrary, renderDownloads, startInstall,
+    openDetail, openConfigure, switchView, toggleMode, refreshCatalogs,
+    syncAvailableUpdates, catalogPillCounts, scheduleCatalogBatches,
+    launchInstalledGame, filteredGames,
+  });
 
   // Custom Collections / Shelves load synchronously from localStorage so the
   // first paint already shows shelf chips and filter options.
@@ -905,10 +677,26 @@ Object.assign(window, {
   invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully
-  // Auto-check updates on launch (Settings → General). Non-blocking and silent:
-  // results surface through the normal update badges when the sweep lands.
+  // Auto-check updates on launch (Settings → General). Non-blocking: results
+  // populate the live "⬆ Update" badges in Library / detail sheets and raise a
+  // dismissible banner when anything can be updated.
   if (!state.settings || state.settings.auto_check_updates !== false) {
-    invoke("check_updates").catch(() => {});
+    invoke("check_updates")
+      .then((results) => {
+        const updates = (results || []).filter((r) => r && r.game_id);
+        if (!updates.length) return;
+        syncAvailableUpdates(updates);
+        renderLibrary(); // refresh badges even while another view is active
+        pushBanner({
+          kind: "update-available",
+          title: `${updates.length} update${updates.length === 1 ? "" : "s"} available`,
+          body: updates.slice(0, 4).map((u) => `${u.game_id}: v${u.installed_version} → v${u.latest_version}`).join("\n"),
+          remediation: "Open the Library and use ⬆ Update to reinstall the newest build.",
+          action_label: "View in Library",
+          on_action: () => switchView("library"),
+        });
+      })
+      .catch(() => { /* silent: update checks are best-effort */ });
   }
 
   // Couch quick-return modal wiring: native Select+Start chord events arrive

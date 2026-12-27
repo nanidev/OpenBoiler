@@ -2,20 +2,18 @@
 // quick-return modal and the command palette. Split out of app.js; shared
 // state/primitives still come from core.js.
 import {
-  state, $, escapeHtml, formatBytes, toast, showOverlay, restoreOverlayFocus,
+  state, actions, $, escapeHtml, formatBytes, toast, showOverlay, restoreOverlayFocus,
+  allGames, hostTargetKey, isInstalled, isInLibrary, isBundledSeedSource,
+  effectiveTarget, primaryInstallButton,
 } from "./core.js";
 import { mediaStageHtml, stopTrailerPlayback, wireTrailerControls } from "./trailer.js";
 import {
   metaFor, formatPlaytimeShort, formatLastPlayed, formatPlaytime,
   gameCollectionIds, createCollection, toggleGameInCollection,
 } from "./collections.js";
+// One-way edges only (settings/detail never import ./app.js or each other in a
+// cycle): cross-view work goes through the core.js `actions` registry.
 import { openRunnerGuideModal } from "./settings.js";
-import {
-  allGames, hostTargetKey, isInstalled, isInLibrary, isBundledSeedSource,
-  primaryInstallButton, refreshInstalled, renderAll, switchView, toggleMode,
-  filteredGames, refreshCatalogs,
-} from "./app.js";
-import { startInstall } from "./downloads_ui.js";
 import {
   launchInstalledGame, runVerifyRepair, savePathsFor, setSavePathsFor,
   backupSavesNow, restoreSavesNow,
@@ -24,6 +22,42 @@ import {
 const { invoke } = window.__TAURI__.core;
 
 // ---------- detail drawer (catalog) ----------
+
+// Steam-style compatibility / telemetry strip: platform + runner readiness,
+// controller support, and the download/disk footprint of the effective target.
+function hubTelemetryStrip(g) {
+  const host = hostTargetKey() || "this OS";
+  let readiness;
+  if (isInstalled(g.id)) {
+    readiness = `<span class="pill green">&#x2713; Installed &amp; ready</span>`;
+  } else if (isInLibrary(g.id)) {
+    readiness = '<span class="pill green">&#x2713; In Library</span>';
+  } else {
+    const eff = effectiveTarget(g);
+    if (eff && !eff.viaRunner) readiness = `<span class="pill green" title="Digest-verified native build for ${escapeHtml(host)}">&#x2713; Native on ${escapeHtml(host)}</span>`;
+    else if (eff) {
+      const runner = g.fallback_playability === "via Wine/Proton" ? "Wine/Proton"
+        : g.fallback_playability === "WSL2" ? "WSL2" : (g.fallback_target || "runner");
+      readiness = `<span class="pill green" title="${escapeHtml(g.fallback_playability || "Runner fallback build")}">&#x2713; Playable via ${escapeHtml(runner)}</span>`;
+    } else {
+      readiness = '<span class="pill amber">&#x2197; External Installer</span>';
+    }
+  }
+  const controller = g.controller_support === "full"
+    ? '<span class="pill green" title="Full controller support declared">&#x1F3AE; Full Controller Support</span>'
+    : g.controller_support === "partial"
+      ? '<span class="pill amber" title="Playable with a controller; some menus may need keyboard/mouse">&#x1F3AE; Partial Controller</span>'
+      : '<span class="pill" title="No controller support declared in the manifest">&#x2328;&#xFE0E; Keyboard &amp; Mouse</span>';
+  const eff = effectiveTarget(g);
+  const size = (eff && eff.artifact && eff.artifact.size) || null;
+  const footprint = size ? `<span class="pill" title="Download / disk footprint of the ${escapeHtml(eff.key)} target">&#x1F4BE; ${escapeHtml(formatBytes(size))}</span>` : "";
+  return `
+    <div class="hub-telemetry" role="group" aria-label="Compatibility and telemetry">
+      ${readiness}
+      ${controller}
+      ${footprint || '<span class="pill" title="No digest-verified target for this OS">&#x1F4BE; Check target table</span>'}
+    </div>`;
+}
 
 export function openDetail(gameId) {
   const g = allGames().find((x) => x.id === gameId);
@@ -87,6 +121,7 @@ export function openDetail(gameId) {
       ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
     </div>
     ${heroStats}
+    ${hubTelemetryStrip(g)}
     <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
     <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
     <div class="collections-row" id="detail-collections">
@@ -113,7 +148,14 @@ export function openDetail(gameId) {
       ${isInstalled(g.id)
         ? '<button class="btn secondary" id="detail-launch">Launch</button>'
         : primaryInstallButton(g)}
+      ${(() => {
+        const upd = state.updatesAvailable[g.id];
+        return isInstalled(g.id) && upd && upd.latest_version
+          ? `<button class="btn" id="detail-update" title="Download and verify v${escapeHtml(upd.latest_version)} (currently v${escapeHtml(upd.installed_version || g.version)})">&#x2B06; Update to v${escapeHtml(upd.latest_version)}</button>`
+          : "";
+      })()}
       ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>' : ""}
+      ${isInLibrary(g.id) ? '<button class="btn secondary" id="detail-configure" title="Runner profile, environment overrides, saves and shortcuts">&#x2699; Configure</button>' : ""}
       <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
       ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-backup-saves" title="Zip this game\'s save files into .saves-backups under the games root">Backup Saves (.zip)</button><button class="btn secondary" id="detail-restore-saves" title="Restore the newest local save backup">Restore Saves…</button>' : ""}
     </div>`;
@@ -148,12 +190,16 @@ export function openDetail(gameId) {
   if (favBtn) favBtn.addEventListener("click", async () => {
     try {
       await invoke("set_favorite", { gameId: g.id, favorite: !meta.favorite });
-      await refreshInstalled();
+      await actions.refreshInstalled();
       openDetail(g.id); // re-render the sheet with the new star state
     } catch (err) { toast(`Favorite failed: ${err}`, "error"); }
   });
   const installBtn = $("detail-install");
-  if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); startInstall(g.id); });
+  if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); actions.startInstall(g.id); });
+  const updateBtn = $("detail-update");
+  if (updateBtn) updateBtn.addEventListener("click", () => { closeDetail(); actions.startInstall(g.id); });
+  const configureBtn = $("detail-configure");
+  if (configureBtn) configureBtn.addEventListener("click", () => openConfigure(g.id));
   const launchBtn = $("detail-launch");
   if (launchBtn) launchBtn.addEventListener("click", () => launchInstalledGame(g.id));
   const verifyRepairBtn = $("detail-verify-repair");
@@ -170,7 +216,7 @@ export function openDetail(gameId) {
   sheet.querySelectorAll("[data-col-toggle]").forEach((cb) =>
     cb.addEventListener("change", () => {
       toggleGameInCollection(g.id, cb.dataset.colToggle);
-      renderAll();
+      actions.renderAll();
       openDetail(g.id); // re-render the sheet so chips reflect the new state
     }));
   const newColInput = $("detail-new-collection");
@@ -377,8 +423,8 @@ export async function openConfigure(gameId) {
       toast("Exec path changed — remove and re-import the game to apply a new executable", "error");
     }
 
-    await refreshInstalled();
-    renderAll();
+    await actions.refreshInstalled();
+    actions.renderAll();
     closeDetail();
     toast(`${gameId} configuration saved`, "success");
   };
@@ -443,7 +489,7 @@ export async function openConfigure(gameId) {
     toast(paths.length ? `Saved ${paths.length} extra save folder(s) for ${gameId}` : "Extra save folders cleared", "success");
   });
   $("cfg-play-15").addEventListener("click", async () => {
-    try { await invoke("add_play_seconds", { gameId, seconds: 900 }); await refreshInstalled(); openConfigure(gameId); }
+    try { await invoke("add_play_seconds", { gameId, seconds: 900 }); await actions.refreshInstalled(); openConfigure(gameId); }
     catch (err) { toast(String(err), "error"); }
   });
   $("cfg-desktop").addEventListener("click", async () => {
@@ -467,13 +513,13 @@ let paletteItems = [];
 
 export function paletteCommands() {
   return [
-    { label: "Go to Catalog", kind: "view", run: () => switchView("catalog") },
-    { label: "Go to Library", kind: "view", run: () => switchView("library") },
-    { label: "Go to Downloads / Transfers", kind: "view", run: () => switchView("downloads") },
-    { label: "Go to Sources", kind: "view", run: () => switchView("sources") },
-    { label: "Go to Settings", kind: "view", run: () => switchView("settings") },
-    { label: "Refresh catalogs", kind: "action", run: refreshCatalogs },
-    { label: state.mode === "shelf" ? "Switch to dense list view" : "Switch to shelf view", kind: "action", run: toggleMode },
+    { label: "Go to Catalog", kind: "view", run: () => actions.switchView("catalog") },
+    { label: "Go to Library", kind: "view", run: () => actions.switchView("library") },
+    { label: "Go to Downloads / Transfers", kind: "view", run: () => actions.switchView("downloads") },
+    { label: "Go to Sources", kind: "view", run: () => actions.switchView("sources") },
+    { label: "Go to Settings", kind: "view", run: () => actions.switchView("settings") },
+    { label: "Refresh catalogs", kind: "action", run: () => actions.refreshCatalogs() },
+    { label: state.mode === "shelf" ? "Switch to dense list view" : "Switch to shelf view", kind: "action", run: () => actions.toggleMode() },
   ];
 }
 
@@ -496,8 +542,8 @@ export function closePalette() {
 export function renderPalette(query) {
   const q = query.trim().toLowerCase();
   const cmds = paletteCommands().filter((c) => !q || c.label.toLowerCase().includes(q));
-  const games = filteredGames().slice(0, 12).map((g) => ({
-    label: `${g.title} (v${g.version})`, kind: "game", run: () => { switchView("catalog"); openDetail(g.id); },
+  const games = actions.filteredGames().slice(0, 12).map((g) => ({
+    label: `${g.title} (v${g.version})`, kind: "game", run: () => { actions.switchView("catalog"); openDetail(g.id); },
   }));
   paletteItems = [...games, ...cmds];
   paletteIndex = Math.min(paletteIndex, Math.max(0, paletteItems.length - 1));
