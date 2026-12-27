@@ -195,6 +195,8 @@ export async function openRunnerGuideModal() {
     <div class="meta">OpenBoiler uses these automatically once installed — zero manual configuration. Detected status is probed live on this machine.</div>
     <div style="margin-top:12px">${renderRunnerGuideRows(caps)}</div>`;
   showOverlay("detail-overlay");
+  // Start keyboard/gamepad focus on the first control inside the guide panel.
+  $("detail-panel").querySelector("button, input, select, textarea, a[href]")?.focus({ preventScroll: true });
   $("guide-close").addEventListener("click", () => { if (actions.closeDetail) actions.closeDetail(); });
 }
 

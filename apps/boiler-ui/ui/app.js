@@ -1217,6 +1217,9 @@ function openDetail(gameId) {
     </div>`;
 
   showOverlay("detail-overlay");
+  // Move DOM focus inside the sheet immediately so keyboard Tab and gamepad
+  // D-pad navigation start within the modal instead of behind it.
+  $("detail-panel").querySelector("button, input, select, textarea, a[href]")?.focus({ preventScroll: true });
   // One-click digest copy (clipboard API with a textarea fallback).
   for (const btn of $("detail-panel").querySelectorAll("[data-copy-digest]")) {
     btn.addEventListener("click", async () => {
@@ -1493,6 +1496,8 @@ async function openConfigure(gameId) {
     </form>`;
 
   showOverlay("detail-overlay");
+  // Start keyboard/gamepad focus on the first control inside the Configure form.
+  $("detail-panel").querySelector("button, input, select, textarea, a[href]")?.focus({ preventScroll: true });
   $("configure-close").addEventListener("click", closeDetail);
 
   const saveConfig = async () => {
@@ -2018,6 +2023,9 @@ async function setBigPicture(on, syncNative = true) {
   const appEl = $("app");
   if (appEl) appEl.classList.toggle("big-picture", on);
   $("bigpicture-btn").classList.toggle("active", on);
+  // Never leave lingering keyboard/spatial focus on the toggle button: a stale
+  // focus ring there lets an arrow key or focus shift re-trigger Big Picture.
+  $("bigpicture-btn")?.blur();
   $("bp-glyphbar").classList.toggle("hidden", !on);
   syncBpViewSwitcher(); // show/hide + position the [LB / RB] view-switch tracker
   if (on) renderGlyphBar();
@@ -2358,9 +2366,11 @@ function kbActivate() {
   if (launchBtn) launchBtn.click();
 }
 
-// True while a modal overlay owns the keyboard (focus trap takes over).
+// True while a modal overlay owns the keyboard (focus trap takes over). The
+// list covers EVERY overlay in top-to-bottom z-order so no surface can leak
+// focus or arrow keys back to the page behind it.
 function anyOverlayOpen() {
-  return ["detail-overlay", "palette-overlay", "bp-overlay"].some((id) => {
+  return ["couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"].some((id) => {
     const ov = $(id);
     return !!ov && !ov.classList.contains("hidden");
   });
@@ -3038,6 +3048,51 @@ document.addEventListener("keydown", (e) => {
   const ae = document.activeElement;
   const inFormCtl = !!ae && (["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) || ae.isContentEditable);
   const gridNavKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
+
+  // Arrow-key guard for lingering chrome focus: after clicking the Big Picture
+  // toggle or a topbar/sidebar control, browser spatial-focus drift can land
+  // back on #bigpicture-btn and re-trigger it. Swallow the native behavior and
+  // route arrows cleanly into the active view's list/grid — or cycle the
+  // Settings tabs when in Settings — with no overlay open.
+  const onChromeCtl = !!ae && !inFormCtl && (
+    ae.id === "bigpicture-btn" ||
+    !!(ae.closest && (ae.closest("#topbar") || ae.closest(".topbar") ||
+                      ae.closest("#sidebar") || ae.closest(".sidebar")))
+  );
+  if (onChromeCtl && gridNavKeys.includes(e.key) && !anyOverlayOpen()) {
+    e.preventDefault();
+    if (state.view === "settings" && typeof window.activateSettingsTab === "function") {
+      const tabs = SETTINGS_TABS;
+      let cur = -1;
+      for (const t of document.querySelectorAll("#settings-tablist [role=tab]")) {
+        if (t.getAttribute("aria-selected") === "true") cur = tabs.indexOf(t.dataset.settingsTab);
+      }
+      if (cur < 0) cur = 0;
+      let next = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = tabs[(cur + 1) % tabs.length];
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = tabs[(cur - 1 + tabs.length) % tabs.length];
+      else if (e.key === "Home") next = tabs[0];
+      else if (e.key === "End") next = tabs[tabs.length - 1];
+      if (next) window.activateSettingsTab(next, true);
+    } else if (state.view === "catalog" || state.view === "library") {
+      switch (e.key) {
+        case "ArrowUp": kbMove(0, -1); break;
+        case "ArrowDown": kbMove(0, 1); break;
+        case "ArrowLeft": kbMove(-1, 0); break;
+        case "ArrowRight": kbMove(1, 0); break;
+        case "Home": kbJump(false); break;
+        case "End": kbJump(true); break;
+      }
+    } else if (["downloads", "sources"].includes(state.view) && typeof window.gpStepView === "function") {
+      // Hand off to the shared controller focus stepper so keyboard and gamepad
+      // users move through the same control list.
+      const dy = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1
+        : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+      if (dy) window.gpStepView(dy);
+    }
+    return;
+  }
+
   if (!anyOverlayOpen() && !inFormCtl && (state.view === "catalog" || state.view === "library")) {
     if (gridNavKeys.includes(e.key)) {
       e.preventDefault();
@@ -3093,6 +3148,9 @@ Object.assign(window, {
   closeDetail, toggleTrailerPlayback, closePalette,
   toggleBigPicture, cycleBpView, cycleBpFilter, detailsBpFocus, activateBpFocus,
   renderGlyphBar, openCouchModal, closeCouchModal,
+  // Settings tab activation + roving-tabindex row stepper: gamepad.js drives
+  // both ([LT]/[RT] tab cycling and Library D-pad row navigation).
+  activateSettingsTab, kbMove,
 });
 
 (async function init() {
@@ -3124,7 +3182,7 @@ Object.assign(window, {
   // badges, plus runner capability detection — runs after paint and updates
   // badges smoothly when it lands.
   renderAll();
-  refreshInstalled().then(() => renderAll());
+  refreshInstalled().then(() => renderAll()).catch((e) => toast(String(e), "error"));
   invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully

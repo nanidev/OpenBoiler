@@ -206,6 +206,41 @@
     } catch (_) { /* backend unavailable (plain browser dev) */ }
   }
 
+  // ---------- per-view control navigation (Library / Downloads / Sources / Settings) ----------
+
+  // The active view's container element, or null when the view uses its own
+  // dedicated navigation (catalog grid, library rows).
+  function stepableView() {
+    const s = app().state;
+    if (!s || !["downloads", "sources", "settings"].includes(s.view)) return null;
+    return document.getElementById(`${s.view}-view`);
+  }
+
+  // Visible focusable controls inside a container, in DOM order.
+  function viewFocusables(container) {
+    return [...container.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]'
+    )].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0; // skip hidden/collapsed controls
+    });
+  }
+
+  // Step DOM focus through the visible controls of Downloads / Sources /
+  // Settings. `dir` is -1 (up/left) or +1 (down/right), wrapping at both ends.
+  // Shared with app.js's arrow-key chrome-focus guard via window.gpStepView.
+  function stepViewControls(dir) {
+    const container = stepableView();
+    if (!container) return;
+    const items = viewFocusables(container);
+    if (!items.length) return;
+    let i = items.findIndex((el) => el === document.activeElement);
+    if (i < 0) i = dir > 0 ? -1 : 0;
+    const next = items[(i + dir + items.length) % items.length];
+    try { next.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+    try { next.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) { /* detached */ }
+  }
+
   // ---------- Quick Overlay button navigation ----------
 
   function overlayButtons() {
@@ -282,10 +317,11 @@
       return;
     }
 
-    // --- Detail drawer open: full controller navigation inside the sheet.
-    // D-Pad moves focus across its buttons, [A] activates the focused button
-    // (e.g. ▶ Watch Trailer starts playback), [X] toggles trailer playback
-    // directly, and B/Back closes the sheet (closeDetail stops audio cleanly).
+    // --- Detail drawer open: full controller navigation inside the sheet. This
+    //     branch also covers the Runners & Runtimes Quick Setup Guide modal,
+    //     which renders inside #detail-overlay: D-Pad moves focus across its
+    //     buttons/links, [A] activates the focused control, and B/Back closes
+    //     it via closeDetail (which also stops trailer audio cleanly).
     if (detailOverlayOpen()) {
       if (pressed("b") || pressed("back")) app().closeDetail();
       const dir = readDirection(dirX, dirY);
@@ -328,12 +364,74 @@
     if (pressed("lb")) { app().cycleBpView(-1); return; }
     if (pressed("rb")) { app().cycleBpView(1); return; }
 
-    // --- LT / RT cycle the Big Picture quick filter ribbon (catalog only), so
-    //     couch users can narrow down games without ever touching the ribbon's
-    //     D-Pad Up entry point.
+    // --- LT / RT: Big Picture quick filter ribbon in the Catalog; Settings tab
+    //     cycling (General → Storage → Sources → Runners → Controllers) in the
+    //     Settings view, so couch users never need the mouse for either.
     if (s.view === "catalog" && typeof app().cycleBpFilter === "function") {
       if (pressed("lt")) { app().cycleBpFilter(-1); return; }
       if (pressed("rt")) { app().cycleBpFilter(1); return; }
+    }
+    if (s.view === "settings" && typeof app().activateSettingsTab === "function") {
+      const lt = pressed("lt");
+      const rt = pressed("rt");
+      if (lt || rt) {
+        const tabs = ["general", "storage", "sources", "runners", "controllers"];
+        let cur = 0;
+        for (const t of document.querySelectorAll("#settings-tablist [role=tab]")) {
+          if (t.getAttribute("aria-selected") === "true") cur = Math.max(0, tabs.indexOf(t.dataset.settingsTab));
+        }
+        const next = tabs[(cur + (rt ? 1 : -1) + tabs.length) % tabs.length];
+        app().activateSettingsTab(next, true);
+        return;
+      }
+    }
+
+    // --- Library view: D-pad Up/Down walks the [data-librow] rows through the
+    //     shared roving-tabindex stepper (same focus ring as arrow keys), [A]
+    //     launches the focused game, [Y] opens its Configure drawer, and [X]
+    //     toggles favorite.
+    if (s.view === "library") {
+      const dir = readDirection(dirX, dirY);
+      if (dir && (dir === "up" || dir === "down")) {
+        try { window.kbMove(0, dir === "down" ? 1 : -1); } catch (_) { /* app.js not ready */ }
+        return;
+      }
+      // The focused row, falling back to the roving-tabindex stop so [A]/[Y]/[X]
+      // work before the first D-pad press.
+      const row = () => document.querySelector('#library-list [data-librow]:focus')
+        || document.querySelector('#library-list [data-librow][tabindex="0"]');
+      if (pressed("a")) {
+        const btn = row()?.querySelector("[data-launch]");
+        if (btn) { btn.click(); return; }
+      }
+      if (pressed("y")) {
+        const btn = row()?.querySelector("[data-configure]");
+        if (btn) { btn.click(); return; }
+      }
+      if (pressed("x")) {
+        const btn = row()?.querySelector("[data-fav]");
+        if (btn) { btn.click(); return; }
+      }
+      return; // Library has no horizontal grid navigation.
+    }
+
+    // --- Downloads / Sources / Settings: D-pad Up/Down steps through the
+    //     visible focusable controls inside the view, [A] activates the focused
+    //     control (buttons keep their native click behavior).
+    if (stepableView()) {
+      const dir = readDirection(dirX, dirY);
+      if (dir && (dir === "up" || dir === "down")) {
+        stepViewControls(dir === "down" ? 1 : -1);
+        return;
+      }
+      if (pressed("a")) {
+        const el = document.activeElement;
+        if (el && el.closest && el.closest(`#${s.view}-view`) && typeof el.click === "function") {
+          el.click();
+        }
+        return;
+      }
+      return;
     }
 
     // --- X toggles favorite on the focused catalog card (both modes), with a
@@ -516,6 +614,8 @@
     requestAnimationFrame(tick);
   }
 
-  // Public surface used by app.js (glyph bar rendering).
+  // Public surface used by app.js (glyph bar rendering) and the arrow-key
+  // chrome-focus guard (Downloads/Sources control stepping).
   window.OGLGamepad = { vendorGlyphs, vendorOf };
+  window.gpStepView = stepViewControls;
 })();

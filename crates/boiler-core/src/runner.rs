@@ -358,6 +358,55 @@ pub fn sdl_controller_mapping_env(mapping: Option<&str>) -> BTreeMap<String, Str
     env
 }
 
+/// Permit a freshly spawned child process to take foreground focus immediately.
+///
+/// Windows only allows one window at a time to call `SetForegroundWindow`; when
+/// OpenBoiler spawns a game the OS keeps the launcher in front unless it first
+/// grants the child permission via `AllowSetForegroundWindow`. Without this the
+/// game window can sit behind (or refuse to activate over) the launcher. The
+/// DLL is loaded dynamically (`LoadLibraryW` / `GetProcAddress` / `FreeLibrary`)
+/// so no external crates are needed. Best effort: failures are silently ignored
+/// because the game can still be brought forward by clicking it. No-op on other
+/// platforms (the window manager grants focus to newly mapped windows there).
+#[cfg(windows)]
+pub fn allow_child_foreground(pid: u32) {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(
+            module: *mut c_void,
+            proc_name: *const u8,
+        ) -> Option<unsafe extern "system" fn()>;
+        fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
+    }
+
+    type AllowSetForegroundWindowFn = unsafe extern "system" fn(u32) -> i32;
+
+    let lib: Vec<u16> = "user32.dll"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let module = unsafe { LoadLibraryW(lib.as_ptr()) };
+    if module.is_null() {
+        return;
+    }
+    let proc_name: Vec<u8> = b"AllowSetForegroundWindow\0".to_vec();
+    let Some(raw) = (unsafe { GetProcAddress(module, proc_name.as_ptr()) }) else {
+        unsafe { FreeLibrary(module) };
+        return;
+    };
+    let allow_set_foreground: AllowSetForegroundWindowFn = unsafe { std::mem::transmute(raw) };
+    unsafe { allow_set_foreground(pid) };
+    unsafe { FreeLibrary(module) };
+}
+
+/// Non-Windows hosts: window managers grant focus to newly mapped windows, so
+/// there is nothing to unlock. Intentional no-op.
+#[cfg(not(windows))]
+pub fn allow_child_foreground(_pid: u32) {}
+
 /// Build the gamescope wrapper prefix (program + flags) when enabled on Linux.
 fn gamescope_args(overrides: &RunnerOverrides) -> Option<Vec<String>> {
     if !cfg!(target_os = "linux") || !overrides.gamescope {

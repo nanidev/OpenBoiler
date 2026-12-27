@@ -639,6 +639,9 @@ pub fn launch_game_with_overrides(
         .args(&plan.args)
         .current_dir(plan.cwd.as_deref().unwrap_or(&games_root.join(&safe_id)))
         .spawn()?;
+    // Grant the game process permission to take foreground focus immediately
+    // (no-op on non-Windows hosts).
+    runner::allow_child_foreground(child.id());
     Ok(child)
 }
 

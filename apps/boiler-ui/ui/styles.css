@@ -894,10 +894,9 @@ body.big-picture { font-size: 17px; }
   gap: 22px;
 }
 
-/* Defensive guards: a list-style layout must NEVER be squished into the 4-column
-   Big Picture grid (that clipped Install buttons horizontally). If dense/list
-   rows ever render inside BP anyway, stack them in a single full-width column. */
-#app.big-picture #catalog-grid.list-view { grid-template-columns: 1fr; }
+/* Defensive guard: a dense list layout must NEVER be squished into the 4-column
+   Big Picture grid (that clipped Install buttons horizontally). If dense rows
+   ever render inside BP anyway, stack them in a single full-width column. */
 #app.big-picture #catalog-grid.dense { display: flex; flex-direction: column; gap: 6px; }
 
 .big-picture .card h3 { font-size: clamp(18px, 1.35vw, 22px); }
@@ -1191,14 +1190,6 @@ body:not(.big-picture) #bp-topbar,
 }
 .bp-hero-watch:hover { background: rgba(78, 168, 222, 0.25); border-color: var(--accent); }
 .bp-hero-watch:active { transform: scale(0.97); }
-/* Concise genre/tag summary line under the title (max 4 tags, one row). */
-.bp-hero-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  overflow: hidden;
-  max-height: 22px;
-}
 
 /* Prominent [A] Play/Install + [X] Favorite + [Y] Details buttons inside the
    hero stage. */

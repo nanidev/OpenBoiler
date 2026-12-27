@@ -133,11 +133,45 @@ pub(crate) fn quit_app(app: tauri::AppHandle) {
 pub(crate) fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
     match app.get_webview_window("main") {
         Some(w) => {
+            // Summoned mid-game while stuck in Big Picture fullscreen (the game
+            // launch minimized/exited fullscreen): exit fullscreen first so the
+            // couch modal is never trapped behind a fullscreen surface.
+            if w.is_fullscreen().unwrap_or(false) {
+                let _ = w.set_fullscreen(false);
+            }
             let _ = w.unminimize();
             let _ = w.set_focus();
             Ok(())
         }
         None => Err("no main window".to_owned()),
+    }
+}
+
+/// Step aside for a launched game: exit Big Picture fullscreen (if active) and
+/// minimize the launcher so OpenBoiler never blocks or covers the game window.
+/// Returns whether the window WAS fullscreen, so [`restore_window_after_game`]
+/// can put it back exactly as the user left it when the game exits.
+pub(crate) fn yield_window_for_game(app: &tauri::AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let was_fullscreen = window.is_fullscreen().unwrap_or(false);
+    if was_fullscreen {
+        let _ = window.set_fullscreen(false);
+    }
+    let _ = window.minimize();
+    was_fullscreen
+}
+
+/// Restore the launcher after a game exits: unminimize, re-enter fullscreen when
+/// Big Picture Mode was active before launch, and take foreground focus back.
+pub(crate) fn restore_window_after_game(app: &tauri::AppHandle, restore_fullscreen: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        if restore_fullscreen {
+            let _ = window.set_fullscreen(true);
+        }
+        let _ = window.set_focus();
     }
 }
 

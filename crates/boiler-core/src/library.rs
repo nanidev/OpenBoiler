@@ -408,7 +408,11 @@ pub fn launch_local_game(games_root: &Path, entry: &LocalGameEntry) -> Result<st
             }
         }
     }
-    Ok(command.spawn()?)
+    let child = command.spawn()?;
+    // Grant the game process permission to take foreground focus immediately
+    // (no-op on non-Windows hosts).
+    runner::allow_child_foreground(child.id());
+    Ok(child)
 }
 
 #[cfg(test)]

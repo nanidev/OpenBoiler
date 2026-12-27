@@ -4,12 +4,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 // Thin Tauri v2 adapter over boiler-core: every command delegates to core logic.
-use std::collections::BTreeMap;
-
 use boiler_core::install::{self, InstallRecord};
-use boiler_core::runner::{self, LaunchPlan, RunnerCheck, RunnerOverrides};
-use boiler_core::{library, queue, savesnap, scan, updates};
-use serde::{Deserialize, Serialize};
+use boiler_core::runner::{self, LaunchPlan, RunnerCheck};
+use boiler_core::{library, queue, scan, updates};
+use serde::Serialize;
 use tauri::Manager;
 
 // Focused helper modules extracted from this shell so the catalog offline-cache
@@ -17,6 +15,7 @@ use tauri::Manager;
 // integration stay unit-testable and each file stays small.
 mod catalog_cache;
 mod feed_commands;
+mod game_commands;
 mod platform;
 mod services;
 mod transfers;
@@ -143,47 +142,6 @@ fn verify_install_report(game_id: String) -> Result<InstallHealthView, String> {
     Ok(services::health_view(&health))
 }
 
-/// Library entry enriched with health, runner profile, prefix path, and compat.
-#[derive(Serialize)]
-struct LibraryGame {
-    record: InstallRecord,
-    health: InstallHealthView,
-    profile: String,
-    wine_prefix: Option<String>,
-}
-
-#[tauri::command]
-fn library() -> Result<Vec<LibraryGame>, String> {
-    let root = install::default_games_root();
-    let records = install::list_installed(&root).map_err(|e| e.to_string())?;
-    let overrides = load_overrides()?;
-    let mut out = Vec::with_capacity(records.len());
-    for record in records {
-        let health =
-            install::verify_installed_report(&root, &record.game_id).map_err(|e| e.to_string())?;
-        let game_overrides = overrides.get(&record.game_id).cloned().unwrap_or_default();
-        let plan = runner::plan_launch_with_overrides(
-            &root,
-            &record,
-            record.compat.as_ref(),
-            &game_overrides,
-        );
-        out.push(LibraryGame {
-            profile: plan.profile.to_string(),
-            wine_prefix: plan.wine_prefix.map(|p| p.to_string_lossy().into_owned()),
-            health: services::health_view(&health),
-            record,
-        });
-    }
-    Ok(out)
-}
-
-/// Unified library rows (catalog installs + local imports) with meta.
-#[tauri::command]
-fn list_library() -> Result<Vec<library::LibraryRow>, String> {
-    library::list_library(&effective_games_root()).map_err(|e| e.to_string())
-}
-
 /// Dry-run launch plan for a game (no process is spawned), with any saved
 /// per-game runner overrides applied.
 #[tauri::command]
@@ -192,7 +150,9 @@ fn launch_dry_run(game_id: String) -> Result<serde_json::Value, String> {
     let record = install::read_install_record(&root, &game_id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("game '{game_id}' is not installed"))?;
-    let overrides = load_overrides()?.remove(&game_id).unwrap_or_default();
+    let overrides = game_commands::load_overrides()?
+        .remove(&game_id)
+        .unwrap_or_default();
     let plan: LaunchPlan =
         runner::plan_launch_with_overrides(&root, &record, record.compat.as_ref(), &overrides);
     let preflight = match plan.preflight() {
@@ -216,9 +176,11 @@ fn uninstall_game(game_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn launch_game(game_id: String) -> Result<(), String> {
+fn launch_game(app: tauri::AppHandle, game_id: String) -> Result<(), String> {
     let root = install::default_games_root();
-    let overrides = load_overrides()?.remove(&game_id).unwrap_or_default();
+    let overrides = game_commands::load_overrides()?
+        .remove(&game_id)
+        .unwrap_or_default();
 
     // Locally imported games launch through the library helper.
     if let Some(entry) = library::load_local_library(&root)
@@ -227,21 +189,24 @@ fn launch_game(game_id: String) -> Result<(), String> {
         .find(|e| e.game_id == game_id)
     {
         let child = library::launch_local_game(&root, &entry).map_err(|e| e.to_string())?;
-        return detach_and_track_playtime(child, root, game_id);
+        return detach_and_track_playtime(child, root, game_id, app);
     }
 
     let child = install::launch_game_with_overrides(&root, &game_id, &overrides)
         .map_err(|e| e.to_string())?;
-    detach_and_track_playtime(child, root, game_id)
+    detach_and_track_playtime(child, root, game_id, app)
 }
 
 /// Detach a spawned game process and record its wall-clock playtime. Also
 /// tracks the live game count so the native controller poller can pause input
-/// while any game is running (no ghost D-Pad/A clicks into OpenBoiler).
+/// while any game is running (no ghost D-Pad/A clicks into OpenBoiler). The
+/// launcher steps aside for the game window (fullscreen exit + minimize) and is
+/// restored to its exact prior state when the last game exits.
 fn detach_and_track_playtime(
     mut child: std::process::Child,
     root: std::path::PathBuf,
     game_id: String,
+    app: tauri::AppHandle,
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
     GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -252,6 +217,9 @@ fn detach_and_track_playtime(
     }
     // Stamp recency immediately so "Last Played" shows even for very short runs.
     let _ = library::mark_played(&root, &game_id);
+    // Step aside: exit Big Picture fullscreen (remembering whether to restore it)
+    // and minimize so the game window gets foreground focus unobstructed.
+    let was_fullscreen = platform::yield_window_for_game(&app);
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();
@@ -265,6 +233,12 @@ fn detach_and_track_playtime(
             // played "now"), then accrue the playtime.
             let _ = library::mark_played(&root, &game_id);
             let _ = library::add_play_seconds(&root, &game_id, elapsed);
+        }
+        // Restore the launcher once no game is running anymore: unminimize,
+        // re-enter Big Picture fullscreen if it was active before launch, and
+        // take focus back.
+        if GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+            platform::restore_window_after_game(&app, was_fullscreen);
         }
     });
     Ok(())
@@ -302,235 +276,10 @@ fn close_running_games() -> Result<usize, String> {
     Ok(killed)
 }
 
-// ---------- per-game save backup / restore (local timestamped zips) ----------
-
-/// Create a timestamped `.zip` backup of a game's save files under
-/// `<games_root>/.saves-backups/<game_id>/`. `extra_paths` are optional
-/// user-configured save folders archived alongside the conventional ones.
-#[tauri::command]
-fn backup_game_saves(
-    game_id: String,
-    extra_paths: Option<Vec<String>>,
-) -> Result<boiler_core::saves::BackupInfo, String> {
-    let root = effective_games_root();
-    boiler_core::saves::backup_game_saves(&root, &game_id, &extra_paths.unwrap_or_default())
-        .map_err(|e| e.to_string())
-}
-
-/// List a game's save backups, newest first.
-#[tauri::command]
-fn list_save_backups(game_id: String) -> Result<Vec<boiler_core::saves::BackupListing>, String> {
-    let root = effective_games_root();
-    boiler_core::saves::list_save_backups(&root, &game_id).map_err(|e| e.to_string())
-}
-
-/// Restore a save backup into the game directory. `zip_path` selects a specific
-/// backup; omit it to restore the newest one. Zip-slip guarded.
-#[tauri::command]
-fn restore_game_saves(game_id: String, zip_path: Option<String>) -> Result<Vec<String>, String> {
-    let root = effective_games_root();
-    boiler_core::saves::restore_game_saves(&root, &game_id, zip_path.as_deref())
-        .map_err(|e| e.to_string())
-}
-
-/// Persist that a game has launched at least once (drives the one-time
-/// Windows Firewall first-launch tip in the UI). Backward compatible: records
-/// without the field simply start as `false`.
-#[tauri::command]
-fn mark_first_launched(game_id: String) -> Result<(), String> {
-    install::mark_first_launched(&effective_games_root(), &game_id).map_err(|e| e.to_string())
-}
-
 // ---------------------------------------------------------------------------
-// Local imports, library metadata, overrides, snapshots, desktop integration
+// Desktop integration
 // ---------------------------------------------------------------------------
 
-/// Payload for importing a manual game entry (binary/AppImage/Wine .exe).
-#[derive(Debug, Deserialize)]
-struct LocalGameInput {
-    game_id: String,
-    title: String,
-    exec_path: String,
-    /// "binary" | "appimage" | "wine-exe" | "native-exe"
-    #[serde(default = "default_kind")]
-    kind: String,
-    #[serde(default)]
-    args: Vec<String>,
-    #[serde(default)]
-    env: BTreeMap<String, String>,
-    /// Optional icon/cover path copied into the managed icons directory.
-    #[serde(default)]
-    icon_path: Option<String>,
-}
-
-fn default_kind() -> String {
-    "binary".to_owned()
-}
-
-#[tauri::command]
-fn import_local_game(input: LocalGameInput) -> Result<library::LocalGameEntry, String> {
-    let root = effective_games_root();
-    let kind = match input.kind.as_str() {
-        "binary" => library::LocalGameKind::Binary,
-        "appimage" => library::LocalGameKind::AppImage,
-        "wine-exe" | "wineexe" => library::LocalGameKind::WineExe,
-        // Native Windows .exe (spawned directly, no Wine).
-        "native-exe" | "nativeexe" | "native" => library::LocalGameKind::NativeExe,
-        other => return Err(format!("unknown kind '{other}'")),
-    };
-    let entry = library::LocalGameEntry {
-        game_id: input.game_id,
-        title: input.title,
-        exec_path: input.exec_path,
-        kind,
-        args: input.args,
-        env: input.env,
-        icon_path: None,
-        imported_at_unix: 0,
-    };
-    let saved = library::import_local_game(&root, entry).map_err(|e| e.to_string())?;
-    if let Some(icon) = &input.icon_path {
-        library::copy_icon(&root, &saved.game_id, std::path::Path::new(icon))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(saved)
-}
-
-#[tauri::command]
-fn remove_local_game(game_id: String) -> Result<(), String> {
-    library::remove_local_game(&effective_games_root(), &game_id).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn set_favorite(game_id: String, favorite: bool) -> Result<library::GameMeta, String> {
-    library::set_favorite(&effective_games_root(), &game_id, favorite).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn set_hidden(game_id: String, hidden: bool) -> Result<library::GameMeta, String> {
-    library::set_hidden(&effective_games_root(), &game_id, hidden).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn add_tag(game_id: String, tag: String) -> Result<library::GameMeta, String> {
-    library::add_tag(&effective_games_root(), &game_id, &tag).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn remove_tag(game_id: String, tag: String) -> Result<library::GameMeta, String> {
-    library::remove_tag(&effective_games_root(), &game_id, &tag).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn add_play_seconds(game_id: String, seconds: u64) -> Result<library::GameMeta, String> {
-    library::add_play_seconds(&effective_games_root(), &game_id, seconds).map_err(|e| e.to_string())
-}
-
-/// Per-game runner overrides persisted beside the sources config.
-fn overrides_path() -> std::path::PathBuf {
-    boiler_core::sources::user_config_path().with_file_name("boiler-overrides.json")
-}
-
-fn load_overrides() -> Result<BTreeMap<String, RunnerOverrides>, String> {
-    let path = overrides_path();
-    match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
-        Err(_) => Ok(BTreeMap::new()),
-    }
-}
-
-fn save_overrides(map: &BTreeMap<String, RunnerOverrides>) -> Result<(), String> {
-    let path = overrides_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    // Atomic tmp + rename so a crash never leaves half-written state.
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(
-        &tmp,
-        serde_json::to_vec_pretty(map).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-fn get_runner_overrides() -> Result<BTreeMap<String, RunnerOverrides>, String> {
-    load_overrides()
-}
-
-#[tauri::command]
-fn set_runner_overrides(
-    game_id: String,
-    overrides: Option<RunnerOverrides>,
-) -> Result<BTreeMap<String, RunnerOverrides>, String> {
-    let mut map = load_overrides()?;
-    match overrides {
-        Some(o) => {
-            map.insert(game_id, o);
-        }
-        None => {
-            map.remove(&game_id);
-        }
-    }
-    save_overrides(&map)?;
-    Ok(map)
-}
-
-#[tauri::command]
-fn detect_runners() -> Vec<runner::DetectedRunner> {
-    runner::detect_runners()
-}
-
-/// Structured runner/runtime capability report for the Settings "Runners &
-/// Runtimes Quick Setup Guide" and catalog playability badges: live Detected /
-/// Not-Installed status per relevant runtime on this host OS.
-#[tauri::command]
-fn runner_capabilities() -> Vec<runner::RunnerCapability> {
-    runner::runner_capabilities()
-}
-
-#[tauri::command]
-fn disk_usage(game_id: String) -> Result<install::DiskUsage, String> {
-    install::disk_usage_report(&effective_games_root(), &game_id).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn backup_prefix(game_id: String, dest: String) -> Result<String, String> {
-    runner::backup_prefix(
-        &effective_games_root(),
-        &game_id,
-        std::path::Path::new(&dest),
-    )
-    .map(|p| p.to_string_lossy().into_owned())
-    .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn clear_shader_cache(game_id: String) -> Result<u64, String> {
-    runner::clear_shader_cache(&effective_games_root(), &game_id).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn export_save_snapshot(game_id: String, dest_zip: String) -> Result<Vec<String>, String> {
-    savesnap::export_save_snapshot(
-        &effective_games_root(),
-        &game_id,
-        std::path::Path::new(&dest_zip),
-    )
-    .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn import_save_snapshot(game_id: String, src_zip: String) -> Result<Vec<String>, String> {
-    savesnap::import_save_snapshot(
-        &effective_games_root(),
-        &game_id,
-        std::path::Path::new(&src_zip),
-    )
-    .map_err(|e| e.to_string())
-}
 /// Generate an XDG `.desktop` shortcut for a library entry and return the
 /// path plus the `boiler://` handler registration command.
 #[tauri::command]
@@ -859,8 +608,8 @@ fn main() {
             feed_commands::import_catalog_file,
             feed_commands::trust_warnings,
             list_installed,
-            library,
-            list_library,
+            game_commands::library,
+            game_commands::list_library,
             transfers::install_game,
             verify_installed,
             verify_install_report,
@@ -871,32 +620,32 @@ fn main() {
             game_running_count,
             close_running_games,
             platform::focus_main_window,
-            backup_game_saves,
-            list_save_backups,
-            restore_game_saves,
-            mark_first_launched,
+            game_commands::backup_game_saves,
+            game_commands::list_save_backups,
+            game_commands::restore_game_saves,
+            game_commands::mark_first_launched,
             platform::host_platform,
             platform::set_big_picture,
             platform::big_picture_active,
             platform::quit_app,
             platform::allow_game_firewall,
             check_updates,
-            import_local_game,
-            remove_local_game,
-            set_favorite,
-            set_hidden,
-            add_tag,
-            remove_tag,
-            add_play_seconds,
-            get_runner_overrides,
-            set_runner_overrides,
-            detect_runners,
-            runner_capabilities,
-            disk_usage,
-            backup_prefix,
-            clear_shader_cache,
-            export_save_snapshot,
-            import_save_snapshot,
+            game_commands::import_local_game,
+            game_commands::remove_local_game,
+            game_commands::set_favorite,
+            game_commands::set_hidden,
+            game_commands::add_tag,
+            game_commands::remove_tag,
+            game_commands::add_play_seconds,
+            game_commands::get_runner_overrides,
+            game_commands::set_runner_overrides,
+            game_commands::detect_runners,
+            game_commands::runner_capabilities,
+            game_commands::disk_usage,
+            game_commands::backup_prefix,
+            game_commands::clear_shader_cache,
+            game_commands::export_save_snapshot,
+            game_commands::import_save_snapshot,
             generate_desktop_entry,
             create_desktop_shortcut,
             feed_commands::upsert_source,
