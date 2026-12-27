@@ -3,6 +3,7 @@
 // Setup Guide, CSP-accurate self-check, and redacted diagnostics export.
 
 import { state, $, escapeHtml, formatBytes, toast, showOverlay, actions } from "./core.js";
+import { switchView } from "./app.js";
 
 const { invoke } = window.__TAURI__.core;
 
@@ -214,3 +215,184 @@ export function renderRunnerGuideRows(caps) {
       ${c.detected ? "" : `<a class="btn secondary ext-link" href="${escapeHtml(c.get_url)}">Get it &#8599;</a>`}
     </div>`).join("");
 }
+
+// ---------- settings view wiring (tabs, forms and diagnostics; split out
+// with the Settings surface so app.js stays a thin orchestrator) ----------
+
+// ---------- settings tabs (role=tablist, arrow-key switching, persisted) ----------
+
+export const SETTINGS_TABS = ["general", "storage", "sources", "runners", "controllers"];
+
+export function activateSettingsTab(name, focusTab = false) {
+  if (!SETTINGS_TABS.includes(name)) name = "general";
+  for (const tab of document.querySelectorAll("#settings-tablist [role=tab]")) {
+    const on = tab.dataset.settingsTab === name;
+    tab.setAttribute("aria-selected", on ? "true" : "false");
+    tab.tabIndex = on ? 0 : -1; // roving tabindex across the tab strip
+    const pane = $(`spane-${tab.dataset.settingsTab}`);
+    if (pane) {
+      pane.classList.toggle("hidden", !on);
+      // Smooth crossfade when a settings tab panel becomes visible.
+      if (on && !pane.classList.contains("hidden")) {
+        pane.classList.remove("pane-enter");
+        void pane.offsetWidth;
+        pane.classList.add("pane-enter");
+      }
+    }
+    if (on && focusTab) tab.focus();
+    if (on) {
+      try { localStorage.setItem("ogl.settings.tab", name); } catch { /* ignore */ }
+      // Lazy per-tab refresh so data is fresh whenever a tab becomes visible.
+      if (name === "storage") renderStorageReport();
+      if (name === "controllers") updateControllerStatus();
+    }
+  }
+}
+
+for (const tab of document.querySelectorAll("#settings-tablist [role=tab]")) {
+  tab.addEventListener("click", () => activateSettingsTab(tab.dataset.settingsTab));
+  tab.addEventListener("keydown", (e) => {
+    const idx = SETTINGS_TABS.indexOf(tab.dataset.settingsTab);
+    let next = null;
+    if (e.key === "ArrowRight") next = SETTINGS_TABS[(idx + 1) % SETTINGS_TABS.length];
+    else if (e.key === "ArrowLeft") next = SETTINGS_TABS[(idx - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length];
+    else if (e.key === "Home") next = SETTINGS_TABS[0];
+    else if (e.key === "End") next = SETTINGS_TABS[SETTINGS_TABS.length - 1];
+    if (next) { e.preventDefault(); activateSettingsTab(next, true); }
+  });
+}
+
+// Restore the last-visited tab (default: General).
+try { activateSettingsTab(localStorage.getItem("ogl.settings.tab") || "general"); } catch { /* ignore */ }
+
+// Keep the Controllers-tab status line live while pads connect/disconnect.
+window.addEventListener("gamepadconnected", () => { if (state.view === "settings") updateControllerStatus(); });
+window.addEventListener("gamepaddisconnected", () => { if (state.view === "settings") updateControllerStatus(); });
+
+$("detect-runners-btn").addEventListener("click", async () => {
+  const box = $("preflight-results");
+  try {
+    const runners = await invoke("detect_runners") || [];
+    box.innerHTML = runners.length
+      ? runners.map((r) => `<div class="row"><span class="pill">${escapeHtml(r.profile)}</span><span class="grow meta">${escapeHtml(r.name)} — ${escapeHtml(r.path)}</span></div>`).join("")
+      : '<div class="meta">No runners detected on this system.</div>';
+  } catch (err) { box.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`; }
+});
+
+// General tab: one form covers paths, startup and appearance.
+$("general-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({
+    games_root: $("set-games-root").value.trim() || null,
+    legacy_ogl_fallback: $("set-legacy-fallback").checked,
+    start_big_picture: $("set-start-bp").checked,
+    auto_check_updates: $("set-auto-updates").checked,
+    theme: $("set-theme").value,
+    density: $("set-density").value,
+  });
+});
+
+// Reset Defaults: explicit confirmation, then persist the factory document.
+$("reset-defaults-btn").addEventListener("click", async () => {
+  if (!window.confirm("Reset ALL settings to their factory defaults? (Games root, appearance, storage, controllers)")) return;
+  await saveSettingsForm({
+    games_root: null, legacy_ogl_fallback: true, start_big_picture: false,
+    auto_check_updates: true, theme: "dark", density: "comfortable",
+    revision_retention: 3, auto_prune_revisions: true,
+    glyph_style: "auto", stick_deadzone: 0.35, couch_chord_enabled: true,
+  });
+  renderSettings();
+});
+
+// Storage tab: retention settings + one-click prune / clear-cache actions.
+$("storage-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({
+    revision_retention: Number($("set-retention").value),
+    auto_prune_revisions: $("set-autoprune").checked,
+  });
+});
+
+$("prune-revisions-btn").addEventListener("click", async () => {
+  try {
+    const n = await invoke("prune_revisions");
+    toast(n > 0 ? `Pruned ${n} old revision${n === 1 ? "" : "s"}` : "No revisions beyond the retention count", "success");
+    renderStorageReport();
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("clear-cache-btn").addEventListener("click", async () => {
+  try {
+    const bytes = await invoke("clear_download_cache");
+    toast(`Cleared download cache (${formatBytes(bytes)} reclaimed)`, "success");
+    renderStorageReport();
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// Sources tab: subscribe to an HTTPS feed (same trust gate as the Sources view).
+$("set-feed-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $("set-feed-url").value.trim();
+  if (!/^https:\/\//i.test(url)) { toast("Feed URL must be https://", "error"); return; }
+  let warning = "Third-party feeds are UNTRUSTED until verified.";
+  try { warning = await invoke("third_party_feed_warning"); } catch (_) { /* keep default */ }
+  if (!window.confirm(warning + "\n\nAdd this untrusted source anyway?")) return;
+  try {
+    let host = url;
+    try { host = new URL(url).hostname; } catch (_) { /* keep raw */ }
+    const id = "feed-" + host.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase();
+    state.sources = await invoke("upsert_source", { source: {
+      sourceId: id, name: host, manifestUrl: url,
+      pubkeyEd25519: $("set-feed-pubkey").value.trim(), extraPubkeyEd25519: [],
+    } });
+    e.target.reset();
+    toast("Feed subscribed — manage it under Sources", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+// Sources tab: preview a local repo-v1.json file without saving anything.
+$("test-local-feed-btn").addEventListener("click", async () => {
+  const out = $("set-feed-result");
+  try {
+    const path = await invoke("pick_path", { mode: "file", title: "Choose a local feed manifest (repo-v1.json)" });
+    if (!path) return;
+    out.innerHTML = '<div class="meta">Verifying…</div>';
+    const p = await invoke("preview_local_feed", { manifestPath: path, pubkeyEd25519: "" });
+    out.innerHTML = `<div class="row"><span class="pill green">&#x2713; valid local feed</span><span class="grow meta">${escapeHtml(p.name || "(unnamed)")}${p.source_id ? ` [${escapeHtml(p.source_id)}]` : ""} — ${p.total_games} games, ${p.games_for_host_os} for this OS</span></div>`;
+  } catch (err) {
+    out.innerHTML = `<div class="meta" style="color:red">${escapeHtml(String(err))}</div>`;
+  }
+});
+
+$("goto-sources-btn").addEventListener("click", () => switchView("sources"));
+
+// Controllers tab: glyph style, deadzone slider and couch chord toggle.
+$("set-deadzone").addEventListener("input", () => {
+  $("set-deadzone-label").textContent = Number($("set-deadzone").value).toFixed(2);
+});
+
+$("controllers-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await saveSettingsForm({
+    glyph_style: $("set-glyph-style").value,
+    stick_deadzone: Number($("set-deadzone").value),
+    couch_chord_enabled: $("set-couch-chord").checked,
+  });
+});
+
+$("torrent-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
+  try {
+    await invoke("set_torrent_limits", { limits: {
+      max_download_kbps: num("tor-dl"),
+      max_upload_kbps: num("tor-ul"),
+      pause_on_launch: $("tor-pause-launch").checked,
+      seed_ratio_stop: num("tor-ratio"),
+    } });
+    toast("Torrent limits saved", "success");
+  } catch (err) { toast(String(err), "error"); }
+});
+
+$("run-preflight").addEventListener("click", runPreflight);
+$("export-diagnostics").addEventListener("click", exportDiagnostics);
