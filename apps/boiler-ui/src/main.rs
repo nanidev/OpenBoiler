@@ -18,6 +18,7 @@ mod feed_commands;
 mod game_commands;
 mod platform;
 mod services;
+mod setup_installer;
 mod transfers;
 
 use services::InstallHealthView;
@@ -669,6 +670,7 @@ fn main() {
             platform::pick_path,
             platform::open_external_url,
             platform::open_install_folder,
+            setup_installer::run_external_installer,
             feed_commands::preview_local_feed,
             app_csp,
             feed_commands::bundled_seed_provenance,

@@ -196,6 +196,13 @@ export function openDetail(gameId) {
   });
   const installBtn = $("detail-install");
   if (installBtn) installBtn.addEventListener("click", () => { closeDetail(); actions.startInstall(g.id); });
+  // In-app guided setup wizard download (external HTTPS installer targets).
+  for (const btn of $("detail-panel").querySelectorAll("[data-run-setup]")) {
+    btn.addEventListener("click", () => {
+      closeDetail();
+      if (actions.runSetupInstaller) actions.runSetupInstaller(btn.dataset.runSetup, btn.dataset.setupUrl);
+    });
+  }
   const updateBtn = $("detail-update");
   if (updateBtn) updateBtn.addEventListener("click", () => { closeDetail(); actions.startInstall(g.id); });
   const configureBtn = $("detail-configure");

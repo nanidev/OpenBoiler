@@ -29,7 +29,7 @@ import {
   renderSettings, applyAppearance, SETTINGS_TABS, activateSettingsTab,
   openRunnerGuideModal,
 } from "./settings.js";
-import { renderDownloads, refreshQueue, renderQueue, updateQueueBadge, updateSteamFooterBar, startInstall } from "./downloads_ui.js";
+import { renderDownloads, refreshQueue, renderQueue, updateQueueBadge, updateSteamFooterBar, startInstall, startSetupInstaller } from "./downloads_ui.js";
 import { launchInstalledGame, renderLibrary, syncAvailableUpdates } from "./library_ui.js";
 import {
   openDetail, closeDetail, openConfigure, openCouchModal, closeCouchModal,
@@ -182,6 +182,8 @@ function wireCatalogCards(nodes) {
     btn.dataset.wired = "1";
     btn.addEventListener("click", () => startInstall(btn.dataset.install));
   }
+  // [data-run-setup] buttons are handled by ONE delegated document listener
+  // (installed near the bottom of this file) covering every render surface.
   // Adopt a detected external installation into the Library and launch it.
   for (const btn of grid.querySelectorAll("[data-adopt]")) {
     if (btn.dataset.wired) continue;
@@ -622,6 +624,18 @@ listen("boiler://download-progress", (event) => {
   if (state.view === "downloads") renderDownloads();
 });
 
+// The `boiler://external-setup-done` handler (auto-adopt into the Library) and
+// the `[data-run-setup]` delegation below live with the rest of the setup flow.
+
+// In-app guided setup installer: one delegated listener covers every surface
+// that renders primaryInstallButton() — #catalog-grid cards, the Big Picture
+// hero, and the Game Detail sheet — so re-rendered buttons need no per-node wiring.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-run-setup]");
+  if (!btn) return;
+  startSetupInstaller(btn.dataset.runSetup, btn.dataset.setupUrl);
+});
+
 // gamepad.js (a classic script) reaches app functions through `window.*`:
 // ES-module top-level declarations are NOT global properties, so bridge every
 // surface the controller layer drives explicitly.
@@ -645,7 +659,7 @@ Object.assign(window, {
   // ReferenceError before renderCatalog() paints.
   Object.assign(actions, {
     refreshInstalled, renderAll, closeDetail,
-    renderCatalog, renderLibrary, renderDownloads, startInstall,
+    renderCatalog, renderLibrary, renderDownloads, startInstall, runSetupInstaller: startSetupInstaller,
     openDetail, openConfigure, switchView, toggleMode, refreshCatalogs,
     syncAvailableUpdates, catalogPillCounts, scheduleCatalogBatches,
     launchInstalledGame, filteredGames,
@@ -673,7 +687,15 @@ Object.assign(window, {
   // badges, plus runner capability detection — runs after paint and updates
   // badges smoothly when it lands.
   renderAll();
-  refreshInstalled().then(() => renderAll()).catch((e) => toast(String(e), "error"));
+  // Startup double-render fix: when the catalog has no games yet, let
+  // refreshCatalogs() perform the first populated paint so the grid renders
+  // exactly once. Only re-render here when badges need updating (catalog
+  // already painted with games) or another view is active.
+  refreshInstalled()
+    .then(() => {
+      if (state.snapshots.length > 0 || state.view !== "catalog") renderAll();
+    })
+    .catch((e) => toast(String(e), "error"));
   invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully

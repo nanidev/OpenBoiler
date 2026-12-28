@@ -8,6 +8,7 @@ import {
 } from "./core.js";
 
 const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
 // Click-clobber guard: renderDownloads() replaces #downloads-list's innerHTML on
 // every progress event and poll tick. A re-render landing between mousedown and
@@ -371,6 +372,70 @@ export async function startInstall(gameId) {
     renderQueue();
   }
 }
+
+// ---------- in-app guided setup installer (external HTTPS wizards) ----------
+
+// Download an upstream setup wizard (.exe/.msi/.AppImage/.dmg or NSIS/Inno/MSI
+// archive) over HTTPS and hand it to the backend worker, which runs it and
+// reports back on `boiler://external-setup-done` (handled in app.js). Shares
+// the live queue/drawer/footer-bar telemetry with digest-verified installs.
+export async function startSetupInstaller(gameId, url) {
+  if (!gameId || !url) return;
+  // Hard guard: never stack a second setup download on top of a live one.
+  if (state.pendingInstalls.has(gameId)) return;
+  state.pendingInstalls.add(gameId);
+  state.queue.set(gameId, { bytesDone: 0, bytesTotal: null, phase: "downloading" });
+  state.queueDismissed = false; // new activity re-opens the drawer
+  renderQueue();
+  updateSteamFooterBar();
+  toast(`Downloading upstream setup wizard for ${gameId} (unverified upstream binary — Windows SmartScreen / UAC will verify publisher)…`);
+  try {
+    await invoke("run_external_installer", { gameId, url });
+  } catch (e) {
+    state.queue.delete(gameId);
+    state.pendingInstalls.delete(gameId);
+    renderQueue();
+    updateSteamFooterBar();
+    toast(`Setup failed for ${gameId}: ${e}`, "error");
+  }
+}
+
+// Setup wizard worker finished: clear the live transfer telemetry, then either
+// auto-adopt the freshly installed executable into the Library or nudge the
+// user to scan for it when detection found nothing (custom install folders).
+listen("boiler://external-setup-done", async (event) => {
+  const p = event.payload;
+  if (!p || !p.game_id) return;
+  state.queue.delete(p.game_id);
+  state.pendingInstalls.delete(p.game_id);
+  renderQueue();
+  updateSteamFooterBar();
+  if (!p.ok) {
+    toast(`Setup failed for ${p.game_id}: ${p.error || "unknown error"}`, "error");
+    return;
+  }
+  try {
+    if (p.detected_exec) {
+      // Auto-adopt: the wizard installed into a standard OS location.
+      await invoke("adopt_external_install", { execPath: p.detected_exec });
+      await actions.refreshInstalled();
+      actions.renderAll();
+      toast(`✓ ${p.game_id} installed and added to your Library!`, "success");
+    } else {
+      await actions.refreshInstalled();
+      actions.renderAll();
+      pushBanner({
+        kind: "external-setup",
+        title: `Setup finished for ${p.game_id}`,
+        body: "If you installed to a custom folder, use Library → Add / Scan Games to link the executable.",
+        action_label: "Open Library",
+        on_action: () => actions.switchView("library"),
+      });
+    }
+  } catch (err) {
+    toast(`Could not finish setup for ${p.game_id}: ${err}`, "error");
+  }
+});
 
 export function renderQueue() {
   const drawer = $("queue-drawer");

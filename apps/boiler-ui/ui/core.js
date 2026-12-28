@@ -64,6 +64,7 @@ export const actions = {
   renderDownloads: null,     // () => void — re-render the Downloads / Transfers view
   renderSources: null,       // () => void — re-render the Sources list
   startInstall: null,        // (gameId) => Promise<void> — queue/verify an install
+  runSetupInstaller: null,   // (gameId, url) => Promise<void> — download + run an upstream HTTPS setup wizard in-app
   openDetail: null,          // (gameId) => void — open the Game Detail sheet
   closeDetail: null,         // () => void — close the Game Detail / drawer overlay
   openConfigure: null,       // (gameId) => void — open the Configure drawer
@@ -155,9 +156,22 @@ export function isDemoSource(url) {
   return /example\.(org|com|net)/i.test(String(url || ""));
 }
 
-// Primary card action: digest-verified in-app Install, or an external
-// "Get Installer" link for unverified/empty-digest targets (never enqueue a
-// download that would trip `BLAKE3 digest mismatch: expected , got ...`).
+// True when the external URL points at an upstream setup wizard/installer that
+// OpenBoiler can download over HTTPS and run in-app: a direct .exe/.msi/
+// .AppImage/.dmg link, or a native target whose archive format is a Windows
+// installer container (NSIS / Inno Setup / MSI).
+export function isSetupInstallerUrl(url, g) {
+  const u = String(url || "");
+  if (!/^https:\/\//i.test(u)) return false; // TLS-only invariant: never offer http:// wizards
+  const native = ((g && g.targets) || {})[hostTargetKey()];
+  const archive = String((native && native.archive) || "").toLowerCase();
+  if (["nsis", "inno", "msi"].includes(archive)) return true;
+  return /\.(exe|msi|appimage|dmg)(\?|$)/i.test(u);
+}
+
+// Primary card action: digest-verified in-app Install, an in-app guided setup
+// wizard download for external installer URLs, or a plain "Get Installer" link
+// (never enqueue a download that would trip `BLAKE3 digest mismatch: ...`).
 export function primaryInstallButton(g) {
   if (isInstalled(g.id)) return '<span class="pill green">&#x2713; installed</span>';
   // Adopted external installs are launchable from the Library view.
@@ -171,6 +185,13 @@ export function primaryInstallButton(g) {
     const adoptBtn = detected
       ? `<button class="btn" data-adopt="${escapeHtml(detected.exec_path)}" title="Found at ${escapeHtml(detected.exec_path)} — adopt into the Library and play">&#9654; Play (Detected)</button>`
       : "";
+    // Upstream release is an HTTPS setup wizard/installer: offer the in-app
+    // guided download + run flow instead of bouncing to an external browser.
+    if (url && isSetupInstallerUrl(url, g)) {
+      const setupBtn = `<button class="btn" data-run-setup="${escapeHtml(g.id)}" data-setup-url="${escapeHtml(url)}" title="Download setup wizard over HTTPS and run it in-app">&#x2699; Download &amp; Run Setup</button>`;
+      const extLink = `<a class="btn secondary ext-link" href="${escapeHtml(url)}" title="Open download link in browser">&#8599;</a>`;
+      return adoptBtn + setupBtn + extLink;
+    }
     const getLink = url
       ? `<a class="btn secondary ext-link" href="${escapeHtml(url)}"${note}>Get Installer &#8599;</a>`
       : "";
