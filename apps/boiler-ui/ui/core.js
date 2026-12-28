@@ -47,11 +47,6 @@ export const state = {
   catalogBatch: { games: [], index: 0, token: 0 },
 };
 
-// gamepad.js and other modules read this via `window.state`: ES module
-// bindings are NOT global properties, so expose it explicitly for anything
-// that still reaches through the window object.
-window.state = state;
-
 // Late-bound app actions: app.js registers its orchestrator functions here at
 // module init so leaf modules (collections, settings, downloads, library,
 // detail, big picture, sources) can trigger cross-view work without importing
@@ -79,6 +74,37 @@ export const actions = {
   launchInstalledGame: null, // (gameId) => Promise<void> — launch + first-launch firewall tip
   filteredGames: null,       // () => games[] — query/genre/sort-filtered catalog list
   clearLibDiskCache: null,   // () => void — drop cached per-game disk sizes (library_ui.js)
+  // Controller / Big Picture / OSK hooks registered by app.js, bigpicture.js
+  // and osk.js so gamepad.js can drive the whole app through this one typed
+  // registry instead of an ad-hoc window.* function bus.
+  applyBigPictureFocus: null, // () => void — re-apply the BP focus ring after a render
+  moveBpFocus: null,          // (dx, dy) => void — move D-Pad focus in Big Picture
+  bpFocusedGame: null,        // () => game|null — currently BP-focused catalog game
+  toggleFavoriteGame: null,   // (gameId) => Promise<void> — [X] favorite toggle
+  quickOverlayOpen: null,     // () => bool — Start/Guide quick overlay visibility
+  closeQuickOverlay: null,    // () => void — dismiss the quick overlay
+  openQuickOverlay: null,     // () => void — show the quick overlay
+  toggleTrailerPlayback: null, // () => void — [A]-secondary trailer play/pause in the hero
+  closePalette: null,         // () => void — dismiss the command palette
+  toggleBigPicture: null,     // () => void — F11 / controller chord BP toggle
+  cycleBpView: null,          // (dir) => void — [LB]/[RB] Big Picture view switcher
+  cycleBpFilter: null,        // (dir) => void — [LT]/[RT] filter ribbon step
+  detailsBpFocus: null,       // () => void — move BP focus into the detail sheet
+  activateBpFocus: null,      // () => Promise<void> — [A] on the focused BP card
+  renderGlyphBar: null,       // () => void — refresh the bottom controller glyph bar
+  openCouchModal: null,       // (gameId) => void — couch quick-return modal
+  closeCouchModal: null,      // () => void — dismiss the couch quick-return modal
+  activateSettingsTab: null,  // (tabId) => void — Settings tab strip activation
+  kbMove: null,               // (dx, dy) => void — arrow-key focus movement in normal mode
+  gpStepView: null,           // (dir) => void — gamepad view stepping (gamepad.js registers)
+  openOsk: null,              // (inputEl) => void — show the on-screen keyboard for an input
+  closeOsk: null,             // () => void — hide the on-screen keyboard
+  oskOpen: null,              // () => bool — OSK visibility probe
+  oskBackspace: null,         // () => void — OSK backspace key
+  oskSpace: null,             // () => void — OSK space key
+  pressOskKey: null,          // (ch) => void — type a character into the focused input
+  moveOsk: null,              // (dx, dy) => void — move OSK cursor focus
+  onCouchChord: null,         // () => Promise<void> — Select + Start chord handler
 };
 
 // ---------- pure shared state helpers ----------
@@ -249,6 +275,22 @@ export function uiScrollBehavior() {
   try {
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   } catch (_) { return "smooth"; }
+}
+
+// Columns per rendered row: number of cards sharing the first card's offsetTop.
+// Shared by bigpicture.js's focus ring and kb_nav.js so the top-row guard stays
+// consistent — walking horizontally across row zero must NEVER trigger vertical
+// auto-scroll (the glyph-bar `scroll-margin-bottom` makes block:"nearest" yank a
+// top-row card up by ~100px, which is the "page scrolls down on some cards" jolt).
+export function catalogColsPerRow(cards) {
+  if (!cards.length) return 1;
+  const firstTop = cards[0].offsetTop;
+  let cols = 1;
+  for (let i = 1; i < cards.length; i++) {
+    if (cards[i].offsetTop > firstTop) break;
+    cols++;
+  }
+  return cols;
 }
 
 // ---------- toasts ----------

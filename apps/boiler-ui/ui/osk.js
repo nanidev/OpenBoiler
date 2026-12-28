@@ -3,9 +3,10 @@
 // [A] types, [X] backspaces, [Y] space, [B] closes. Every keystroke updates the
 // bound input's value live and dispatches a bubbling `input` event so Catalog
 // search results refresh in real time behind the keyboard. Mouse clicks on keys
-// work too. Exposed both as ES-module exports (bigpicture.js / app.js) and via
-// `window.*` for gamepad.js, which drives it from its frame handler.
-import { state, $ } from "./core.js";
+// work too. Exposed as ES-module exports (bigpicture.js / app.js) and through
+// the typed `actions` registry for gamepad.js, which drives it from its frame
+// handler.
+import { state, $, actions } from "./core.js";
 
 const ROWS = [
   ["qwertyuiop"],
@@ -177,10 +178,12 @@ export function oskSpace() {
   emitInput();
 }
 
-// ---------- wiring + window bridge (gamepad.js drives the OSK via window.*) ----------
+// ---------- wiring + actions registration (gamepad.js drives the OSK via `actions`) ----------
 
 $("osk-overlay")?.addEventListener("click", (e) => {
   if (e.target.id === "osk-overlay") closeOsk(); // click-outside dismisses
 });
 
-Object.assign(window, { openOsk, closeOsk, oskOpen, moveOsk, pressOskKey, oskBackspace, oskSpace });
+// Self-register on the shared typed bus so gamepad.js can drive the OSK from
+// its frame handler without reaching through a window global.
+Object.assign(actions, { openOsk, closeOsk, oskOpen, moveOsk, pressOskKey, oskBackspace, oskSpace });

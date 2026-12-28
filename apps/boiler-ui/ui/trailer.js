@@ -4,7 +4,7 @@
 // mounting with a browser fallback. Nothing third-party loads until the user
 // presses play; closing the sheet unloads audio instantly.
 
-import { $, escapeHtml, fallbackCoverSvg, resolveCoverImage } from "./core.js";
+import { $, escapeHtml, state, fallbackCoverSvg, resolveCoverImage } from "./core.js";
 
 // Trailer metadata arrives from the manifest in two forms (see boiler-core's
 // `Trailer` enum): a plain https URL string or `{ url, poster?, title? }`.
@@ -226,8 +226,8 @@ export function stopTrailerPlayback() {
 export function toggleTrailerPlayback() {
   const stage = $("media-stage");
   if (!stage || stage.dataset.hasTrailer !== "1") return false;
-  if (stage.querySelector("video, iframe")) { showCoverAgain(window.state.selectedGame); return true; }
-  return mountTrailer(window.state.selectedGame);
+  if (stage.querySelector("video, iframe")) { showCoverAgain(state.selectedGame); return true; }
+  return mountTrailer(state.selectedGame);
 }
 
 // Wires the unified stage's controls via ONE delegated listener on the detail
@@ -246,7 +246,7 @@ export function wireTrailerControls() {
   overlay.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-trailer-action]");
     if (!btn) return;
-    const g = window.state && window.state.selectedGame;
+    const g = state.selectedGame;
     if (!g) return;
     if (btn.dataset.trailerAction === "play") mountTrailer(g);
     else if (btn.dataset.trailerAction === "cover") showCoverAgain(g);

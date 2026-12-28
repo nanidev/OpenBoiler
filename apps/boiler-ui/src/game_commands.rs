@@ -13,6 +13,63 @@ use serde::{Deserialize, Serialize};
 use crate::services::InstallHealthView;
 
 // ---------------------------------------------------------------------------
+// Live game-process tracking (extracted from main.rs to keep it under budget)
+// ---------------------------------------------------------------------------
+
+/// Live count of launched game processes. While > 0 the native XInput poller
+/// (see `platform.rs`) stays silent so controller input never leaks into
+/// OpenBoiler as ghost clicks.
+pub(crate) static GAME_RUNNING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Live pids of launched game processes (drives "Close Running Game").
+static RUNNING_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// Number of launched game processes currently alive. The UI polls this to
+/// pause controller navigation while a game is running (see gamepad.js).
+#[tauri::command]
+pub(crate) fn game_running_count() -> u32 {
+    GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Terminate every running game process (couch quick-return modal action).
+/// Returns how many processes were signalled. Best effort per pid.
+#[tauri::command]
+pub(crate) fn close_running_games() -> Result<usize, String> {
+    let pids: Vec<u32> = RUNNING_PIDS.lock().map(|g| g.clone()).unwrap_or_default();
+    let mut killed = 0usize;
+    for pid in pids {
+        #[cfg(windows)]
+        let status = std::process::Command::new("taskkill")
+            .args(["/pid", &pid.to_string(), "/t", "/f"])
+            .status();
+        #[cfg(not(windows))]
+        let status = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .status();
+        if matches!(&status, Ok(s) if s.success()) {
+            killed += 1;
+        }
+    }
+    Ok(killed)
+}
+
+/// Record a freshly spawned game process: bump the live count and track its pid.
+pub(crate) fn track_game_started(pid: u32) {
+    GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut pids) = RUNNING_PIDS.lock() {
+        pids.push(pid);
+    }
+}
+
+/// Record a game process exit: drop its pid and decrement the live count.
+pub(crate) fn track_game_exited(pid: u32) {
+    GAME_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut pids) = RUNNING_PIDS.lock() {
+        pids.retain(|p| *p != pid);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Library views
 // ---------------------------------------------------------------------------
 

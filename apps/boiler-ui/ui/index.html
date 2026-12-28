@@ -4,7 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>OpenBoiler</title>
-  <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="bigpicture.css" />
+    <link rel="stylesheet" href="hub_views.css" />
 </head>
 <body>
   <!-- App root: receives the `.big-picture` class (10-foot CSS hooks key off
@@ -488,10 +490,10 @@
     </div>
   </div>
 
-  <!-- ES modules: app.js is the orchestrator and imports core/trailer/
-       collections/settings; gamepad.js stays a classic script (it drives the
-       app through the explicit window bridge installed by app.js). -->
+  <!-- ES modules: gamepad.js is the controller/OSK input layer and app.js is
+       the orchestrator; both import core/collections/etc. through the shared
+       `actions` registry in core.js (no window.* function bus). -->
+  <script type="module" src="./gamepad.js"></script>
   <script type="module" src="./app.js"></script>
-  <script src="gamepad.js"></script>
 </body>
 </html>

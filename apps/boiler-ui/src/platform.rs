@@ -556,11 +556,12 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
             // must never send ghost D-Pad/A clicks to OpenBoiler in the background.
             // The snapshot still tracks live state so inputs held across the
             // pause do not re-fire as fresh edges when focus returns.
-            let paused = crate::GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) > 0
-                || poll_window
-                    .as_ref()
-                    .map(|w| !w.is_focused().unwrap_or(true))
-                    .unwrap_or(false);
+            let paused =
+                crate::game_commands::GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) > 0
+                    || poll_window
+                        .as_ref()
+                        .map(|w| !w.is_focused().unwrap_or(true))
+                        .unwrap_or(false);
             // Analog triggers past the press threshold ([LT / RT] filter cycle).
             let (lt, rt) = if connected {
                 (

@@ -25,11 +25,6 @@ mod win_focus;
 use services::InstallHealthView;
 use transfers::TransferRegistry;
 
-/// Live count of launched game processes. While > 0 the native XInput poller
-/// (see `platform.rs`) stays silent so controller input never leaks into
-/// OpenBoiler as ghost clicks.
-static GAME_RUNNING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 #[tauri::command]
 fn list_installed() -> Result<Vec<InstallRecord>, String> {
     install::list_installed(&install::default_games_root()).map_err(|e| e.to_string())
@@ -221,12 +216,9 @@ fn detach_and_track_playtime(
     was_fullscreen: bool,
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
-    GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // Track the live pid so the couch "Close Running Game" action can terminate it.
     let pid = child.id();
-    if let Ok(mut pids) = RUNNING_PIDS.lock() {
-        pids.push(pid);
-    }
+    game_commands::track_game_started(pid);
     // Stamp recency immediately so "Last Played" shows even for very short runs.
     let _ = library::mark_played(&root, &game_id);
     // Guaranteed foreground activation: a watcher focuses the game's first visible window.
@@ -234,10 +226,7 @@ fn detach_and_track_playtime(
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();
-        GAME_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        if let Ok(mut pids) = RUNNING_PIDS.lock() {
-            pids.retain(|p| *p != pid);
-        }
+        game_commands::track_game_exited(pid);
         let elapsed = started.elapsed().as_secs();
         if elapsed > 0 {
             // Re-stamp recency at session end too (a long run should count as
@@ -248,7 +237,7 @@ fn detach_and_track_playtime(
         // Restore the launcher once no game is running anymore: unminimize,
         // re-enter Big Picture fullscreen if it was active before launch, and
         // take focus back.
-        if GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        if game_commands::GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) == 0 {
             platform::restore_window_after_game(&app, was_fullscreen);
             // Steam-style "session complete" notification: the UI listens for
             // this event and toasts the session length + total playtime.
@@ -260,38 +249,6 @@ fn detach_and_track_playtime(
         }
     });
     Ok(())
-}
-
-/// Number of launched game processes currently alive. The UI polls this to
-/// pause controller navigation while a game is running (see gamepad.js).
-#[tauri::command]
-fn game_running_count() -> u32 {
-    GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Live pids of launched game processes (drives "Close Running Game").
-static RUNNING_PIDS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
-
-/// Terminate every running game process (couch quick-return modal action).
-/// Returns how many processes were signalled. Best effort per pid.
-#[tauri::command]
-fn close_running_games() -> Result<usize, String> {
-    let pids: Vec<u32> = RUNNING_PIDS.lock().map(|g| g.clone()).unwrap_or_default();
-    let mut killed = 0usize;
-    for pid in pids {
-        #[cfg(windows)]
-        let status = std::process::Command::new("taskkill")
-            .args(["/pid", &pid.to_string(), "/t", "/f"])
-            .status();
-        #[cfg(not(windows))]
-        let status = std::process::Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .status();
-        if matches!(&status, Ok(s) if s.success()) {
-            killed += 1;
-        }
-    }
-    Ok(killed)
 }
 
 // ---------------------------------------------------------------------------
@@ -635,8 +592,8 @@ fn main() {
             rollback_game,
             launch_game,
             launch_dry_run,
-            game_running_count,
-            close_running_games,
+            game_commands::game_running_count,
+            game_commands::close_running_games,
             platform::focus_main_window,
             game_commands::backup_game_saves,
             game_commands::list_save_backups,

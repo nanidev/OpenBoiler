@@ -1,14 +1,17 @@
 // OpenBoiler UI — Big Picture / couch mode: 10-foot layout, quick filter
-// ribbon, hero stage, glyph bar, Quick Overlay, [LB/RB] view-switch tracker,
-// controller focus movement and the keyboard arrow-navigation roving tabindex.
-// Split out of app.js; shared state/primitives still come from core.js.
+// ribbon, hero stage, glyph bar, Quick Overlay, [LB/RB] view-switch tracker and
+// controller focus movement. Split out of app.js; shared state/primitives come
+// from core.js and the keyboard arrow-navigation roving tabindex lives in
+// kb_nav.js (imported below — no circular dependency).
 import {
   state, actions, $, escapeHtml, uiScrollBehavior, resolveCoverImage,
-  fallbackCoverSvg, isInstalled, isInLibrary,
+  fallbackCoverSvg, isInstalled, isInLibrary, catalogColsPerRow,
 } from "./core.js";
 import { metaFor, formatPlaytimeShort, toggleFavoriteGame } from "./collections.js";
 import { resolveTrailer } from "./trailer.js";
 import { openOsk } from "./osk.js";
+import { vendorGlyphs } from "./gamepad_vendor.js";
+import { resetKbFocusIndex, applyRovingTabindex, kbNavCards } from "./kb_nav.js";
 // No imports from ./app.js / ./library_ui.js / ./detail_ui.js: catalog batch
 // state, pill counts and cross-view actions are reached through core.js so the
 // ES-module graph stays a strict DAG (zero circular imports).
@@ -239,13 +242,13 @@ export function renderBigPictureHero() {
 }
 
 // Persistent bottom controller glyph bar. Glyphs adapt to the connected pad
-// vendor (see gamepad.js `window.OGLGamepad.vendorGlyphs`); falls back to the
+// vendor (see gamepad_vendor.js `vendorGlyphs`); falls back to the
 // generic Xbox-style layout when no pad is connected yet.
 export function renderGlyphBar() {
   const bar = $("bp-glyphbar");
   if (!bar) return;
   let glyphs = null;
-  try { glyphs = window.OGLGamepad && window.OGLGamepad.vendorGlyphs(); } catch (_) { /* gamepad.js not loaded */ }
+  try { glyphs = vendorGlyphs(); } catch (_) { /* Gamepad API unavailable */ }
   const g = glyphs || { a: "A", b: "B", x: "X", y: "Y", vendor: "" };
   bar.innerHTML = `
     <span class="glyph"><b class="glyph-key glyph-a">[${escapeHtml(g.a)}]</b> Play / Install</span>
@@ -371,8 +374,8 @@ export function focusBpViewStart() {
     return;
   }
   // Downloads / Sources / Settings: park the ring on the first control.
-  if (typeof window.gpStepView === "function") {
-    try { window.gpStepView(0); return; } catch (_) { /* gamepad.js not loaded */ }
+  if (typeof actions.gpStepView === "function") {
+    try { actions.gpStepView(0); return; } catch (_) { /* gamepad.js not loaded */ }
   }
 }
 // ---------- Big Picture [LB / RB] view-switch tracker ----------
@@ -564,173 +567,6 @@ export function activateBpFocus() {
 export function detailsBpFocus() {
   const g = bpFocusedGame();
   if (g) actions.openDetail(g.id);
-}
-
-// ---------- keyboard arrow navigation & roving tabindex ----------
-// Arrow keys drive the Catalog grid and Library list with real DOM focus and a
-// roving tabindex (exactly one card/row is tabbable at a time), so keyboard,
-// screen-reader and controller users all track the same focused item. Enter
-// activates; Home / End jump to the first / last item.
-
-let kbFocusIndex = 0; // roving-tabindex position within the current view's grid
-
-export function resetKbFocusIndex() { kbFocusIndex = 0; }
-
-export function kbNavCards(view) {
-  if (view === "catalog") return [...$("catalog-grid").querySelectorAll("[data-game]")];
-  // Library walks the Steam-style shelf cards first, then the game rows below.
-  if (view === "library") {
-    const shelves = $("library-shelves")
-      ? [...document.querySelectorAll("#library-shelves .steam-shelf-card")]
-      : [];
-    return [...shelves, ...$("library-list").querySelectorAll("[data-librow]")];
-  }
-  return [];
-}
-
-// Exclusive glowing controller ring across the Library's shelf cards and rows
-// (Big Picture Mode or any detected gamepad only — mouse users never see it).
-function toggleLibraryBpFocus(el) {
-  const show = state.bigPicture || state.gamepadActive;
-  document.querySelectorAll("#library-shelves .steam-shelf-card.bp-focus, #library-list [data-librow].bp-focus")
-    .forEach((c) => c.classList.remove("bp-focus"));
-  if (el && show) el.classList.add("bp-focus");
-}
-
-// Columns per rendered row: number of cards sharing the first card's offsetTop.
-// Every focus-scroll path uses this so the top-row guard stays consistent —
-// walking horizontally across row zero must NEVER trigger vertical auto-scroll
-// (the glyph-bar `scroll-margin-bottom` makes block:"nearest" yank a top-row
-// card up by ~100px, which is the "page scrolls down on some cards" jolt).
-export function catalogColsPerRow(cards) {
-  if (!cards.length) return 1;
-  const firstTop = cards[0].offsetTop;
-  let cols = 1;
-  for (let i = 1; i < cards.length; i++) {
-    if (cards[i].offsetTop > firstTop) break;
-    cols++;
-  }
-  return cols;
-}
-
-// Exactly one card/row keeps tabindex="0" (the roving stop); the rest are -1.
-export function applyRovingTabindex() {
-  const cards = kbNavCards(state.view);
-  if (!cards.length) { kbFocusIndex = 0; return; }
-  if (kbFocusIndex >= cards.length) kbFocusIndex = cards.length - 1;
-  cards.forEach((c, i) => c.setAttribute("tabindex", i === kbFocusIndex ? "0" : "-1"));
-  // Keep the glowing controller ring glued to the roving stop in Library.
-  if (state.view === "library") toggleLibraryBpFocus(cards[kbFocusIndex]);
-}
-
-export function kbMove(dx, dy) {
-  const cards = kbNavCards(state.view);
-  if (!cards.length) return;
-  // Estimate columns from the rendered layout so Up/Down move a real row.
-  const cols = state.view === "catalog" ? catalogColsPerRow(cards) : 1;
-  // Library: Left/Right step one item at a time across shelf cards and rows.
-  if (state.view === "library" && dx !== 0 && dy === 0) {
-    kbFocusIndex = Math.max(0, Math.min(kbFocusIndex + dx, cards.length - 1));
-    applyRovingTabindex();
-    const el = cards[kbFocusIndex];
-    try { el.focus({ preventScroll: true }); } catch (_) {}
-    try { el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() }); } catch (_) {}
-    return;
-  }
-  let next = kbFocusIndex + dx + dy * cols;
-  next = Math.max(0, Math.min(next, cards.length - 1));
-  kbFocusIndex = next;
-  applyRovingTabindex();
-  const el = cards[next];
-  try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
-  // Top-row guard (catalog): never vertically auto-scroll a first-row card —
-  // the glyph-bar scroll-margin would yank it up; focus stays rock-steady.
-  if (!(state.view === "catalog" && next < cols)) {
-    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
-  }
-  // Keep the controller focus ring in sync when navigating the catalog.
-  if (state.view === "catalog") {
-    state.bpFocusIndex = next;
-    applyBigPictureFocus();
-  }
-}
-
-export function kbJump(toEnd) {
-  const cards = kbNavCards(state.view);
-  if (!cards.length) return;
-  kbFocusIndex = toEnd ? cards.length - 1 : 0;
-  applyRovingTabindex();
-  const el = cards[kbFocusIndex];
-  try { el.focus({ preventScroll: true }); } catch (_) { /* detached */ }
-  // Top-row guard (catalog): Home lands on row zero, which must stay pinned.
-  if (!(state.view === "catalog" && kbFocusIndex < catalogColsPerRow(cards))) {
-    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() });
-  }
-  if (state.view === "catalog") {
-    state.bpFocusIndex = kbFocusIndex;
-    applyBigPictureFocus();
-  }
-}
-
-// Enter on a focused card/row: catalog opens the detail sheet; library shelf
-// cards fire their ▶ Play button (fallback: detail sheet); rows launch.
-export function kbActivate() {
-  const cards = kbNavCards(state.view);
-  const el = cards[kbFocusIndex];
-  if (!el) return;
-  if (state.view === "library" && el.classList.contains("steam-shelf-card")) {
-    const id = el.dataset.shelfOpen;
-    if (!id) return;
-    const launchBtn = el.querySelector("[data-shelf-launch]");
-    if (launchBtn) { launchBtn.click(); return; }
-    actions.openDetail(id);
-    return;
-  }
-  const id = el.dataset.game || el.dataset.librow;
-  if (!id) return;
-  if (state.view === "catalog") { actions.openDetail(id); return; }
-  const launchBtn = el.querySelector("[data-launch]");
-  if (launchBtn) launchBtn.click();
-}
-
-// True while a modal overlay owns the keyboard (focus trap takes over). The
-// list covers EVERY overlay in top-to-bottom z-order so no surface can leak
-// focus or arrow keys back to the page behind it.
-export function anyOverlayOpen() {
-  return ["couch-overlay", "osk-overlay", "bp-overlay", "palette-overlay", "detail-overlay"].some((id) => {
-    const ov = $(id);
-    return !!ov && !ov.classList.contains("hidden");
-  });
-}
-
-// Focus trap: Tab cycles within the topmost open overlay instead of escaping to
-// the page behind it. Returns true when the event was consumed.
-export function trapTabInOverlay(e) {
-  const ids = ["osk-overlay", "couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
-  const ovId = ids.find((id) => {
-    const ov = $(id);
-    return !!ov && !ov.classList.contains("hidden");
-  });
-  if (!ovId) return false;
-  const ov = $(ovId);
-  const focusables = [...ov.querySelectorAll(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  )].filter((el) => el.offsetParent !== null || el === document.activeElement);
-  if (!focusables.length) return true; // swallow Tab inside an empty overlay
-  const first = focusables[0];
-  const last = focusables[focusables.length - 1];
-  const active = document.activeElement;
-  if (e.shiftKey && (active === first || !ov.contains(active))) {
-    e.preventDefault();
-    last.focus();
-    return true;
-  }
-  if (!e.shiftKey && (active === last || !ov.contains(active))) {
-    e.preventDefault();
-    first.focus();
-    return true;
-  }
-  return false;
 }
 
 // ---------- Big Picture chrome wiring (split out with Big Picture mode) ----------

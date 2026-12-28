@@ -1,0 +1,639 @@
+/* Game Detail Hub, Collections, Library shelves, Settings & runner-guide styles — split out of styles.css. */
+
+.detail-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.detail-table td, .detail-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.detail-table th { color: var(--muted); font-weight: 600; }
+
+/* Settings collapsible sections */
+/* Tabbed Settings view: crisp horizontal tab strip (role=tablist) above the
+   active pane. Arrow keys move between tabs with a roving tabindex. */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  max-width: 920px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.settings-tabs [role="tab"] {
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 16px;
+}
+.settings-tabs [role="tab"]:hover { background: var(--panel-2); color: var(--text); }
+.settings-tabs [role="tab"][aria-selected="true"] {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+  margin-bottom: -1px;
+  border-bottom: 1px solid var(--panel);
+}
+.settings-tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent, #4c8dff); outline-offset: -2px; }
+.settings-pane { max-width: 920px; }
+/* Balanced content width for Settings + Sources on 1080p/1440p displays. */
+#settings-view .settings-form,
+#sources-view .settings-form { max-width: 920px; }
+.settings-pane > .settings-form,
+.settings-pane > div {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px 16px;
+}
+.settings-form input[type="range"] { accent-color: var(--accent, #4c8dff); max-width: 320px; }
+
+
+/* Settings & source forms */
+.section-title { margin: 22px 0 10px; font-size: 15px; color: var(--text); }
+.settings-form { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.settings-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+.settings-form input[type="text"],
+.settings-form input[type="url"] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+/* <select> elements keep the global dark-glass styling (see select rules). */
+.settings-form select { font-size: 13px; }
+.settings-form .btn { align-self: flex-start; }
+
+
+/* Collections / Shelves row in the Game Detail sheet */
+.collections-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.collection-chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 12px 4px 8px;
+  background: var(--panel-2);
+}
+/* Full-width flex row inside the narrow .hub-aside column: the input shrinks
+   (min-width: 0 defeats the default form-control min-content floor) while the
+   "+ Create" button keeps its intrinsic width, so it can never be clipped. */
+.collections-create { display: flex; width: 100%; align-items: center; gap: 6px; margin-left: 0; }
+.collections-create input[type="text"] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 13px;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.collections-create .btn { flex: 0 0 auto; white-space: nowrap; }
+.collections-create input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Path fields with an embedded native-picker button */
+.path-field { position: relative; display: inline-flex; align-items: center; width: 100%; }
+.path-field input { padding-right: 40px !important; width: 100%; }
+.pick-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 9px !important;
+  font-size: 13px !important;
+  line-height: 1.2;
+}
+
+/* Dismissible status banners (source failures, self-check notes) */
+#banners { display: flex; flex-direction: column; gap: 8px; padding: 0 22px; }
+#banners:not(:empty) { padding-top: 14px; }
+.banner {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--amber);
+  border-radius: 9px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.banner.source-error { border-left-color: var(--red); }
+.banner.firewall-tip { border-left-color: var(--accent); }
+.banner .grow { flex: 1; min-width: 0; }
+.banner .meta { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
+.banner-remediation { color: var(--accent) !important; }
+.banner .close-x { cursor: pointer; color: var(--muted); font-size: 15px; padding: 4px; }
+.banner .close-x:hover { color: var(--text); }
+
+/* Downloads view */
+.downloads-head { margin-bottom: 12px; }
+.downloads-head h3 { margin: 0; }
+
+/* Textarea + number inputs in forms */
+.settings-form textarea,
+.settings-form input[type="number"] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+/* Runners & Runtimes Quick Setup Guide rows (Settings + modal) */
+.guide-row { align-items: center; margin-bottom: 8px; }
+.guide-row h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Library summary ribbon: installed count / total disk / total playtime pills
+   plus the "Check All for Updates" sweep button. Wraps cleanly at narrow widths. */
+.lib-summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+.lib-summary .pill { white-space: nowrap; }
+
+/* Steam-style hero game sheet (detail drawer header). */
+.hero-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hero-title-row h2 { margin: 0; }
+.hero-fav { font-size: 1em; }
+.hero-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+
+/* Unified cover/trailer media stage (Game Detail hero sheet). ONE 16:9 element
+   is both the cover banner and the trailer player: games with a trailer show a
+   sleek "? Watch Trailer" badge over the cover; pressing it swaps in a native
+   <video> or provider <iframe> in-place (nothing third-party loads before that
+   click) plus a subtle "? Show Cover" toggle back. */
+.media-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 6px;
+  background: var(--panel-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.media-stage .media-stage-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-stage .art-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.media-stage video,
+.media-stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+.trailer-watch-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  padding: 10px 22px;
+  font-size: 1.05rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  backdrop-filter: blur(2px);
+}
+.trailer-watch-badge:hover { background: var(--accent); border-color: var(--accent); }
+.trailer-show-cover {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  backdrop-filter: blur(2px);
+}
+.trailer-show-cover:hover { background: var(--accent); border-color: var(--accent); }
+.media-stage-fallback { margin: 4px 0 10px; }
+
+/* Instant trailer loading feedback: sleek centered spinner + "Loading trailer�"
+   overlay on the 16:9 stage while the <iframe>/<video> loads. Fades out cleanly
+   on `load` / `loadeddata`; a JS safety timeout removes it if neither fires, so
+   the spinner can never get stuck. */
+.trailer-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(5, 8, 12, 0.72);
+  backdrop-filter: blur(3px);
+  color: #fff;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  opacity: 1;
+  transition: opacity 260ms var(--ease-out);
+  pointer-events: none; /* never swallow clicks meant for the player beneath */
+}
+.trailer-loading.done { opacity: 0; }
+.trailer-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: var(--accent);
+  animation: trailer-spin 0.8s linear infinite;
+  will-change: transform; /* GPU-composited rotation */
+}
+@keyframes trailer-spin { to { transform: rotate(360deg); } }
+
+/* Keyboard arrow navigation: cards/rows take real DOM focus with a roving
+   tabindex, so the focus ring must be visible on grid items too. */
+.card:focus-visible,
+.row[data-librow]:focus-visible,
+#catalog-grid [data-game]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Catalog favorites toggle pill (mirrors the Library "Favorites only" filter). */
+.toggle-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ---------- Decluttered Library rows ---------- */
+/* Crisp 16:9 cover thumbnail on every library row/card. */
+.lib-thumb {
+  position: relative;
+  width: 112px;
+  height: 63px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.lib-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lib-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 240ms var(--ease-out);
+}
+.row:hover .lib-thumb img { transform: scale(1.05); }
+/* Clean human-readable metadata badge row (integrity / controller / trailer). */
+.lib-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.lib-badges .pill { white-space: nowrap; }
+
+/* "? More" action popover on library rows. */
+.more-wrap { position: relative; flex: 0 0 auto; }
+.more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 45;
+  min-width: 172px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 30%), var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 36px rgba(0, 0, 0, 0.5);
+  animation: more-in 190ms var(--ease-out);
+  transform-origin: top right;
+}
+@keyframes more-in { from { opacity: 0; transform: scale(0.97) translateY(-4px); } to { opacity: 1; transform: none; } }
+.more-menu button {
+  all: unset;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.more-menu button:hover { background: var(--panel-2); }
+.more-menu button.danger-item { color: var(--red); }
+
+/* Compact truncated monospace BLAKE3 digest pill with one-click Copy. */
+.digest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 6px 3px 10px;
+}
+.digest-pill .digest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.digest-copy {
+  all: unset;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(78, 168, 222, 0.14);
+  color: var(--accent);
+}
+.digest-copy:hover { background: rgba(78, 168, 222, 0.3); }
+
+/* ---------- Steam-style persistent bottom activity & download bar ---------- */
+.steam-footer {
+  flex-shrink: 0;
+  height: 30px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+}
+.steam-footer:hover { background: var(--panel-2); }
+.steam-footer:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+/* Translucent progress backdrop that animates its width with live transfer %. */
+.steam-footer-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background: rgba(47, 129, 247, 0.28);
+  transition: width 0.35s var(--ease-out), background 0.35s var(--ease-out);
+  pointer-events: none;
+}
+.steam-footer.is-active .steam-footer-fill { background: rgba(47, 129, 247, 0.4); }
+.steam-footer-inner {
+  position: relative; /* above the fill backdrop */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+.steam-footer-icon { color: var(--muted); line-height: 1; }
+.steam-footer.is-active .steam-footer-icon { color: #58a6ff; }
+.steam-footer-status {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.steam-footer.is-active .steam-footer-status { color: #58a6ff; }
+.steam-footer-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.steam-footer-pct { font-weight: 600; color: var(--text); white-space: nowrap; }
+
+#runner-guide .row { background: var(--panel-2); border: 1px solid var(--border); box-shadow: none; margin-bottom: 6px; padding: 8px 12px; }
+
+/* ---------- Steam Library shelves (Recently Played / Favorites) ---------- */
+.steam-shelf { margin: 4px 0 18px; }
+.steam-shelf-title {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.steam-shelf-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.steam-shelf-card {
+  flex: 0 0 236px;
+  scroll-snap-align: start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+.steam-shelf-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(78, 168, 222, 0.5);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.steam-shelf-art { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); overflow: hidden; }
+.steam-shelf-art svg, .steam-shelf-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.steam-shelf-info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.steam-shelf-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steam-shelf-sub { min-height: 1em; }
+.shelf-play { align-self: flex-start; padding: 4px 12px; font-size: 12px; }
+
+/* Visible controller focus ring for Library shelf cards and the Downloads /
+   Sources / Settings view controls, so D-Pad / stick navigation is always
+   tracked on screen (Big Picture Mode or any detected gamepad). */
+.steam-shelf-card.bp-focus,
+.view button.bp-focus,
+.view input.bp-focus,
+.view select.bp-focus,
+.view a.bp-focus,
+.view [role="tab"].bp-focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 24px rgba(78, 168, 222, 0.5);
+  border-color: var(--accent) !important;
+  position: relative;
+  z-index: 3;
+}
+
+/* The floating mini Downloads drawer must never overlap the full Downloads
+   view that is already open behind it. */
+#app:has(#downloads-view.active) #queue-drawer { display: none !important; }
+
+/* ---------- Two-column Steam Hub (game detail sheet) ---------- */
+.hub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 12px;
+}
+@media (max-width: 860px) { .hub-grid { grid-template-columns: 1fr; } }
+.hub-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.hub-aside { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.hub-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.hub-card-title {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.hub-link { display: block; width: 100%; margin-bottom: 6px; text-align: center; box-sizing: border-box; }
+/* Clickable tag chips in the hub sidebar filter the Catalog on click. The
+   base .tag chip styles still apply; only cursor/hover feedback is added. */
+.tag-link { cursor: pointer; transition: background 140ms var(--ease-out), color 140ms var(--ease-out); }
+button.tag-link { font-family: inherit; border: 1px solid transparent; }
+
+/* Queue drawer (mini panel). Hardened against the clipped/bleeding artifact: bounded height, internal scrolling, word-break for long ids, and it can be dismissed manually. `.hidden` (display:none !important) always wins. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Per-mirror failure details in the Downloads view */
+.mirror-errors summary { cursor: pointer; color: var(--muted); }
+.mirror-errors ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.mirror-errors code { font-size: 11px; word-break: break-all; color: var(--text); }
+
+/* Checkbox + label rows: inline, aligned, with a real hit target (Settings check lists) */
+/* Checkbox + label rows: inline, aligned, with a real hit target */
+.check-row {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--text) !important;
+  font-size: 13px;
+  user-select: none;
+}
+.check-row:hover { background: var(--panel-2); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
+.tag-link:hover, button.tag-link:hover { background: rgba(78, 168, 222, 0.22); color: var(--accent); }
+
+/* Controller hint bar pinned to the bottom of the Game Detail sheet so couch
+   users always know the exact modal controls (rendered only in Big Picture /
+   when a controller is active � see detail_ui.js `openDetail`). */
+.detail-hint-bar {
+  position: sticky;
+  bottom: -22px; /* cancel the .panel's 22px padding so it hugs the edge */
+  margin: 14px -22px -22px;
+  padding: 8px 22px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.55) 40%);
+  border-top: 1px solid var(--border);
+  letter-spacing: 0.02em;
+}

@@ -9,7 +9,7 @@ import { metaFor, formatPlaytimeShort, formatLastPlayed, inCollection } from "./
 import { trailerBadge } from "./trailer.js";
 // One-way edge only (bigpicture.js never imports this module): the ES-module
 // graph stays a strict DAG — cross-view work goes through core.js `actions`.
-import { applyRovingTabindex } from "./bigpicture.js";
+import { applyRovingTabindex } from "./kb_nav.js";
 
 const { invoke } = window.__TAURI__.core;
 
