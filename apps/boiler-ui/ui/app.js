@@ -22,7 +22,7 @@ import {
 } from "./trailer.js";
 import {
   metaFor, loadCollections, inCollection, renderCollectionFilterOptions,
-  syncCollectionSelects, toggleFavoriteGame,
+  syncCollectionSelects, toggleFavoriteGame, formatPlaytimeShort,
   GENRE_KEYWORDS, filteredGames, catalogPillCounts, renderPlayabilityPills,
 } from "./collections.js";
 import {
@@ -622,6 +622,22 @@ listen("boiler://download-progress", (event) => {
   updateQueueBadge();
   updateSteamFooterBar(); // keep the persistent Steam-style bottom bar live
   if (state.view === "downloads") renderDownloads();
+});
+
+// Steam-style "Session finished" toast: Rust emits boiler://game-exited (see
+// detach_and_track_playtime) once the last game exits and the window is back.
+listen("boiler://game-exited", async (event) => {
+  const p = event.payload;
+  if (!p || !p.game_id) return;
+  state.gameRunning = false;
+  try { await refreshInstalled(); } catch (_) { /* best effort */ }
+  renderAll();
+  const title = allGames().find((x) => x.id === p.game_id)?.title || p.game_id;
+  if (p.session_seconds >= 60) {
+    toast(`Session finished · ${title} (+${Math.round(p.session_seconds / 60)}m played · Total ${formatPlaytimeShort(metaFor(p.game_id).play_seconds)})`, "success");
+  } else {
+    toast(`Session finished · ${title}`);
+  }
 });
 
 // The `boiler://external-setup-done` handler (auto-adopt into the Library) and

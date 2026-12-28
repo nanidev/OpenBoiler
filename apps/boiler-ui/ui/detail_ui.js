@@ -63,6 +63,17 @@ export function openDetail(gameId) {
   const g = allGames().find((x) => x.id === gameId);
   if (!g) return;
   state.selectedGame = g;
+  // Lazy bundled-seed provenance fetch: cached on state after the first call,
+  // and this sheet re-renders once it resolves so the Official Links card can
+  // appear without reopening the game.
+  if (state.seedProvenance === null) {
+    invoke("bundled_seed_provenance")
+      .then((rows) => {
+        state.seedProvenance = rows || [];
+        if (state.selectedGame && state.selectedGame.id === g.id) openDetail(g.id);
+      })
+      .catch(() => { /* provenance is best-effort; links simply stay hidden */ });
+  }
   const host = hostTargetKey();
   const targetRows = Object.entries(g.targets || {}).map(([key, t]) => {
     // Never advertise a BLAKE3 digest we do not have: unverified/empty-digest
@@ -83,15 +94,17 @@ export function openDetail(gameId) {
     </tr>`;
   }).join("");
 
-  // Bundled seed provenance (license/homepage/redistribution) when available.
+  // Bundled seed provenance (license/homepage/redistribution) when available:
+  // rendered as a clean "Official Links & Provenance" sidebar card.
   const prov = state.seedProvenance && state.seedProvenance.find((p) => p.id === g.id);
-  const provRows = prov ? `
-    <table class="detail-table">
-      <tr><th>License</th><td>${escapeHtml(prov.license)}</td></tr>
-      <tr><th>Homepage</th><td><a href="${escapeHtml(prov.homepage)}" target="_blank" rel="noreferrer">${escapeHtml(prov.homepage)}</a></td></tr>
-      <tr><th>Source code</th><td><a href="${escapeHtml(prov.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(prov.source_url)}</a></td></tr>
-      <tr><th>Redistribution</th><td>${escapeHtml(prov.redistribution)}</td></tr>
-    </table>` : "";
+  const provCard = prov ? `
+    <div class="hub-card">
+      <h3 class="hub-card-title">Official Links &amp; Provenance</h3>
+      <div style="margin-bottom:8px"><span class="pill" title="License declared by the bundled seed catalog">${escapeHtml(prov.license)}</span></div>
+      ${prov.homepage ? `<a class="btn secondary hub-link" href="${escapeHtml(prov.homepage)}" target="_blank" rel="noreferrer">&#127760; Official Website</a>` : ""}
+      ${prov.source_url ? `<a class="btn secondary hub-link" href="${escapeHtml(prov.source_url)}" target="_blank" rel="noreferrer">&#128187; Source Code</a>` : ""}
+      <div class="meta" style="margin-top:8px" title="Redistribution terms from the bundled seed catalog">${escapeHtml(prov.redistribution)}</div>
+    </div>` : "";
 
   // Steam-style hero sheet header: favorite toggle and playtime/last-played
   // stats for installed games. The cover art and the trailer share ONE unified
@@ -113,51 +126,66 @@ export function openDetail(gameId) {
   // Unified cover/trailer media stage (zero third-party scripts until pressed).
   const stageHtml = mediaStageHtml(g);
 
+  // Two-column Steam Hub layout: main column (title, stats, actions, digest
+  // table) + sidebar (official links, clickable tags, collections). Collapses
+  // to a single column under 860px via the .hub-grid media query.
   $("detail-panel").innerHTML = `
     <span class="close-x" id="detail-close">&#x2715;</span>
     ${stageHtml}
-    <div class="hero-title-row">
-      <h2>${escapeHtml(g.title)}</h2>
-      ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
-    </div>
-    ${heroStats}
-    ${hubTelemetryStrip(g)}
-    <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
-    <div style="margin:10px 0">${(g.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
-    <div class="collections-row" id="detail-collections">
-      <span class="meta collections-label">Collections:</span>
-      ${state.collections.length
-        ? state.collections.map((c) => `<label class="check-row collection-chip"><input type="checkbox" data-col-toggle="${escapeHtml(c.id)}"${gameCollectionIds(g.id).includes(c.id) ? " checked" : ""} /><span>${escapeHtml(c.name)}</span></label>`).join("")
-        : '<span class="meta">none yet — create your first shelf below</span>'}
-      <span class="collections-create">
-        <input id="detail-new-collection" type="text" placeholder="New collection name…" maxlength="40" aria-label="New collection name" />
-        <button class="btn secondary" id="detail-create-collection" type="button" title="Create a collection and add this game to it">+ Create</button>
-      </span>
-    </div>
-    <div style="display:flex;gap:8px;margin-bottom:6px">
-      ${g.signature_verified ? '<span class="pill green">&#x2713; Ed25519 signature verified</span>' : ""}
-      ${isBundledSeedSource(g.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — provenance shown, no remote signature yet">seed · bundled</span>' : ""}
-      <span class="pill" title="BLAKE3 digests enforced before extraction">BLAKE3 enforced</span>
-    </div>
-    ${provRows}
-    <table class="detail-table">
-      <tr><th>Target</th><th>Size</th><th>BLAKE3 digest</th></tr>
-      ${targetRows}
-    </table>
-    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
-      ${isInstalled(g.id)
-        ? '<button class="btn secondary" id="detail-launch">Launch</button>'
-        : primaryInstallButton(g)}
-      ${(() => {
-        const upd = state.updatesAvailable[g.id];
-        return isInstalled(g.id) && upd && upd.latest_version
-          ? `<button class="btn" id="detail-update" title="Download and verify v${escapeHtml(upd.latest_version)} (currently v${escapeHtml(upd.installed_version || g.version)})">&#x2B06; Update to v${escapeHtml(upd.latest_version)}</button>`
-          : "";
-      })()}
-      ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>' : ""}
-      ${isInLibrary(g.id) ? '<button class="btn secondary" id="detail-configure" title="Runner profile, environment overrides, saves and shortcuts">&#x2699; Configure</button>' : ""}
-      <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
-      ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-backup-saves" title="Zip this game\'s save files into .saves-backups under the games root">Backup Saves (.zip)</button><button class="btn secondary" id="detail-restore-saves" title="Restore the newest local save backup">Restore Saves…</button>' : ""}
+    <div class="hub-grid">
+      <div class="hub-main">
+        <div class="hero-title-row">
+          <h2>${escapeHtml(g.title)}</h2>
+          ${owned ? `<button class="btn secondary hero-fav" id="detail-favorite" title="${meta.favorite ? "Remove from favorites" : "Add to favorites"}">${meta.favorite ? "&#9733; Favorited" : "&#9734; Favorite"}</button>` : ""}
+        </div>
+        ${heroStats}
+        ${hubTelemetryStrip(g)}
+        <div class="meta" style="color:var(--muted)">v${escapeHtml(g.version)} · source badge: <span class="pill">${escapeHtml(g.source_id)}</span></div>
+        <div style="display:flex;gap:8px;margin-bottom:6px">
+          ${g.signature_verified ? '<span class="pill green">&#x2713; Ed25519 signature verified</span>' : ""}
+          ${isBundledSeedSource(g.source_id) ? '<span class="pill amber" title="Bundled offline seed catalog — provenance shown, no remote signature yet">seed · bundled</span>' : ""}
+          <span class="pill" title="BLAKE3 digests enforced before extraction">BLAKE3 enforced</span>
+        </div>
+        <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+          ${isInstalled(g.id)
+            ? '<button class="btn secondary" id="detail-launch">Launch</button>'
+            : primaryInstallButton(g)}
+          ${(() => {
+            const upd = state.updatesAvailable[g.id];
+            return isInstalled(g.id) && upd && upd.latest_version
+              ? `<button class="btn" id="detail-update" title="Download and verify v${escapeHtml(upd.latest_version)} (currently v${escapeHtml(upd.installed_version || g.version)})">&#x2B06; Update to v${escapeHtml(upd.latest_version)}</button>`
+              : "";
+          })()}
+          ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-verify-repair" title="Check the installed executable still exists on disk; reinstall if it is missing or corrupt">&#128295; Verify / Repair Install</button>' : ""}
+          ${isInLibrary(g.id) ? '<button class="btn secondary" id="detail-configure" title="Runner profile, environment overrides, saves and shortcuts">&#x2699; Configure</button>' : ""}
+          <button class="btn secondary" id="detail-runner-guide">Runner Setup Guide</button>
+          ${isInstalled(g.id) ? '<button class="btn secondary" id="detail-backup-saves" title="Zip this game\'s save files into .saves-backups under the games root">Backup Saves (.zip)</button><button class="btn secondary" id="detail-restore-saves" title="Restore the newest local save backup">Restore Saves…</button>' : ""}
+        </div>
+        <table class="detail-table">
+          <tr><th>Target</th><th>Size</th><th>BLAKE3 digest</th></tr>
+          ${targetRows}
+        </table>
+      </div>
+      <aside class="hub-aside">
+        ${provCard}
+        ${(g.tags || []).length ? `
+        <div class="hub-card">
+          <h3 class="hub-card-title">Genres &amp; Tags</h3>
+          <div>${(g.tags || []).map((t) => `<button type="button" class="tag tag-link" data-hub-tag="${escapeHtml(t)}" title="Filter the Catalog by “${escapeHtml(t)}”">${escapeHtml(t)}</button>`).join("")}</div>
+        </div>` : ""}
+        <div class="hub-card">
+          <h3 class="hub-card-title">Collections / Shelves</h3>
+          <div class="collections-row" id="detail-collections">
+            ${state.collections.length
+              ? state.collections.map((c) => `<label class="check-row collection-chip"><input type="checkbox" data-col-toggle="${escapeHtml(c.id)}"${gameCollectionIds(g.id).includes(c.id) ? " checked" : ""} /><span>${escapeHtml(c.name)}</span></label>`).join("")
+              : '<span class="meta">none yet — create your first shelf below</span>'}
+            <span class="collections-create">
+              <input id="detail-new-collection" type="text" placeholder="New collection name…" maxlength="40" aria-label="New collection name" />
+              <button class="btn secondary" id="detail-create-collection" type="button" title="Create a collection and add this game to it">+ Create</button>
+            </span>
+          </div>
+        </div>
+      </aside>
     </div>`;
 
   showOverlay("detail-overlay");
@@ -235,6 +263,27 @@ export function openDetail(gameId) {
   newColInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); createFromSheet(); }
   });
+
+  // Clickable Genres & Tags: close the sheet, apply the tag as a Catalog
+  // filter (genre dropdown when it matches a bucket, search query otherwise),
+  // and jump straight to the filtered catalog.
+  for (const chip of $("detail-panel").querySelectorAll("[data-hub-tag]")) {
+    chip.addEventListener("click", () => {
+      const tag = chip.dataset.hubTag;
+      closeDetail();
+      const genreSel = $("genre-filter");
+      const inGenres = [...((genreSel && genreSel.options) || [])].some((o) => o.value === tag);
+      if (inGenres) {
+        state.catalogFilter.genre = tag;
+        if (genreSel) genreSel.value = tag;
+      } else {
+        state.query = tag;
+        const searchEl = $("search");
+        if (searchEl) searchEl.value = tag;
+      }
+      actions.switchView("catalog"); // switchView re-renders the catalog immediately
+    });
+  }
 }
 
 export function closeDetail() {

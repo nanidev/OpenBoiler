@@ -240,6 +240,13 @@ fn detach_and_track_playtime(
         // take focus back.
         if GAME_RUNNING.load(std::sync::atomic::Ordering::Relaxed) == 0 {
             platform::restore_window_after_game(&app, was_fullscreen);
+            // Steam-style "session complete" notification: the UI listens for
+            // this event and toasts the session length + total playtime.
+            use tauri::Emitter;
+            let _ = app.emit(
+                "boiler://game-exited",
+                serde_json::json!({ "game_id": game_id, "session_seconds": elapsed }),
+            );
         }
     });
     Ok(())

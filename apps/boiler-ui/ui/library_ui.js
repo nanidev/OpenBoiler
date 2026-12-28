@@ -131,6 +131,82 @@ export async function refreshLibraryDiskSummary(installedVisible) {
   pill.textContent = ids.length > 0 ? `💾 ${formatBytes(bytes)} on disk` : "💾 measuring…";
 }
 
+// ---------- Steam-style "Recently Played" & "Favorites" quick-launch shelves ----------
+
+// One compact 16:9 shelf card: cover art, title, playtime/last-played subtitle,
+// and a one-click ▶ Play button. Card clicks open the game detail sheet.
+function shelfCardHtml(id, title, meta, catGame) {
+  const coverSrc = resolveCoverImage(catGame || { id, title });
+  const bits = [];
+  if (meta.play_seconds > 0) bits.push(formatPlaytimeShort(meta.play_seconds));
+  if (meta.last_played_unix > 0) {
+    const last = formatLastPlayed(meta.last_played_unix);
+    if (last) bits.push(`Last played ${escapeHtml(last)}`);
+  }
+  return `
+    <div class="steam-shelf-card" data-shelf-open="${escapeHtml(id)}" title="${escapeHtml(title)}">
+      <div class="steam-shelf-art">${fallbackCoverSvg(catGame || { id, title })}${coverSrc ? `<img src="${coverSrc}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}</div>
+      <div class="steam-shelf-info">
+        <div class="steam-shelf-name">${escapeHtml(title)}</div>
+        <div class="meta steam-shelf-sub">${bits.length ? bits.join(" · ") : "Not played yet"}</div>
+        <button class="btn shelf-play" type="button" data-shelf-launch="${escapeHtml(id)}">&#9654; Play</button>
+      </div>
+    </div>`;
+}
+
+// Renders (or clears) the shelves strip above #library-list. Only shown on an
+// unfiltered Library view: no search query, tag filter, or collection filter.
+export function renderLibraryShelves(installedVisible, localRows) {
+  const list = $("library-list");
+  let box = $("library-shelves");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "library-shelves";
+    list.parentElement.insertBefore(box, list);
+  }
+  const show = state.query === "" && !state.filters.tag && !state.filters.collection;
+  if (!show) { box.innerHTML = ""; box.classList.add("hidden"); return; }
+
+  // Unified owned entries: installed catalog games + local imports.
+  const entries = [
+    ...installedVisible.map(({ record }) => ({
+      id: record.game_id,
+      meta: metaFor(record.game_id),
+      catGame: allGames().find((x) => x.id === record.game_id) || null,
+      title: (allGames().find((x) => x.id === record.game_id) || {}).title || record.game_id,
+    })),
+    ...localRows.map((r) => ({ id: r.game_id, meta: r.meta, catGame: null, title: r.title || r.game_id })),
+  ];
+
+  const recent = entries
+    .filter((e) => e.meta.last_played_unix > 0)
+    .sort((a, b) => b.meta.last_played_unix - a.meta.last_played_unix)
+    .slice(0, 6);
+  const favorites = entries.filter((e) => e.meta.favorite === true).slice(0, 6);
+
+  box.innerHTML = [
+    recent.length ? `
+      <div class="steam-shelf">
+        <h3 class="steam-shelf-title">&#128337; Recently Played</h3>
+        <div class="steam-shelf-row">${recent.map((e) => shelfCardHtml(e.id, e.title, e.meta, e.catGame)).join("")}</div>
+      </div>` : "",
+    favorites.length ? `
+      <div class="steam-shelf">
+        <h3 class="steam-shelf-title">&#9733; Favorites</h3>
+        <div class="steam-shelf-row">${favorites.map((e) => shelfCardHtml(e.id, e.title, e.meta, e.catGame)).join("")}</div>
+      </div>` : "",
+  ].join("");
+  box.classList.toggle("hidden", !recent.length && !favorites.length);
+
+  // One-click launch (installed or local — the backend routes both) and card
+  // clicks that open the detail sheet. Play clicks must not bubble to the card.
+  box.querySelectorAll("[data-shelf-launch]").forEach((b) => b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    launchInstalledGame(b.dataset.shelfLaunch);
+  }));
+  box.querySelectorAll("[data-shelf-open]").forEach((c) => c.addEventListener("click", () => actions.openDetail(c.dataset.shelfOpen)));
+}
+
 export function renderLibrary() {
   const list = $("library-list");
   renderTagFilterOptions();
@@ -138,6 +214,7 @@ export function renderLibrary() {
   const localRows = state.rows.filter((r) => r.entry_kind === "local" && passesFilters(r.game_id));
   $("library-empty").classList.toggle("hidden", installedVisible.length + localRows.length > 0);
   renderLibrarySummary(installedVisible, localRows);
+  renderLibraryShelves(installedVisible, localRows);
   list.innerHTML = [
     ...installedVisible.map(({ record: r, health }) => {
       const meta = metaFor(r.game_id);

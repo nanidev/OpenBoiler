@@ -1602,3 +1602,79 @@ body.big-picture .view {
 #app.big-picture .steam-footer { display: none; }
 
 #runner-guide .row { background: var(--panel-2); border: 1px solid var(--border); box-shadow: none; margin-bottom: 6px; padding: 8px 12px; }
+
+/* ---------- Steam Library shelves (Recently Played / Favorites) ---------- */
+.steam-shelf { margin: 4px 0 18px; }
+.steam-shelf-title {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.steam-shelf-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.steam-shelf-card {
+  flex: 0 0 236px;
+  scroll-snap-align: start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+.steam-shelf-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(78, 168, 222, 0.5);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.steam-shelf-art { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); overflow: hidden; }
+.steam-shelf-art svg, .steam-shelf-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.steam-shelf-info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.steam-shelf-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steam-shelf-sub { min-height: 1em; }
+.shelf-play { align-self: flex-start; padding: 4px 12px; font-size: 12px; }
+
+/* ---------- Two-column Steam Hub (game detail sheet) ---------- */
+.hub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 12px;
+}
+@media (max-width: 860px) { .hub-grid { grid-template-columns: 1fr; } }
+.hub-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.hub-aside { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.hub-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.hub-card-title {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.hub-link { display: block; width: 100%; margin-bottom: 6px; text-align: center; box-sizing: border-box; }
+/* Clickable tag chips in the hub sidebar filter the Catalog on click. The
+   base .tag chip styles still apply; only cursor/hover feedback is added. */
+.tag-link { cursor: pointer; transition: background 140ms var(--ease-out), color 140ms var(--ease-out); }
+button.tag-link { font-family: inherit; border: 1px solid transparent; }
+.tag-link:hover, button.tag-link:hover { background: rgba(78, 168, 222, 0.22); color: var(--accent); }

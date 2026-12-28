@@ -2,6 +2,17 @@
 
 All notable changes to OpenBoiler are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Steam-style "Session Complete / Playtime Gained" toast** — when the last launched game exits, Rust emits `boiler://game-exited` (game id + session seconds) after restoring the launcher window; the UI refreshes library state and toasts the session length and updated total playtime (e.g. "Session finished · Xonotic (+12m played · Total 3h 4m)").
+- **Steam Library quick-launch shelves** — the Library view now shows horizontal **Recently Played** (up to 6, sorted by last-played) and **Favorites** (up to 6) shelves of compact 16:9 shelf cards with cover art, playtime/last-played subtitles, one-click ▶ Play buttons, and click-to-open detail; hidden while searching or when a tag/collection filter is active.
+- **Two-column Steam Hub game detail layout** — the detail sheet reorganizes below the media stage into a responsive `.hub-grid` (main column: title/favorite, playtime stats, telemetry strip, action buttons, Target & BLAKE3 digest table; sidebar: Official Links & Provenance card with 🌐 Website / 💻 Source Code buttons, clickable Genres & Tags chips that close the sheet and filter the Catalog instantly, and Collections/Shelves chips); collapses to one column under 860px.
+- **Lazy bundled-seed provenance fetch** — `openDetail` now fetches and caches `bundled_seed_provenance` on first use and re-renders the sidebar links when it resolves.
+
+### Fixed
+- **Setup installer URL validation extracted & unit-tested** — `validate_setup_url` (HTTPS-only, no whitespace/control characters) and `setup_filename` sanitization now have dedicated `#[cfg(test)]` coverage for scheme rejection, empty hosts, traversal segments, and query/fragment stripping.
+
 ## [1.2.5] - 2026-12-22
 
 ### Fixed

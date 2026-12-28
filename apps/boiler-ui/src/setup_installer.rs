@@ -22,12 +22,10 @@ struct ExternalSetupDone {
 /// Windows SmartScreen / UAC remain the publisher trust boundary — the UI says
 /// so explicitly before starting. Returns immediately; progress streams on
 /// `boiler://download-progress`, completion on `boiler://external-setup-done`.
-#[tauri::command]
-pub(crate) fn run_external_installer(
-    app: tauri::AppHandle,
-    game_id: String,
-    url: String,
-) -> Result<(), String> {
+/// Validate an upstream setup URL before any download: HTTPS-only (TLS is the
+/// publisher trust boundary for binaries without digests) and free of control
+/// characters/whitespace that could break argument parsing.
+fn validate_setup_url(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") || url.len() <= "https://".len() {
         return Err(format!("refusing to download non-HTTPS setup URL: {url}"));
     }
@@ -35,6 +33,16 @@ pub(crate) fn run_external_installer(
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("URL contains invalid whitespace or control characters".into());
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn run_external_installer(
+    app: tauri::AppHandle,
+    game_id: String,
+    url: String,
+) -> Result<(), String> {
+    validate_setup_url(&url)?;
     let safe_id = boiler_core::install::sanitize_component(&game_id).map_err(|e| e.to_string())?;
     std::thread::spawn(move || run_external_setup_worker(app, safe_id, url));
     Ok(())
@@ -193,4 +201,72 @@ fn run_external_setup_worker(app: tauri::AppHandle, game_id: String, url: String
         .find(|i| i.game_id == game_id && !i.duplicate)
         .map(|i| i.exec_path);
     emit_setup_done(&app, &game_id, true, detected, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{setup_filename, validate_setup_url};
+
+    #[test]
+    fn accepts_https_urls() {
+        assert!(validate_setup_url("https://example.com/setup.exe").is_ok());
+        assert!(validate_setup_url("https://example.com/a.zip?token=1#frag").is_ok());
+    }
+
+    #[test]
+    fn rejects_non_https_schemes() {
+        assert!(validate_setup_url("http://example.com/setup.exe").is_err());
+        assert!(validate_setup_url("file:///C:/Windows/setup.exe").is_err());
+        assert!(validate_setup_url("ftp://example.com/setup.exe").is_err());
+    }
+
+    #[test]
+    fn rejects_empty_host_and_bare_scheme() {
+        assert!(validate_setup_url("https://").is_err());
+        assert!(validate_setup_url("").is_err());
+        assert!(validate_setup_url("https").is_err());
+    }
+
+    #[test]
+    fn rejects_whitespace_and_control_chars() {
+        assert!(validate_setup_url(" https://example.com/setup.exe").is_err());
+        assert!(validate_setup_url("https://example.com/se tup.exe").is_err());
+        assert!(validate_setup_url("https://example.com/set\tup.exe").is_err());
+        assert!(validate_setup_url("https://example.com/setup\n.exe").is_err());
+    }
+
+    #[test]
+    fn filename_uses_last_path_segment() {
+        assert_eq!(
+            setup_filename("https://x.dev/a/b/setup.exe", "g"),
+            "setup.exe"
+        );
+        // Query strings and fragments never leak into the on-disk name.
+        assert_eq!(
+            setup_filename("https://x.dev/setup.exe?token=1#frag", "g"),
+            "setup.exe"
+        );
+    }
+
+    #[test]
+    fn filename_falls_back_for_unusable_segments() {
+        // Empty last segments (query-only URLs), traversal dots, and trailing
+        // slashes all fall back to the per-game default name.
+        assert_eq!(
+            setup_filename("https://x.dev/?q=1", "coolgame"),
+            "coolgame-setup.exe"
+        );
+        assert_eq!(
+            setup_filename("https://x.dev/..", "coolgame"),
+            "coolgame-setup.exe"
+        );
+        assert_eq!(
+            setup_filename("https://x.dev/.", "coolgame"),
+            "coolgame-setup.exe"
+        );
+        assert_eq!(
+            setup_filename("https://x.dev/dir/", "coolgame"),
+            "coolgame-setup.exe"
+        );
+    }
 }
