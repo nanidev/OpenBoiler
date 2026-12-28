@@ -262,25 +262,38 @@
     const ov = document.getElementById("detail-overlay");
     if (!ov) return [];
     // Buttons, links AND inputs (the new-collection field must be reachable by
-    // D-pad so [A] can open the On-Screen Keyboard for it).
-    return [...ov.querySelectorAll("button:not([disabled]), a[href], input:not([disabled])")].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0; // skip hidden/collapsed controls
-    });
+    // D-pad so [A] can open the On-Screen Keyboard for it). #detail-close is a
+    // non-focusable span and stays out of the walk: B/Back/Y closes the sheet.
+    const all = [...ov.querySelectorAll("button:not([disabled]), a[href], input:not([disabled])")]
+      .filter((el) => el.id !== "detail-close")
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0; // skip hidden/collapsed controls
+      });
+    // Intuitive D-pad order: primary actions in .hub-main first, then the
+    // .hub-aside links/tags/collections, then anything else (media-stage
+    // controls). Walking Down from Launch flows through the sheet instead of
+    // jumping to ✕ at the top.
+    const inMain = all.filter((el) => el.closest(".hub-main"));
+    const inAside = all.filter((el) => el.closest(".hub-aside"));
+    const rest = all.filter((el) => !el.closest(".hub-main") && !el.closest(".hub-aside"));
+    return [...inMain, ...inAside, ...rest];
   }
 
   function navigateDetail(dir) {
     const btns = detailButtons();
     if (!btns.length) return;
-    let i = btns.findIndex((b) => b === document.activeElement);
-    if (i < 0) i = dir > 0 ? -1 : 0;
-    const next = btns[(i + dir + btns.length) % btns.length];
-    // Clear any stale controller focus ring inside the sheet, mark the new stop,
-    // and keep it visible: preventScroll stops the browser from yanking the
-    // overlay, then scrollIntoView({ block/inline: "nearest" }) guarantees the
-    // focused control is never stuck outside the modal's scrollport.
+    // Clear any stale controller focus ring inside the sheet first.
     const ov = document.getElementById("detail-overlay");
     if (ov) ov.querySelectorAll(".bp-focus").forEach((el) => el.classList.remove("bp-focus"));
+    // No control currently carries the ring: start at index 0; otherwise step
+    // from the focused/ring-marked stop with wraparound in both directions.
+    let i = btns.findIndex((b) => b.classList.contains("bp-focus"));
+    if (i < 0) i = btns.findIndex((b) => b === document.activeElement);
+    const next = i < 0 ? btns[0] : btns[(i + dir + btns.length) % btns.length];
+    // Mark the new stop exclusively and keep it visible: preventScroll stops the
+    // browser from yanking the overlay, then scrollIntoView({ block/inline:
+    // "nearest" }) guarantees the focused control is never outside the scrollport.
     next.classList.add("bp-focus");
     try { next.focus({ preventScroll: true }); } catch (_) { /* detached */ }
     try { next.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) { /* detached */ }
@@ -354,7 +367,11 @@
       if (pressed("a")) {
         const focused = document.activeElement;
         const ov = document.getElementById("detail-overlay");
-        if (focused && ov && ov.contains(focused) && typeof focused.click === "function") {
+        // Big Picture + controller on the new-collection field: open the
+        // On-Screen Keyboard directly instead of relying on a synthetic click.
+        if (focused && focused.id === "detail-new-collection" && app().state && app().state.bigPicture) {
+          try { window.openOsk(focused, "New Collection Name"); } catch (_) { /* osk.js not loaded */ }
+        } else if (focused && ov && ov.contains(focused) && typeof focused.click === "function") {
           focused.click(); // inputs dispatch click → detail_ui.js opens the OSK
         } else {
           try { app().toggleTrailerPlayback(); } catch (_) { /* no trailer */ }

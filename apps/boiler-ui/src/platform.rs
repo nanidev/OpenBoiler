@@ -175,6 +175,9 @@ pub(crate) fn restore_window_after_game(app: &tauri::AppHandle, restore_fullscre
     }
 }
 
+// Guaranteed foreground activation for launched games lives in `win_focus` (extracted to keep this module focused); re-exported here so call sites stay `platform::bring_pid_to_foreground`.
+pub(crate) use crate::win_focus::bring_pid_to_foreground;
+
 /// Escape a value for embedding inside a PowerShell single-quoted string
 /// (only `'` needs doubling). Used to build injection-proof netsh arguments.
 #[cfg(target_os = "windows")]

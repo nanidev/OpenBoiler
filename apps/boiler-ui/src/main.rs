@@ -20,6 +20,7 @@ mod platform;
 mod services;
 mod setup_installer;
 mod transfers;
+mod win_focus;
 
 use services::InstallHealthView;
 use transfers::TransferRegistry;
@@ -183,31 +184,41 @@ fn launch_game(app: tauri::AppHandle, game_id: String) -> Result<(), String> {
         .remove(&game_id)
         .unwrap_or_default();
 
-    // Locally imported games launch through the library helper.
-    if let Some(entry) = library::load_local_library(&root)
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .find(|e| e.game_id == game_id)
-    {
-        let child = library::launch_local_game(&root, &entry).map_err(|e| e.to_string())?;
-        return detach_and_track_playtime(child, root, game_id, app);
-    }
-
-    let child = install::launch_game_with_overrides(&root, &game_id, &overrides)
-        .map_err(|e| e.to_string())?;
-    detach_and_track_playtime(child, root, game_id, app)
+    // Step aside BEFORE spawning so the launcher never covers the new window:
+    // exit Big Picture fullscreen and minimize; a failed launch restores at once.
+    let was_fullscreen = platform::yield_window_for_game(&app);
+    // Local imports use the library helper; everything else the verified installer.
+    let spawned = (|| -> Result<std::process::Child, String> {
+        if let Some(entry) = library::load_local_library(&root)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|e| e.game_id == game_id)
+        {
+            return library::launch_local_game(&root, &entry).map_err(|e| e.to_string());
+        }
+        install::launch_game_with_overrides(&root, &game_id, &overrides).map_err(|e| e.to_string())
+    })();
+    let child = match spawned {
+        Ok(child) => child,
+        Err(e) => {
+            platform::restore_window_after_game(&app, was_fullscreen);
+            return Err(e);
+        }
+    };
+    detach_and_track_playtime(child, root, game_id, app, was_fullscreen)
 }
 
-/// Detach a spawned game process and record its wall-clock playtime. Also
-/// tracks the live game count so the native controller poller can pause input
-/// while any game is running (no ghost D-Pad/A clicks into OpenBoiler). The
-/// launcher steps aside for the game window (fullscreen exit + minimize) and is
-/// restored to its exact prior state when the last game exits.
+/// Detach a spawned game process and record its wall-clock playtime. Also tracks
+/// the live game count so the native controller poller can pause input while any
+/// game is running (no ghost D-Pad/A clicks into OpenBoiler). The launcher already
+/// stepped aside in `launch_game`; this activates the game window and restores
+/// the launcher when the last game exits.
 fn detach_and_track_playtime(
     mut child: std::process::Child,
     root: std::path::PathBuf,
     game_id: String,
     app: tauri::AppHandle,
+    was_fullscreen: bool,
 ) -> Result<(), String> {
     let started = std::time::Instant::now();
     GAME_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -218,9 +229,8 @@ fn detach_and_track_playtime(
     }
     // Stamp recency immediately so "Last Played" shows even for very short runs.
     let _ = library::mark_played(&root, &game_id);
-    // Step aside: exit Big Picture fullscreen (remembering whether to restore it)
-    // and minimize so the game window gets foreground focus unobstructed.
-    let was_fullscreen = platform::yield_window_for_game(&app);
+    // Guaranteed foreground activation: a watcher focuses the game's first visible window.
+    platform::bring_pid_to_foreground(pid);
     // Detach: the game outlives the IPC call.
     std::thread::spawn(move || {
         let _ = child.wait();

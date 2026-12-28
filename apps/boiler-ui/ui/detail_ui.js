@@ -187,14 +187,23 @@ export function openDetail(gameId) {
           </div>
         </div>
       </aside>
-    </div>`;
+    </div>
+    ${state.bigPicture || state.gamepadActive ? '<div class="detail-hint-bar">[D-Pad] Move · [A] Select · [X] Watch Trailer · [B] Close</div>' : ""}`;
 
   showOverlay("detail-overlay");
   // Move DOM focus inside the sheet immediately so keyboard Tab and gamepad
-  // D-pad navigation start within the modal instead of behind it. Focus the
-  // first CONTENT action (never the ✕ close button): focusing #detail-close
-  // made a single [A] press instantly dismiss the whole sheet.
-  $("detail-panel").querySelector(".hub-main button, .hub-aside button, .hub-aside input")?.focus({ preventScroll: true });
+  // D-pad navigation start within the modal instead of behind it. Select the
+  // PRIMARY content action first (never the ✕ close button): focusing
+  // #detail-close made a single [A] press instantly dismiss the whole sheet,
+  // and marking it .bp-focus shows the glowing blue selection ring right away.
+  const panel = $("detail-panel");
+  const primaryAction = ["#detail-launch", "#detail-install", "[data-run-setup]", "#detail-update", "#detail-favorite", ".hub-main button", ".hub-aside button"]
+    .map((sel) => panel.querySelector(sel))
+    .find(Boolean);
+  if (primaryAction) {
+    primaryAction.classList.add("bp-focus");
+    try { primaryAction.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+  }
   // One-click digest copy (clipboard API with a textarea fallback).
   for (const btn of $("detail-panel").querySelectorAll("[data-copy-digest]")) {
     btn.addEventListener("click", async () => {
@@ -264,7 +273,12 @@ export function openDetail(gameId) {
   };
   $("detail-create-collection").addEventListener("click", createFromSheet);
   newColInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); createFromSheet(); }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    // Big Picture + controller: Enter opens the On-Screen Keyboard instead of
+    // submitting an empty/typed-on-controller value; desktop creates directly.
+    if (state.bigPicture && state.gamepadActive) openOsk(newColInput, "New Collection Name");
+    else createFromSheet();
   });
   // Big Picture + controller: activating the new-collection field opens the
   // Steam-style On-Screen Virtual Keyboard so couch users can type a shelf name.
@@ -299,6 +313,8 @@ export function closeDetail() {
   const overlay = $("detail-overlay");
   if (overlay.classList.contains("hidden")) return; // nothing open: no focus churn
   stopTrailerPlayback(); // audio must never keep playing behind the app
+  // Strip any stale controller focus ring so it can never bleed into the next modal.
+  for (const el of $("detail-panel").querySelectorAll(".bp-focus")) el.classList.remove("bp-focus");
   overlay.classList.add("hidden");
   state.selectedGame = null;
   restoreOverlayFocus();
