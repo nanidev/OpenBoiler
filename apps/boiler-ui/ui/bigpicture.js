@@ -8,6 +8,7 @@ import {
 } from "./core.js";
 import { metaFor, formatPlaytimeShort, toggleFavoriteGame } from "./collections.js";
 import { resolveTrailer } from "./trailer.js";
+import { openOsk } from "./osk.js";
 // No imports from ./app.js / ./library_ui.js / ./detail_ui.js: catalog batch
 // state, pill counts and cross-view actions are reached through core.js so the
 // ES-module graph stays a strict DAG (zero circular imports).
@@ -281,6 +282,9 @@ export async function setBigPicture(on, syncNative = true) {
   // also drops any ribbon focus so desktop navigation starts clean.
   // Reset both focus trackers so the ring and roving tabindex start on card zero.
   if (entering) { state.bpFocusIndex = 0; resetKbFocusIndex(); state.bpRibbonFocus = false; state.bpRibbonIndex = 0; }
+  // Search-box focus only exists inside Big Picture's catalog: always drop it
+  // on mode changes so no stale ring lingers on #search.
+  if (!on || entering) { state.bpSearchFocus = false; $("search")?.classList.remove("bp-focus"); }
   if (!on) state.bpRibbonFocus = false;
   // Re-render so the catalog switches between the forced Big Picture shelf grid
   // and the user's preserved desktop grid/list preference (see effectiveMode).
@@ -431,9 +435,16 @@ export function syncBpViewSwitcher() {
 // Works in BOTH normal desktop mode and Big Picture Mode: any detected
 // controller can drive card navigation without entering Big Picture first.
 // In Big Picture Mode, Up from the top card row moves focus onto the quick
-// filter ribbon; Left/Right then walk the pills and Down drops back to cards.
+// filter ribbon; Left/Right then walk the pills, another Up climbs onto #search
+// ([A] opens the On-Screen Keyboard), and Down drops back through both.
 export function moveBpFocus(dx, dy) {
   if (state.view !== "catalog") return;
+
+  // --- Search box holds focus: any Down press drops back onto the ribbon.
+  if (state.bpSearchFocus) {
+    if (dy > 0 || (dx === 0 && dy === 0)) { dropBpSearch(); return; }
+    return; // horizontal moves do nothing while #search is focused
+  }
 
   // --- Quick filter ribbon holds focus: horizontal pill walking + drop down.
   if (state.bpRibbonFocus) {
@@ -444,7 +455,12 @@ export function moveBpFocus(dx, dy) {
       applyBigPictureFocus();
       return;
     }
-    if (dy < 0) return; // already at the top of the UI
+    if (dy < 0) {
+      // Another Up from the ribbon climbs onto #search so couch users can
+      // reach the search box ([A] then opens the On-Screen Keyboard).
+      if (state.bigPicture) enterBpSearch();
+      return;
+    }
     state.bpRibbonIndex = (state.bpRibbonIndex + dx + count) % count;
     applyBigPictureFocus();
     return;
@@ -491,6 +507,24 @@ export function enterBpRibbon() {
   state.bpRibbonIndex = Math.max(0, i);
   applyBigPictureFocus();
   scrollCatalogToTop();
+}
+
+// Move focus from the quick filter ribbon onto #search (Up while on the ribbon).
+export function enterBpSearch() {
+  state.bpRibbonFocus = false;
+  state.bpSearchFocus = true;
+  const search = $("search");
+  if (search) {
+    search.classList.add("bp-focus");
+    try { search.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+  }
+}
+
+// Drop focus from #search back onto the quick filter ribbon (Down while on it).
+export function dropBpSearch() {
+  state.bpSearchFocus = false;
+  $("search")?.classList.remove("bp-focus");
+  if (state.bigPicture && state.view === "catalog") enterBpRibbon();
 }
 
 // Scroll the catalog view container to the absolute top. Used when controller
@@ -615,7 +649,7 @@ export function kbActivate() {
 // list covers EVERY overlay in top-to-bottom z-order so no surface can leak
 // focus or arrow keys back to the page behind it.
 export function anyOverlayOpen() {
-  return ["couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"].some((id) => {
+  return ["couch-overlay", "osk-overlay", "bp-overlay", "palette-overlay", "detail-overlay"].some((id) => {
     const ov = $(id);
     return !!ov && !ov.classList.contains("hidden");
   });
@@ -624,7 +658,7 @@ export function anyOverlayOpen() {
 // Focus trap: Tab cycles within the topmost open overlay instead of escaping to
 // the page behind it. Returns true when the event was consumed.
 export function trapTabInOverlay(e) {
-  const ids = ["couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
+  const ids = ["osk-overlay", "couch-overlay", "bp-overlay", "palette-overlay", "detail-overlay"]; // topmost first
   const ovId = ids.find((id) => {
     const ov = $(id);
     return !!ov && !ov.classList.contains("hidden");
@@ -654,6 +688,13 @@ export function trapTabInOverlay(e) {
 // ---------- Big Picture chrome wiring (split out with Big Picture mode) ----------
 
 $("bp-overlay").addEventListener("click", (e) => { if (e.target.id === "bp-overlay") closeQuickOverlay(); });
+
+// Big Picture + controller: clicking #search opens the On-Screen Virtual
+// Keyboard instead of demanding a physical keyboard ([A] on a focused #search
+// routes through gamepad.js, which calls openOsk for the same surface).
+$("search").addEventListener("click", () => {
+  if (state.bigPicture && state.gamepadActive) openOsk($("search"), "Search Catalog");
+});
 
 // Keep the Big Picture view-switcher highlight glued to its pill on resizes.
 window.addEventListener("resize", () => { if (state.bigPicture) updateBpViewSwitcher(); });

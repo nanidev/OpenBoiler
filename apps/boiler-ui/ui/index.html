@@ -469,6 +469,24 @@
   <div id="toasts"></div>
   </div><!-- /#app -->
 
+  <!-- Steam-style On-Screen Virtual Keyboard (Big Picture Mode text entry:
+       D-pad / stick walks the keys, [A] types, [X] backspace, [Y] space, [B] done) -->
+  <div id="osk-overlay" class="overlay osk-overlay hidden" role="dialog" aria-modal="true" aria-label="On-screen keyboard">
+    <div id="osk-panel" class="osk-panel">
+      <div class="osk-header">
+        <span class="osk-label" id="osk-target-label">Search Catalog</span>
+        <input id="osk-preview" class="osk-preview" type="text" readonly />
+      </div>
+      <div id="osk-keys" class="osk-keys"></div>
+      <div class="osk-hints">
+        <span><b>[A]</b> Type</span>
+        <span><b>[X]</b> Backspace</span>
+        <span><b>[Y]</b> Space</span>
+        <span><b>[B]</b> Done</span>
+      </div>
+    </div>
+  </div>
+
   <!-- ES modules: app.js is the orchestrator and imports core/trailer/
        collections/settings; gamepad.js stays a classic script (it drives the
        app through the explicit window bridge installed by app.js). -->

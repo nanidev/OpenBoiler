@@ -261,8 +261,9 @@
   function detailButtons() {
     const ov = document.getElementById("detail-overlay");
     if (!ov) return [];
-    return [...ov.querySelectorAll("button, a[href]")].filter((el) => {
-      if (el.disabled) return false;
+    // Buttons, links AND inputs (the new-collection field must be reachable by
+    // D-pad so [A] can open the On-Screen Keyboard for it).
+    return [...ov.querySelectorAll("button:not([disabled]), a[href], input:not([disabled])")].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0; // skip hidden/collapsed controls
     });
@@ -274,7 +275,15 @@
     let i = btns.findIndex((b) => b === document.activeElement);
     if (i < 0) i = dir > 0 ? -1 : 0;
     const next = btns[(i + dir + btns.length) % btns.length];
-    next.focus();
+    // Clear any stale controller focus ring inside the sheet, mark the new stop,
+    // and keep it visible: preventScroll stops the browser from yanking the
+    // overlay, then scrollIntoView({ block/inline: "nearest" }) guarantees the
+    // focused control is never stuck outside the modal's scrollport.
+    const ov = document.getElementById("detail-overlay");
+    if (ov) ov.querySelectorAll(".bp-focus").forEach((el) => el.classList.remove("bp-focus"));
+    next.classList.add("bp-focus");
+    try { next.focus({ preventScroll: true }); } catch (_) { /* detached */ }
+    try { next.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) { /* detached */ }
   }
 
   // ---------- unified action handling (both backends feed this) ----------
@@ -317,13 +326,28 @@
       return;
     }
 
+    // --- On-Screen Virtual Keyboard open: D-pad / Left Stick walks the key
+    //     grid, [A] types the highlighted key, [X] backspaces, [Y] inserts a
+    //     space, and B/Start closes it cleanly. Checked ABOVE every other modal
+    //     branch so no input can ever fall through to the Catalog behind it.
+    if (window.oskOpen && window.oskOpen()) {
+      const dir = readDirection(dirX, dirY);
+      if (dir) window.moveOsk(dir === "left" ? -1 : dir === "right" ? 1 : 0, dir === "up" ? -1 : dir === "down" ? 1 : 0);
+      if (pressed("a")) window.pressOskKey();
+      if (pressed("x")) window.oskBackspace();
+      if (pressed("y")) window.oskSpace();
+      if (pressed("b") || pressed("start")) window.closeOsk();
+      return;
+    }
+
     // --- Detail drawer open: full controller navigation inside the sheet. This
     //     branch also covers the Runners & Runtimes Quick Setup Guide modal,
     //     which renders inside #detail-overlay: D-Pad moves focus across its
-    //     buttons/links, [A] activates the focused control, and B/Back closes
-    //     it via closeDetail (which also stops trailer audio cleanly).
+    //     buttons/links/inputs, [A] activates the focused control, and B/Back/Y
+    //     close it via closeDetail (which also stops trailer audio cleanly).
+    //     Every input is consumed here — nothing leaks to the Catalog grid.
     if (detailOverlayOpen()) {
-      if (pressed("b") || pressed("back")) app().closeDetail();
+      if (pressed("b") || pressed("back") || pressed("y")) { app().closeDetail(); return; }
       const dir = readDirection(dirX, dirY);
       if (dir) navigateDetail(dir === "up" || dir === "left" ? -1 : 1);
       if (pressed("x")) { try { app().toggleTrailerPlayback(); } catch (_) { /* no trailer */ } }
@@ -331,7 +355,7 @@
         const focused = document.activeElement;
         const ov = document.getElementById("detail-overlay");
         if (focused && ov && ov.contains(focused) && typeof focused.click === "function") {
-          focused.click();
+          focused.click(); // inputs dispatch click → detail_ui.js opens the OSK
         } else {
           try { app().toggleTrailerPlayback(); } catch (_) { /* no trailer */ }
         }

@@ -14,6 +14,7 @@ import {
 // One-way edges only (settings/detail never import ./app.js or each other in a
 // cycle): cross-view work goes through the core.js `actions` registry.
 import { openRunnerGuideModal } from "./settings.js";
+import { openOsk } from "./osk.js";
 import {
   launchInstalledGame, runVerifyRepair, savePathsFor, setSavePathsFor,
   backupSavesNow, restoreSavesNow,
@@ -190,8 +191,10 @@ export function openDetail(gameId) {
 
   showOverlay("detail-overlay");
   // Move DOM focus inside the sheet immediately so keyboard Tab and gamepad
-  // D-pad navigation start within the modal instead of behind it.
-  $("detail-panel").querySelector("button, input, select, textarea, a[href]")?.focus({ preventScroll: true });
+  // D-pad navigation start within the modal instead of behind it. Focus the
+  // first CONTENT action (never the ✕ close button): focusing #detail-close
+  // made a single [A] press instantly dismiss the whole sheet.
+  $("detail-panel").querySelector(".hub-main button, .hub-aside button, .hub-aside input")?.focus({ preventScroll: true });
   // One-click digest copy (clipboard API with a textarea fallback).
   for (const btn of $("detail-panel").querySelectorAll("[data-copy-digest]")) {
     btn.addEventListener("click", async () => {
@@ -262,6 +265,12 @@ export function openDetail(gameId) {
   $("detail-create-collection").addEventListener("click", createFromSheet);
   newColInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); createFromSheet(); }
+  });
+  // Big Picture + controller: activating the new-collection field opens the
+  // Steam-style On-Screen Virtual Keyboard so couch users can type a shelf name.
+  // gamepad.js routes [A] on the focused input through its click event.
+  newColInput.addEventListener("click", () => {
+    if (state.bigPicture && state.gamepadActive) openOsk(newColInput, "New Collection Name");
   });
 
   // Clickable Genres & Tags: close the sheet, apply the tag as a Catalog

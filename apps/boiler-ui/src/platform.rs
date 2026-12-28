@@ -317,6 +317,89 @@ pub(crate) fn allow_game_firewall(_game_id: String) -> Result<String, String> {
 // which ui/gamepad.js merges with the HTML5 Gamepad API feed so Xbox pads work
 // immediately even when plugged in before OpenBoiler launched.
 
+/// XINPUT_GAMEPAD button flags — official Win32 XInput bitmasks (xinput.h).
+/// Module-level so the unit test below can assert they never overlap; `BTN_BACK`
+/// used to be mis-set to 0x0008 (`XINPUT_GAMEPAD_DPAD_RIGHT`), which made every
+/// D-Pad Right press also emit `back: true` and toggle Big Picture Mode.
+#[cfg(target_os = "windows")]
+const BTN_DPAD_UP: u16 = 0x0001; // XINPUT_GAMEPAD_DPAD_UP
+#[cfg(target_os = "windows")]
+const BTN_DPAD_DOWN: u16 = 0x0002; // XINPUT_GAMEPAD_DPAD_DOWN
+#[cfg(target_os = "windows")]
+const BTN_DPAD_LEFT: u16 = 0x0004; // XINPUT_GAMEPAD_DPAD_LEFT
+#[cfg(target_os = "windows")]
+const BTN_DPAD_RIGHT: u16 = 0x0008; // XINPUT_GAMEPAD_DPAD_RIGHT
+#[cfg(target_os = "windows")]
+const BTN_START: u16 = 0x0010; // XINPUT_GAMEPAD_START
+#[cfg(target_os = "windows")]
+const BTN_BACK: u16 = 0x0020; // XINPUT_GAMEPAD_BACK
+#[cfg(target_os = "windows")]
+const BTN_LB: u16 = 0x0100; // XINPUT_GAMEPAD_LEFT_SHOULDER
+#[cfg(target_os = "windows")]
+const BTN_RB: u16 = 0x0200; // XINPUT_GAMEPAD_RIGHT_SHOULDER
+#[cfg(target_os = "windows")]
+const BTN_GUIDE: u16 = 0x0400; // surfaced by some wrappers / Game Bar mappings
+#[cfg(target_os = "windows")]
+const BTN_A: u16 = 0x1000; // XINPUT_GAMEPAD_A
+#[cfg(target_os = "windows")]
+const BTN_B: u16 = 0x2000; // XINPUT_GAMEPAD_B
+#[cfg(target_os = "windows")]
+const BTN_X: u16 = 0x4000; // XINPUT_GAMEPAD_X
+#[cfg(target_os = "windows")]
+const BTN_Y: u16 = 0x8000; // XINPUT_GAMEPAD_Y
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+
+    /// Regression guard for the D-Pad Right / Back bitmask collision: every
+    /// XInput button flag must match its official Win32 value and no two flags
+    /// may share a bit — `BTN_BACK` was once set to 0x0008 (DPAD_RIGHT), so
+    /// pressing D-Pad Right also fired `back: true` and toggled Big Picture.
+    #[test]
+    fn xinput_button_bitmasks_match_win32_and_never_overlap() {
+        assert_eq!(BTN_DPAD_UP, 0x0001);
+        assert_eq!(BTN_DPAD_DOWN, 0x0002);
+        assert_eq!(BTN_DPAD_LEFT, 0x0004);
+        assert_eq!(BTN_DPAD_RIGHT, 0x0008);
+        assert_eq!(BTN_START, 0x0010);
+        assert_eq!(BTN_BACK, 0x0020);
+        assert_eq!(BTN_LB, 0x0100);
+        assert_eq!(BTN_RB, 0x0200);
+        assert_eq!(BTN_GUIDE, 0x0400);
+        assert_eq!(BTN_A, 0x1000);
+        assert_eq!(BTN_B, 0x2000);
+        assert_eq!(BTN_X, 0x4000);
+        assert_eq!(BTN_Y, 0x8000);
+
+        // D-Pad Right must never alias Back or Start (the exact shipped bug).
+        assert_eq!(BTN_DPAD_RIGHT & BTN_BACK, 0);
+        assert_eq!(BTN_DPAD_RIGHT & BTN_START, 0);
+
+        // No two distinct flags may share any bit.
+        const ALL: [u16; 13] = [
+            BTN_DPAD_UP,
+            BTN_DPAD_DOWN,
+            BTN_DPAD_LEFT,
+            BTN_DPAD_RIGHT,
+            BTN_START,
+            BTN_BACK,
+            BTN_LB,
+            BTN_RB,
+            BTN_GUIDE,
+            BTN_A,
+            BTN_B,
+            BTN_X,
+            BTN_Y,
+        ];
+        for (i, a) in ALL.iter().enumerate() {
+            for b in ALL.iter().skip(i + 1) {
+                assert_eq!(a & b, 0, "XInput flags {:#06x} and {:#06x} overlap", a, b);
+            }
+        }
+    }
+}
+
 /// Serialized snapshot of one controller slot, sent to the UI on every change.
 #[cfg(target_os = "windows")]
 #[derive(Clone, Serialize)]
@@ -383,16 +466,8 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
         s_thumb_ry: i16,
     }
 
-    // XINPUT_GAMEPAD button flags.
-    const BTN_LB: u16 = 0x0100;
-    const BTN_RB: u16 = 0x0200;
-    const BTN_BACK: u16 = 0x0008;
-    const BTN_START: u16 = 0x0010;
-    const BTN_GUIDE: u16 = 0x0400; // surfaced by some wrappers / Game Bar mappings
-    const BTN_A: u16 = 0x1000;
-    const BTN_B: u16 = 0x2000;
-    const BTN_X: u16 = 0x4000;
-    const BTN_Y: u16 = 0x8000;
+    // XINPUT_GAMEPAD button flags live at module scope (see BTN_* above) so the
+    // bitmask regression test can assert they match the official Win32 values.
 
     // Thumbstick deadzone matching the HTML5 backend in gamepad.js.
     const DEADZONE: i16 = (0.35 * i16::MAX as f32) as i16;
@@ -464,10 +539,10 @@ unsafe fn native_gamepad_loop(app: tauri::AppHandle, poll_window: Option<tauri::
             // Gamepad API pads, so the comparisons must NOT be mirrored here.
             let (up, down, left, right) = if connected {
                 (
-                    state.w_buttons & 0x0001 != 0 || state.s_thumb_ly > DEADZONE,
-                    state.w_buttons & 0x0002 != 0 || state.s_thumb_ly < -DEADZONE,
-                    state.w_buttons & 0x0004 != 0 || state.s_thumb_lx < -DEADZONE,
-                    state.w_buttons & 0x0008 != 0 || state.s_thumb_lx > DEADZONE,
+                    state.w_buttons & BTN_DPAD_UP != 0 || state.s_thumb_ly > DEADZONE,
+                    state.w_buttons & BTN_DPAD_DOWN != 0 || state.s_thumb_ly < -DEADZONE,
+                    state.w_buttons & BTN_DPAD_LEFT != 0 || state.s_thumb_lx < -DEADZONE,
+                    state.w_buttons & BTN_DPAD_RIGHT != 0 || state.s_thumb_lx > DEADZONE,
                 )
             } else {
                 (false, false, false, false)

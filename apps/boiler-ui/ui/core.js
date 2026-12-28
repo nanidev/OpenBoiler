@@ -34,6 +34,8 @@ export const state = {
   bpFocusIndex: 0,        // focused card index while Big Picture mode is active
   bpRibbonFocus: false,   // focus sits on the Big Picture quick filter ribbon (D-Pad Up from top row)
   bpRibbonIndex: 0,       // focused pill index inside the ribbon
+  bpSearchFocus: false,   // focus sits on #search in Big Picture Mode (Up from the ribbon; [A] opens the OSK)
+  catalogLoading: false,  // refreshCatalogs() is in flight — suppresses duplicate startup grid paints
   lastBpHeroId: null,     // game id currently shown in the Big Picture hero (drives swap animation)
   gamepadActive: false,   // a controller was detected; drives the focus ring in normal mode too
   gameRunning: false,     // a launched game process is alive; pauses controller input (gamepad.js)

@@ -43,6 +43,7 @@ import {
   activateBpFocus, detailsBpFocus, applyRovingTabindex,
   kbMove, kbJump, kbActivate, anyOverlayOpen, trapTabInOverlay,
 } from "./bigpicture.js";
+import { oskOpen, closeOsk } from "./osk.js";
 import "./sources_ui.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -327,6 +328,8 @@ window.onCouchChord = async () => {
 
 export async function refreshCatalogs() {
   toast("Refreshing catalogs…");
+  // Double-refresh guard: one unified renderAll() runs when this resolves.
+  state.catalogLoading = true;
   try {
     const result = await invoke("refresh_all_catalogs");
     // Per-source failures become dismissible banners with cause + remediation,
@@ -355,11 +358,14 @@ export async function refreshCatalogs() {
         remediation: "Reconnect and hit Retry all sources to refresh it.",
       });
     }
-    renderAll();
     const n = allGames().length;
     if (n > 0) toast(`Catalog refreshed: ${n} verified games`, "success");
   } catch (e) {
     pushBanner({ kind: "source-error", title: "Catalog refresh failed", body: String(e), remediation: "Check your connection, then retry." });
+  } finally {
+    // Single unified paint: fresh catalog + install badges land in one render.
+    state.catalogLoading = false;
+    renderAll();
   }
 }
 
@@ -382,9 +388,9 @@ export async function refreshInstalled() {
 export function switchView(view) {
   const changed = state.view !== view;
   state.view = view;
-  // The quick filter ribbon only exists in the catalog: leaving it always drops
-  // ribbon focus so card navigation resumes immediately.
-  if (view !== "catalog") state.bpRibbonFocus = false;
+  // The quick filter ribbon and #search focus only exist in the catalog: leaving
+  // it always drops both so card navigation resumes immediately.
+  if (view !== "catalog") { state.bpRibbonFocus = false; state.bpSearchFocus = false; }
   renderAll();
   syncBpViewSwitcher(); // slide the Big Picture tracker highlight to the new view
   // Smooth fade + subtle upward slide on every view switch (sidebar click,
@@ -515,7 +521,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "F11") { e.preventDefault(); toggleBigPicture(); return; }
   if (e.key === "Escape") {
-    // Esc closes the Big Picture Quick Overlay first, then palettes/drawers.
+    // Esc closes the OSK first, then the Quick Overlay, then palettes/drawers.
+    if (oskOpen()) { closeOsk(); return; }
     if (quickOverlayOpen()) { closeQuickOverlay(); return; }
     closePalette(); closeDetail(); return;
   }
@@ -703,15 +710,9 @@ Object.assign(window, {
   // badges, plus runner capability detection — runs after paint and updates
   // badges smoothly when it lands.
   renderAll();
-  // Startup double-render fix: when the catalog has no games yet, let
-  // refreshCatalogs() perform the first populated paint so the grid renders
-  // exactly once. Only re-render here when badges need updating (catalog
-  // already painted with games) or another view is active.
-  refreshInstalled()
-    .then(() => {
-      if (state.snapshots.length > 0 || state.view !== "catalog") renderAll();
-    })
-    .catch((e) => toast(String(e), "error"));
+  // Double-refresh fix: refreshInstalled() only updates badges; the unified
+  // renderAll() in refreshCatalogs()'s finally paints the grid exactly once.
+  refreshInstalled().catch((e) => toast(String(e), "error"));
   invoke("runner_capabilities").then((caps) => { state.runnerCaps = caps || []; }).catch(() => {});
   refreshQueue(); // non-blocking; keeps the header badge in sync after restarts
   refreshCatalogs(); // non-blocking; bundled seed renders offline, remote sources may fail gracefully
