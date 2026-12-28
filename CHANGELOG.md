@@ -13,6 +13,12 @@ All notable changes to OpenBoiler are documented here. The format follows [Keep 
 ### Fixed
 - **Setup installer URL validation extracted & unit-tested** — `validate_setup_url` (HTTPS-only, no whitespace/control characters) and `setup_filename` sanitization now have dedicated `#[cfg(test)]` coverage for scheme rejection, empty hosts, traversal segments, and query/fragment stripping.
 
+### Changed
+- **Modular architecture cleanup across all crates** — behavior-preserving source organization only; no CLI flags, exit codes, or output formatting changed:
+  - `boiler-core`: the oversized monolith modules were split into focused submodules — `extract` (mod + archive format handlers + installers + tests), `runner` (mod + detection + tests), `sources` (mod + invite parsing + tests), `install`, and `feedkey` — with identical public APIs.
+  - `boiler-cli`: `src/main.rs` was split into three focused modules — `main.rs` (arg parsing, shared helpers, core manifest/install/verify/queue/launch/uninstall/updates/rollback/disk-usage/runners commands), `library_cmds.rs` (library listing/import/metadata/snapshot/desktop-entry commands), and `feed_cmds.rs` (sources list/add, catalog building, feed authoring/signing/publishing/verification, torrent limits).
+  - `boiler-ui`: stylesheets were modularized (`styles.css`, `bigpicture.css`, `hub_views.css`), the monolithic `app.js` was split into focused ES modules (`core.js`, `library_ui.js`, `detail_ui.js`, `catalog_ui.js`, `downloads_ui.js`, `bigpicture.js`, `kb_nav.js`, `osk.js`, `gamepad_vendor.js`) wired through a typed `actions` registry that replaces the old `window.*` function bus, and the empty stub crate was removed.
+
 ## [1.2.5] - 2026-12-22
 
 ### Fixed

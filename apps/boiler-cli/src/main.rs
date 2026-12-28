@@ -4,8 +4,11 @@ use anyhow::{bail, Context as _, Result};
 use boiler_core::fetch;
 use boiler_core::install::{self, InstallRecord};
 use boiler_core::sources::{resolve_sources, ResolvedSource, SourcesConfig};
-use boiler_core::{catalog, desktop, library, runner, savesnap, sources, updates};
 use boiler_core::{host_target, SignedRepoManifest};
+use boiler_core::{library, runner, sources, updates};
+
+mod feed_cmds;
+mod library_cmds;
 
 const USAGE: &str = concat!(
     "OpenBoiler CLI 1.2.1\n",
@@ -144,12 +147,12 @@ const USAGE: &str = concat!(
 
 /// Minimal hand-rolled argument parser: `boiler-cli <command> [sub] [--flag value]`.
 #[derive(Default)]
-struct Args {
-    command: String,
-    subcommand: Option<String>,
+pub(crate) struct Args {
+    pub(crate) command: String,
+    pub(crate) subcommand: Option<String>,
     /// Extra positionals after `<command> <sub>` (e.g. `queue retry <game-id>`).
-    positional: Vec<String>,
-    flags: Vec<(String, String)>,
+    pub(crate) positional: Vec<String>,
+    pub(crate) flags: Vec<(String, String)>,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args> {
@@ -178,20 +181,20 @@ fn parse_args(argv: &[String]) -> Result<Args> {
     Ok(args)
 }
 
-fn flag<'a>(args: &'a Args, name: &str) -> Option<&'a str> {
+pub(crate) fn flag<'a>(args: &'a Args, name: &str) -> Option<&'a str> {
     args.flags
         .iter()
         .find(|(k, _)| k == name)
         .map(|(_, v)| v.as_str())
 }
 
-fn games_root(args: &Args) -> PathBuf {
+pub(crate) fn games_root(args: &Args) -> PathBuf {
     flag(args, "games-root")
         .map(PathBuf::from)
         .unwrap_or_else(install::default_games_root)
 }
 
-fn load_sources_config(args: &Args) -> Result<SourcesConfig> {
+pub(crate) fn load_sources_config(args: &Args) -> Result<SourcesConfig> {
     match flag(args, "config") {
         Some(path) => {
             let text = std::fs::read_to_string(Path::new(path))
@@ -204,7 +207,7 @@ fn load_sources_config(args: &Args) -> Result<SourcesConfig> {
 }
 
 /// Find the source to use: --source flag, or the first enabled resolved source.
-fn resolve_source(args: &Args, config: &SourcesConfig) -> Result<ResolvedSource> {
+pub(crate) fn resolve_source(args: &Args, config: &SourcesConfig) -> Result<ResolvedSource> {
     let sources = resolve_sources(config).context("resolving sources")?;
     if let Some(id) = flag(args, "source") {
         return sources
@@ -218,29 +221,9 @@ fn resolve_source(args: &Args, config: &SourcesConfig) -> Result<ResolvedSource>
         .context("no enabled sources configured; pass --source or add one")
 }
 
-fn cmd_sources_list(args: &Args) -> Result<()> {
-    let config = load_sources_config(args)?;
-    let resolved = resolve_sources(&config).context("resolving sources")?;
-    if resolved.is_empty() {
-        println!("no sources configured");
-        return Ok(());
-    }
-    for src in &resolved {
-        println!(
-            "{:<24} {:<36} enabled={:<5} default={:<5} {}",
-            src.source_id, src.name, src.enabled, src.is_default, src.manifest_url
-        );
-        if let Some(license) = &src.license {
-            println!("    license: {license}");
-        }
-        for warning in sources::trust_warnings(src) {
-            println!("    warn[{}]: {}", warning.key, warning.message);
-        }
-    }
-    Ok(())
-}
-
-fn fetch_verified_manifest(args: &Args) -> Result<(boiler_core::RepoManifest, ResolvedSource)> {
+pub(crate) fn fetch_verified_manifest(
+    args: &Args,
+) -> Result<(boiler_core::RepoManifest, ResolvedSource)> {
     let config = load_sources_config(args)?;
     let source = resolve_source(args, &config)?;
 
@@ -733,204 +716,7 @@ fn cmd_runners(_args: &Args) -> Result<()> {
     Ok(())
 }
 
-fn cmd_list(args: &Args) -> Result<()> {
-    let root = games_root(args);
-    let show_all = flag(args, "all").is_some();
-    let json_only = flag(args, "json").is_some();
-    let rows = library::list_library(&root)?;
-    let visible: Vec<_> = rows
-        .into_iter()
-        .filter(|row| show_all || !row.meta.hidden)
-        .collect();
-    if json_only {
-        println!("{}", serde_json::to_string_pretty(&visible)?);
-        return Ok(());
-    }
-    if visible.is_empty() {
-        println!("library is empty under {}", root.display());
-        return Ok(());
-    }
-    for row in &visible {
-        let (kind, id, title) = match &row.source {
-            library::LibrarySource::Installed(r) => {
-                ("installed", r.game_id.as_str(), r.version.clone())
-            }
-            library::LibrarySource::Local(e) => ("local    ", e.game_id.as_str(), e.title.clone()),
-        };
-        let mut flags: Vec<String> = Vec::new();
-        if row.meta.favorite {
-            flags.push("favorite".to_owned());
-        }
-        if row.meta.hidden {
-            flags.push("hidden".to_owned());
-        }
-        if !row.meta.tags.is_empty() {
-            flags.push(format!("tags={}", row.meta.tags.join(",")));
-        }
-        let hours = row.meta.play_seconds as f64 / 3600.0;
-        println!(
-            "[{kind}] {id:<24} {title:<28} playtime={hours:.1}h{}",
-            if flags.is_empty() {
-                String::new()
-            } else {
-                format!("  ({})", flags.join(", "))
-            }
-        );
-    }
-    Ok(())
-}
-
-fn cmd_import_local(args: &Args) -> Result<()> {
-    let root = games_root(args);
-    let exec = flag(args, "exec").context("--exec <path> is required")?;
-
-    // Directory --exec: recursive bulk scan + import with duplicate skipping.
-    if Path::new(exec).is_dir() {
-        let dry_run = flag(args, "dry-run").is_some();
-        return cmd_scan_import_dir(&root, Path::new(exec), dry_run);
-    }
-
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let title = flag(args, "title").context("--title <name> is required")?;
-    let kind = match flag(args, "kind").unwrap_or("binary") {
-        "binary" => library::LocalGameKind::Binary,
-        "appimage" => library::LocalGameKind::AppImage,
-        "wine-exe" | "wineexe" => library::LocalGameKind::WineExe,
-        // Native Windows .exe (spawned directly, no Wine).
-        "native-exe" | "nativeexe" | "native" => library::LocalGameKind::NativeExe,
-        other => bail!("unknown --kind '{other}' (binary|appimage|wine-exe|native-exe)"),
-    };
-    let mut entry = library::LocalGameEntry {
-        game_id: game_id.to_owned(),
-        title: title.to_owned(),
-        exec_path: exec.to_owned(),
-        kind,
-        args: flag(args, "args")
-            .map(|a| a.split_whitespace().map(str::to_owned).collect())
-            .unwrap_or_default(),
-        env: std::collections::BTreeMap::new(),
-        icon_path: None,
-        imported_at_unix: 0,
-    };
-    for (_, value) in args.flags.iter().filter(|(k, _)| k == "env") {
-        if let Some((k, v)) = value.split_once('=') {
-            entry.env.insert(k.to_owned(), v.to_owned());
-        }
-    }
-    let saved = library::import_local_game(&root, entry)?;
-    if let Some(icon) = flag(args, "icon") {
-        library::copy_icon(&root, &saved.game_id, Path::new(icon))?;
-    }
-    println!("imported local game '{}' ({:?})", saved.game_id, saved.kind);
-    Ok(())
-}
-
-fn cmd_remove_local(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    library::remove_local_game(&games_root(args), game_id)?;
-    println!("removed local entry {game_id}");
-    Ok(())
-}
-
-/// Recursively scan a folder and import every non-duplicate candidate.
-/// `--dry-run` previews without importing anything.
-fn cmd_scan_import_dir(root: &Path, dir: &Path, dry_run: bool) -> Result<()> {
-    let candidates = boiler_core::scan::scan_folder(dir, root)?;
-    if candidates.is_empty() {
-        println!("no launchable games found under {}", dir.display());
-        return Ok(());
-    }
-    let mut imported = 0usize;
-    let mut skipped = 0usize;
-    for candidate in &candidates {
-        if candidate.duplicate {
-            println!(
-                "skip   {} ({})",
-                candidate.derived_id, candidate.duplicate_reason
-            );
-            skipped += 1;
-            continue;
-        }
-        let entry = boiler_core::scan::entry_from_candidate(candidate);
-        if dry_run {
-            println!("would-import {:?} {}", entry.kind, entry.game_id);
-            imported += 1;
-            continue;
-        }
-        match library::import_local_game(root, entry) {
-            Ok(saved) => {
-                println!(
-                    "imported {:?} {} ({})",
-                    saved.kind, saved.game_id, saved.title
-                );
-                imported += 1;
-            }
-            Err(e) => {
-                eprintln!("failed {}: {e}", candidate.derived_id);
-                skipped += 1;
-            }
-        }
-    }
-    println!(
-        "{}: {} imported, {} skipped (dry-run: {})",
-        dir.display(),
-        imported,
-        skipped,
-        dry_run
-    );
-    Ok(())
-}
-
-fn cmd_scan_folder(args: &Args) -> Result<()> {
-    // The folder path arrives as `--path <dir>` (or the first positional).
-    let dir = flag(args, "path")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let root = games_root(args);
-    let candidates = boiler_core::scan::scan_folder(&dir, &root)?;
-
-    if flag(args, "json").is_some() {
-        println!("{}", serde_json::to_string_pretty(&candidates)?);
-        return Ok(());
-    }
-    if candidates.is_empty() {
-        println!("no launchable games found under {}", dir.display());
-        return Ok(());
-    }
-    for c in &candidates {
-        let dup = if c.duplicate {
-            format!("  [duplicate: {}]", c.duplicate_reason)
-        } else {
-            String::new()
-        };
-        println!(
-            "{:<10} {:<24} {}{}",
-            format!("{:?}", c.kind),
-            c.derived_id,
-            c.exec_path,
-            dup
-        );
-    }
-    Ok(())
-}
-
-fn cmd_set_favorite(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let value = parse_bool_flag(args, "value")?;
-    library::set_favorite(&games_root(args), game_id, value)?;
-    println!("{game_id} favorite={value}");
-    Ok(())
-}
-
-fn cmd_set_hidden(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let value = parse_bool_flag(args, "value")?;
-    library::set_hidden(&games_root(args), game_id, value)?;
-    println!("{game_id} hidden={value}");
-    Ok(())
-}
-
-fn parse_bool_flag(args: &Args, name: &str) -> Result<bool> {
+pub(crate) fn parse_bool_flag(args: &Args, name: &str) -> Result<bool> {
     match flag(args, name) {
         Some("true") | Some("1") | Some("yes") => Ok(true),
         Some("false") | Some("0") | Some("no") => Ok(false),
@@ -938,661 +724,8 @@ fn parse_bool_flag(args: &Args, name: &str) -> Result<bool> {
     }
 }
 
-fn cmd_add_tag(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let tag = flag(args, "tag").context("--tag <name> is required")?;
-    let meta = library::add_tag(&games_root(args), game_id, tag)?;
-    println!("{game_id} tags={}", meta.tags.join(", "));
-    Ok(())
-}
-
-fn cmd_remove_tag(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let tag = flag(args, "tag").context("--tag <name> is required")?;
-    let meta = library::remove_tag(&games_root(args), game_id, tag)?;
-    println!("{game_id} tags={}", meta.tags.join(", "));
-    Ok(())
-}
-
-fn cmd_playtime(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let seconds: u64 = flag(args, "add-seconds")
-        .context("--add-seconds <n> is required")?
-        .parse()
-        .context("--add-seconds must be a non-negative integer")?;
-    let meta = library::add_play_seconds(&games_root(args), game_id, seconds)?;
-    println!(
-        "{game_id} total playtime: {:.1}h",
-        meta.play_seconds as f64 / 3600.0
-    );
-    Ok(())
-}
-
-fn cmd_snapshot(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let root = games_root(args);
-    match args.subcommand.as_deref() {
-        Some("export") => {
-            let dest = flag(args, "dest").context("--dest <file.zip> is required")?;
-            let files = savesnap::export_save_snapshot(&root, game_id, Path::new(dest))?;
-            println!("exported {} save file(s) for {game_id}:", files.len());
-            for f in &files {
-                println!("  - {f}");
-            }
-        }
-        Some("import") => {
-            let src = flag(args, "from").context("--from <file.zip> is required")?;
-            let files = savesnap::import_save_snapshot(&root, game_id, Path::new(src))?;
-            println!("restored {} save file(s) for {game_id}:", files.len());
-            for f in &files {
-                println!("  - {f}");
-            }
-        }
-        _ => bail!("usage: boiler-cli snapshot export|import --game <id> ..."),
-    }
-    Ok(())
-}
-
-fn cmd_desktop_entry(args: &Args) -> Result<()> {
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let root = games_root(args);
-
-    // Resolve title/exec line from the library (installed or local).
-    let rows = library::list_library(&root)?;
-    let row = rows
-        .iter()
-        .find(|r| match &r.source {
-            library::LibrarySource::Installed(rec) => rec.game_id == game_id,
-            library::LibrarySource::Local(e) => e.game_id == game_id,
-        })
-        .with_context(|| format!("game '{game_id}' not found in the library"))?;
-
-    let (title, exec_line, icon) = match &row.source {
-        library::LibrarySource::Installed(rec) => (
-            rec.game_id.clone(),
-            flag(args, "exec")
-                .map(str::to_owned)
-                .unwrap_or_else(|| "boiler-cli launch".to_owned()),
-            None,
-        ),
-        library::LibrarySource::Local(e) => {
-            let exec = desktop::render_exec_line(
-                &e.exec_path,
-                if flag(args, "exec").is_some() {
-                    &[]
-                } else {
-                    &e.args
-                },
-            );
-            (
-                e.title.clone(),
-                flag(args, "exec")
-                    .map(|p| desktop::render_exec_line(p, &e.args))
-                    .unwrap_or(exec),
-                e.icon_path.as_deref().map(PathBuf::from),
-            )
-        }
-    };
-
-    let dest_dir = flag(args, "dest-dir")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs_home().join(".local/share/applications"));
-    let path =
-        desktop::write_desktop_entry(&dest_dir, game_id, &title, &exec_line, icon.as_deref())?;
-    println!("wrote {}", path.display());
-
-    if flag(args, "print-handler").is_some() {
-        let file_name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        println!(
-            "boiler:// handler mimeinfo:\n{}",
-            desktop::boiler_handler_mimeinfo(&file_name)
-        );
-        println!(
-            "register with: {}",
-            desktop::boiler_handler_register_command(&path)?
-        );
-    }
-    println!("deep link: {}", desktop::boiler_url(game_id)?);
-    Ok(())
-}
-
-fn dirs_home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Reproducible provenance catalog builder: reads a JSON spec with an
-/// allowlist and game/artifact entries, downloads each artifact over HTTPS,
-/// computes real BLAKE3/SHA-256 digests, and writes the catalog files.
-fn cmd_build_catalog(args: &Args) -> Result<()> {
-    let spec_path = flag(args, "spec").context("--spec <catalog.json> is required")?;
-    let text = std::fs::read_to_string(Path::new(spec_path))
-        .with_context(|| format!("reading catalog spec {spec_path}"))?;
-    #[derive(serde::Deserialize)]
-    struct Spec {
-        #[serde(default)]
-        allow_hosts: Vec<String>,
-        games: Vec<catalog::CatalogGame>,
-    }
-    let spec: Spec = serde_json::from_str(&text).context("parsing catalog spec")?;
-
-    let mut built = catalog::ProvenanceCatalog {
-        generated_by: format!("boiler-cli {} build-catalog", env!("CARGO_PKG_VERSION")),
-        games: Vec::new(),
-    };
-    for mut game in spec.games {
-        for artifact in &mut game.artifacts {
-            *artifact = catalog::compute_artifact_digests(&artifact.url, &spec.allow_hosts)
-                .with_context(|| format!("computing digests for {}", artifact.url))?;
-        }
-        built.games.push(game);
-    }
-
-    let out_dir = PathBuf::from("spec");
-    let json_path = flag(args, "out-json")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| out_dir.join("third-party-catalog.json"));
-    let md_path = flag(args, "out-md")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("THIRD_PARTY_CATALOG.md"));
-    catalog::write_catalog_files(&json_path, &md_path, &built)?;
-    println!("wrote {} and {}", json_path.display(), md_path.display());
-    Ok(())
-}
-
-/// Scaffold a signable repo-v1.json feed plus an Ed25519 keypair and README.
-fn cmd_init_feed(args: &Args) -> Result<()> {
-    use boiler_core::feedkey::{write_private_seed, FeedKeypair};
-
-    let source_id = flag(args, "source-id").context("--source-id <id> is required")?;
-    let name = flag(args, "name").context("--name <name> is required")?;
-    let out_dir: PathBuf = flag(args, "out-dir")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("{source_id}-feed")));
-
-    // Optional gameplay trailer (https-only, same rule as every remote URL):
-    // recorded in the scaffold README so developers attach it when editing games.
-    let trailer_url = flag(args, "trailer-url");
-    if let Some(t) = trailer_url {
-        if !t.starts_with("https://") {
-            bail!("--trailer-url must be an https:// URL, got '{t}'");
-        }
-    }
-
-    // Reuse an existing seed when provided, otherwise generate a fresh keypair.
-    let (keypair, seed_path, generated_seed) = match flag(args, "key-seed") {
-        Some(path) => {
-            let seed = std::fs::read_to_string(Path::new(path))
-                .with_context(|| format!("reading private seed {path}"))?;
-            (
-                FeedKeypair::from_private_seed_b64(&seed)?,
-                PathBuf::from(path),
-                false,
-            )
-        }
-        None => {
-            let kp = FeedKeypair::generate();
-            let path = out_dir.join("feed-private-seed.txt");
-            write_private_seed(&path, &kp.private_seed_b64())?;
-            (kp, path, true)
-        }
-    };
-
-    std::fs::create_dir_all(&out_dir)?;
-    let manifest_path = out_dir.join("repo-v1.json");
-    if manifest_path.exists() && flag(args, "force").is_none() {
-        bail!(
-            "{} already exists (pass --force to overwrite the scaffold)",
-            manifest_path.display()
-        );
-    }
-
-    // Unsigned scaffold: fill in games, then run `sign-feed` to produce the
-    // host-ready signed document. The signature field is intentionally empty.
-    let manifest = boiler_core::RepoManifest {
-        version: 1,
-        source_id: source_id.to_owned(),
-        name: name.to_owned(),
-        games: Vec::new(),
-    };
-    std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
-
-    // Trailer scaffolding note: shows developers both accepted manifest forms.
-    let trailer_note = match trailer_url {
-        Some(t) => format!(
-            "\n\nGameplay trailer (recorded from --trailer-url; add it to your game entry as\n\
-             either a plain string or an object with optional poster/title):\n\n\
-             \t\"trailer\": \"{t}\"\n\n\
-             \t\"trailer\": {{ \"url\": \"{t}\", \"poster\": \"https://host/poster.jpg\", \"title\": \"Official Trailer\" }}\n"
-        ),
-        None => "\n\nOptional gameplay trailer: add a `\"trailer\"` field to a game entry -- either a\n\
-                 plain https URL string or `{ \"url\": ..., \"poster\": ..., \"title\": ... }`.\n\
-                 YouTube / Vimeo / PeerTube / Internet Archive embeds and self-hosted\n\
-                 .mp4/.webm all work; `publish-bundle --trailer-url <https://...>` attaches one.\n"
-            .to_owned(),
-    };
-
-    let readme = format!(
-        "# {name} feed\n\n\
-         Files:\n\
-         - repo-v1.json   unsigned manifest scaffold (edit `games`, keep HTTPS urls)\n\
-         - {}   Ed25519 private seed -- NEVER commit or ship this file.\n\n\
-         Public key (publish out-of-band so clients can pin it):\n\n    {}\n\n\
-         Release workflow:\n\
-         1. Edit repo-v1.json: add games with per-target artifacts (url, size, archive,\n\
-            exec). Optional torrent hints: torrent_url / magnet_uri / web_seeds.\n\
-         2. Compute digests and sign in one step:\n\n\
-            boiler-cli sign-feed --manifest repo-v1.json \\\n\
-                --digest <target-key>=<local-file> [--key-seed {}]\n\n\
-         3. Host the signed repo-v1.json over HTTPS alongside your artifacts.\n\
-         4. Clients add this source with `boiler-cli sources add` and verify every\n\
-            download with Ed25519 + BLAKE3/SHA-256 before install.\n{trailer_note}",
-        seed_path.display(),
-        keypair.public_key_b64(),
-        seed_path.display(),
-    );
-    std::fs::write(out_dir.join("README.md"), readme)?;
-
-    println!("scaffold written to {}", out_dir.display());
-    println!("  manifest:   {}", manifest_path.display());
-    if generated_seed {
-        println!(
-            "  private seed: {} (owner-only; never commit)",
-            seed_path.display()
-        );
-    }
-    println!("  public key:  {}", keypair.public_key_b64());
-    println!();
-    println!("next steps:");
-    println!(
-        "  1. Edit repo-v1.json: add games with per-target artifacts (url, size, archive, exec)"
-    );
-    println!("     optional fields: controller_support (full|partial), inner_archive (<path/inside/outer.zip>), trailer (https URL or object)");
-    println!(
-        "  2. Compute digests + sign:  boiler-cli sign-feed --manifest {} [--digest <target-key>=<file>]",
-        manifest_path.display()
-    );
-    println!("  3. Verify the signed feed:  boiler-cli verify-feed --manifest repo-v1.json --pubkey <public-key>");
-    Ok(())
-}
-
-/// Compute BLAKE3/SHA-256 digests for local artifact files and sign the manifest.
-fn cmd_sign_feed(args: &Args) -> Result<()> {
-    use boiler_core::feedkey::{write_private_seed, FeedKeypair};
-
-    let manifest_path = flag(args, "manifest").context("--manifest <repo-v1.json> is required")?;
-    let text = std::fs::read_to_string(Path::new(manifest_path))
-        .with_context(|| format!("reading manifest {manifest_path}"))?;
-    // Accept both the unsigned scaffold and an already-signed document.
-    let mut manifest: boiler_core::RepoManifest = serde_json::from_str(&text)
-        .context("parsing manifest (expected a repo-v1.json document)")?;
-
-    // --digest <target-key>=<local-file> (repeatable): fill in real digests.
-    for entry in args.flags.iter().filter(|(k, _)| k == "digest") {
-        let (key, path) = entry.1.split_once('=').with_context(|| {
-            format!(
-                "--digest expects <target-key>=<local-file>, got '{}'",
-                entry.1
-            )
-        })?;
-        let digests = boiler_core::feedkey::compute_file_digests(Path::new(path))
-            .with_context(|| format!("computing digests for {path}"))?;
-        let mut updated = false;
-        for game in &mut manifest.games {
-            if let Some(artifact) = game.targets.get_mut(key) {
-                artifact.size = digests.size;
-                artifact.blake3 = digests.blake3.clone();
-                artifact.sha256 = Some(digests.sha256.clone());
-                updated = true;
-            }
-        }
-        if !updated {
-            bail!("no target '{key}' found in any game of the manifest");
-        }
-    }
-
-    // Key resolution: explicit seed file, or generate + save beside the manifest.
-    let (keypair, note) = match flag(args, "key-seed") {
-        Some(path) => {
-            let seed = std::fs::read_to_string(Path::new(path))
-                .with_context(|| format!("reading private seed {path}"))?;
-            (FeedKeypair::from_private_seed_b64(&seed)?, None)
-        }
-        None => {
-            let kp = FeedKeypair::generate();
-            let seed_path = Path::new(manifest_path)
-                .parent()
-                .unwrap_or(Path::new("."))
-                .join("feed-private-seed.txt");
-            write_private_seed(&seed_path, &kp.private_seed_b64())?;
-            (kp, Some(seed_path))
-        }
-    };
-
-    let signed = keypair.sign_manifest(&manifest)?;
-    // Verify our own signature before writing so a bad scaffold fails loudly.
-    boiler_core::SignedRepoManifest::parse_and_verify_with_trust(
-        &serde_json::to_string(&signed)?,
-        &keypair.public_key_b64(),
-        &[],
-    )
-    .map_err(|e| anyhow::anyhow!("self-verification failed: {e}"))?;
-
-    let out_path = flag(args, "out")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(manifest_path));
-    std::fs::write(&out_path, serde_json::to_vec_pretty(&signed)?)?;
-    println!(
-        "signed {} ({} games)",
-        out_path.display(),
-        manifest.games.len()
-    );
-    if let Some(seed_path) = note {
-        println!(
-            "new private seed: {} (owner-only; never commit)",
-            seed_path.display()
-        );
-    }
-    println!("public key: {}", keypair.public_key_b64());
-    println!();
-    println!("next steps:");
-    println!("  1. Host the signed manifest over HTTPS alongside your artifact archives");
-    println!(
-        "  2. Verify locally first:  boiler-cli verify-feed --manifest {} --pubkey <public-key>",
-        out_path.display()
-    );
-    println!("  3. Add it in OpenBoiler ? Sources (or `boiler-cli sources add`) and share the public key out-of-band");
-    Ok(())
-}
-
-/// One-command release bundle: digests + signature + publish docs + self-check.
-fn cmd_publish_bundle(args: &Args) -> Result<()> {
-    use boiler_core::feedkey::{write_private_seed, BundleArtifact, BundleOptions, FeedKeypair};
-
-    let source_id = flag(args, "source-id").context("--source-id <id> is required")?;
-    let game_id = flag(args, "game").context("--game <id> is required")?;
-    let title = flag(args, "title").context("--title <name> is required")?;
-    let version = flag(args, "version").context("--version <v> is required")?;
-
-    let mut artifacts = Vec::new();
-    for entry in args.flags.iter().filter(|(k, _)| k == "artifact") {
-        let (key, path) = entry.1.split_once('=').with_context(|| {
-            format!("--artifact expects <target-key>=<file>, got '{}'", entry.1)
-        })?;
-        artifacts.push(BundleArtifact {
-            target_key: key.to_owned(),
-            file_path: PathBuf::from(path),
-            exec: flag(args, "exec").map(str::to_owned),
-        });
-    }
-    if artifacts.is_empty() {
-        bail!("at least one --artifact <target-key>=<file> is required");
-    }
-    // Captured before `artifacts` moves into BundleOptions (used for the tip below).
-    let has_universal_target = artifacts
-        .iter()
-        .any(|a| a.target_key.ends_with("universal"));
-
-    let out_dir = flag(args, "out-dir")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("{source_id}-feed")));
-
-    // Key resolution: reuse an explicit seed, or generate + save owner-only.
-    let (keypair, generated_seed, seed_path) = match flag(args, "key-seed") {
-        Some(path) => {
-            let seed = std::fs::read_to_string(Path::new(path))
-                .with_context(|| format!("reading private seed {path}"))?;
-            (FeedKeypair::from_private_seed_b64(&seed)?, false, None)
-        }
-        None => {
-            std::fs::create_dir_all(&out_dir)?;
-            let kp = FeedKeypair::generate();
-            let path = out_dir.join("feed-private-seed.txt");
-            write_private_seed(&path, &kp.private_seed_b64())?;
-            (kp, true, Some(path))
-        }
-    };
-
-    let opts = BundleOptions {
-        source_id: source_id.to_owned(),
-        name: flag(args, "name").unwrap_or_default().to_owned(),
-        game_id: game_id.to_owned(),
-        title: title.to_owned(),
-        version: version.to_owned(),
-        artifacts,
-        base_url: flag(args, "base-url").map(str::to_owned),
-        cover_url: flag(args, "cover-url").map(str::to_owned),
-        controller_support: flag(args, "controller-support").map(str::to_owned),
-        trailer_url: flag(args, "trailer-url").map(str::to_owned),
-        inner_archive: flag(args, "inner-archive").map(str::to_owned),
-        torrent_url: flag(args, "torrent-url").map(str::to_owned),
-        magnet_uri: flag(args, "magnet").map(str::to_owned),
-        web_seeds: args
-            .flags
-            .iter()
-            .filter(|(k, _)| k == "web-seed")
-            .map(|(_, v)| v.clone())
-            .collect(),
-        out_dir: Some(out_dir),
-    };
-
-    let mut report = boiler_core::feedkey::build_release_bundle(&opts, &keypair)?;
-    report.generated_seed = generated_seed;
-    report.private_seed_path = seed_path.as_ref().map(|p| p.to_string_lossy().into_owned());
-
-    println!("release bundle written to {}", report.out_dir);
-    println!("  manifest:   {}", report.manifest_path);
-    println!("  checksums:  {}", report.checksums_path);
-    println!("  publish doc:{}", report.publish_doc_path);
-    if generated_seed {
-        println!(
-            "  private seed:{} (owner-only; NEVER commit or ship this file)",
-            report.private_seed_path.as_deref().unwrap_or("?")
-        );
-    }
-    println!("  public key: {}", report.public_key_b64);
-    println!("  fingerprint (verify out-of-band): {}", report.fingerprint);
-
-    // Copyable one-click invite link for players/developers. Recipients paste
-    // it into OpenBoiler ? Sources ? Add Source; it only pre-fills the form.
-    let manifest_url = match &opts.base_url {
-        Some(base) => format!("{}/repo-v1.json", base.trim_end_matches('/')),
-        None => "https://REPLACE-WITH-HOST/repo-v1.json".to_owned(),
-    };
-    println!(
-        "  share link: {}",
-        boiler_core::feedkey::build_share_link(
-            &manifest_url,
-            &report.public_key_b64,
-            Some(&opts.name),
-        )
-    );
-
-    let mut failed = 0;
-    for c in &report.checks {
-        let mark = if c.ok { "ok  " } else { "FAIL" };
-        println!("  [{mark}] {}: {}", c.name, c.detail);
-        if !c.ok {
-            failed += 1;
-        }
-    }
-    if failed > 0 || !report.all_ok() {
-        bail!("self-verification reported {failed} failing check(s)");
-    }
-    println!(
-        "self-verification: all {} checks passed",
-        report.checks.len()
-    );
-
-    // Clear next steps so a first-time publisher knows exactly what to do.
-    println!();
-    println!("next steps:");
-    println!("  1. Upload the artifact archive(s) and repo-v1.json to an https host");
-    if opts.base_url.is_none() {
-        println!("     (then re-run with --base-url https://your-host so URLs are real), or edit the manifest URLs by hand");
-    }
-    println!(
-        "  2. Verify the published feed:   boiler-cli verify-feed --manifest {} --pubkey <public-key>",
-        report.manifest_path
-    );
-    println!("  3. Add it in OpenBoiler ? Sources (paste the share link above; recipients confirm trust)");
-    if opts.controller_support.is_none() {
-        println!(
-            "  tip: --controller-support full|partial labels controller support on the game card"
-        );
-    }
-    if opts.trailer_url.is_none() {
-        println!(
-            "  tip: --trailer-url <https://...> attaches a gameplay trailer (YouTube/Vimeo/PeerTube/self-hosted video)"
-        );
-    }
-    if opts.inner_archive.is_none() && has_universal_target {
-        println!("  tip: wrapped bundles can declare --inner-archive <path/inside/outer.zip>");
-    }
-    Ok(())
-}
-
-/// Local "Verify & Test Feed" dry run (signature + https URLs + local digests).
-fn cmd_verify_feed(args: &Args) -> Result<()> {
-    let manifest_path = flag(args, "manifest").context("--manifest <repo-v1.json> is required")?;
-    let checks =
-        boiler_core::feedkey::verify_feed_bundle(Path::new(manifest_path), flag(args, "pubkey"))?;
-
-    let failed = checks.iter().filter(|c| !c.ok).count();
-    if flag(args, "json").is_some() {
-        println!("{}", serde_json::to_string_pretty(&checks)?);
-    } else {
-        for c in &checks {
-            let mark = if c.ok { "ok  " } else { "FAIL" };
-            println!("[{mark}] {}: {}", c.name, c.detail);
-        }
-    }
-    if failed > 0 {
-        eprintln!("{failed} check(s) failed - fix the feed before publishing.");
-        std::process::exit(1);
-    }
-    println!("feed verified: all {} checks passed", checks.len());
-    println!();
-    println!("next steps:");
-    println!(
-        "  1. Host repo-v1.json + artifact archives over HTTPS (URLs in the manifest must match)"
-    );
-    println!("  2. Share the public key out-of-band so clients can pin it");
-    println!("  3. Add the source in OpenBoiler ? Sources, or: boiler-cli sources add --source-id <id> --manifest-url <https://.../repo-v1.json> --pubkey <public-key>");
-    Ok(())
-}
-
-/// Show or update BitTorrent client limits.
-fn cmd_torrent_limits(args: &Args) -> Result<()> {
-    let mut limits = boiler_core::torrent::load_limits();
-    match args.subcommand.as_deref() {
-        None | Some("get") => {}
-        Some("set") => {
-            if let Some(v) = flag(args, "max-download-kbps") {
-                limits.max_download_kbps = Some(
-                    v.parse()
-                        .context("--max-download-kbps must be a non-negative integer")?,
-                );
-            }
-            if let Some(v) = flag(args, "max-upload-kbps") {
-                limits.max_upload_kbps = Some(
-                    v.parse()
-                        .context("--max-upload-kbps must be a non-negative integer")?,
-                );
-            }
-            if let Some(v) = flag(args, "pause-on-launch") {
-                limits.pause_on_launch = matches!(v, "true" | "1" | "yes");
-            }
-            if let Some(v) = flag(args, "seed-ratio-stop") {
-                limits.seed_ratio_stop =
-                    Some(v.parse().context("--seed-ratio-stop must be a number")?);
-            }
-            boiler_core::torrent::save_limits(&limits)?;
-        }
-        Some(other) => bail!("usage: torrent-limits get|set [...] (got '{other}')"),
-    }
-
-    println!(
-        "torrent limits ({})",
-        boiler_core::torrent::limits_path().display()
-    );
-    println!(
-        "  max_download_kbps: {}",
-        limits
-            .max_download_kbps
-            .map_or("unlimited".to_owned(), |v| v.to_string())
-    );
-    println!(
-        "  max_upload_kbps:   {}",
-        limits
-            .max_upload_kbps
-            .map_or("unlimited".to_owned(), |v| v.to_string())
-    );
-    println!("  pause_on_launch:   {}", limits.pause_on_launch);
-    println!(
-        "  seed_ratio_stop:   {}",
-        limits
-            .seed_ratio_stop
-            .map_or("keep seeding".to_owned(), |v| format!("{v}"))
-    );
-    let clients = boiler_core::torrent::available_clients();
-    if clients.is_empty() {
-        println!("  clients detected: none (aria2c / transmission-remote / rqbit)");
-    } else {
-        println!("  clients detected: {}", clients.join(", "));
-    }
-    Ok(())
-}
-
-/// Add a custom/third-party source after an explicit trust confirmation.
-fn cmd_sources_add(args: &Args) -> Result<()> {
-    let id = flag(args, "id").context("--id <id> is required")?;
-    let name = flag(args, "name").context("--name <name> is required")?;
-    let url = flag(args, "url").context("--url <https://...> is required")?;
-    if !url.starts_with("https://") {
-        bail!("manifest_url must be https:// (got '{url}')");
-    }
-
-    println!("{}", boiler_core::feedkey::THIRD_PARTY_FEED_WARNING);
-    let confirmed = flag(args, "yes").is_some() || confirm_prompt()?;
-    if !confirmed {
-        eprintln!("aborted: source not added");
-        std::process::exit(2);
-    }
-
-    let mut config = load_sources_config(args)?;
-    if config.custom_sources.iter().any(|s| s.source_id == id) {
-        bail!("source '{id}' already exists in custom sources");
-    }
-    // Without a pinned key the source can never verify: refuse rather than warn.
-    let pubkey = flag(args, "key").context("--key <base64-ed25519> is required")?;
-    config.custom_sources.push(sources::DefaultSource {
-        source_id: id.to_owned(),
-        name: name.to_owned(),
-        manifest_url: url.to_owned(),
-        pubkey_ed25519: pubkey.to_owned(),
-        extra_pubkey_ed25519: Vec::new(),
-        enabled_by_default: true,
-        license: flag(args, "license").map(str::to_owned),
-        homepage: flag(args, "homepage").map(str::to_owned),
-        source_url: None,
-        redistribution: flag(args, "redistribution").map(str::to_owned),
-        trademark_status: None,
-    });
-    sources::save_user_config(&config)?;
-    println!(
-        "added custom source '{id}' to {}",
-        sources::user_config_path().display()
-    );
-    Ok(())
-}
-
 /// Interactive y/N confirmation on stdin (used for third-party feed warnings).
-fn confirm_prompt() -> Result<bool> {
+pub(crate) fn confirm_prompt() -> Result<bool> {
     use std::io::{BufRead, Write as _};
     eprint!("Add this untrusted source anyway? type 'yes' to confirm: ");
     std::io::stderr().flush()?;
@@ -1605,13 +738,13 @@ fn main() -> Result<()> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let args = parse_args(&argv)?;
     match (args.command.as_str(), args.subcommand.as_deref()) {
-        ("sources", Some("list")) => cmd_sources_list(&args),
-        ("sources", Some("add")) => cmd_sources_add(&args),
-        ("init-feed", _) => cmd_init_feed(&args),
-        ("sign-feed", _) => cmd_sign_feed(&args),
-        ("publish-bundle", _) => cmd_publish_bundle(&args),
-        ("verify-feed", _) => cmd_verify_feed(&args),
-        ("torrent-limits", _) => cmd_torrent_limits(&args),
+        ("sources", Some("list")) => feed_cmds::cmd_sources_list(&args),
+        ("sources", Some("add")) => feed_cmds::cmd_sources_add(&args),
+        ("init-feed", _) => feed_cmds::cmd_init_feed(&args),
+        ("sign-feed", _) => feed_cmds::cmd_sign_feed(&args),
+        ("publish-bundle", _) => feed_cmds::cmd_publish_bundle(&args),
+        ("verify-feed", _) => feed_cmds::cmd_verify_feed(&args),
+        ("torrent-limits", _) => feed_cmds::cmd_torrent_limits(&args),
         ("manifest", Some("verify")) => cmd_manifest_verify(&args),
         ("install", _) => cmd_install(&args),
         ("check-updates", _) => cmd_check_updates(&args),
@@ -1621,19 +754,19 @@ fn main() -> Result<()> {
         ("rollback", _) => cmd_rollback(&args),
         ("disk-usage", _) => cmd_disk_usage(&args),
         ("runners", _) => cmd_runners(&args),
-        ("list", _) => cmd_list(&args),
-        ("scan-folder", _) => cmd_scan_folder(&args),
-        ("import-local", _) => cmd_import_local(&args),
-        ("remove-local", _) => cmd_remove_local(&args),
+        ("list", _) => library_cmds::cmd_list(&args),
+        ("scan-folder", _) => library_cmds::cmd_scan_folder(&args),
+        ("import-local", _) => library_cmds::cmd_import_local(&args),
+        ("remove-local", _) => library_cmds::cmd_remove_local(&args),
         ("queue", _) => cmd_queue(&args),
-        ("set-favorite", _) => cmd_set_favorite(&args),
-        ("set-hidden", _) => cmd_set_hidden(&args),
-        ("add-tag", _) => cmd_add_tag(&args),
-        ("remove-tag", _) => cmd_remove_tag(&args),
-        ("playtime", _) => cmd_playtime(&args),
-        ("snapshot", Some(_)) => cmd_snapshot(&args),
-        ("desktop-entry", _) => cmd_desktop_entry(&args),
-        ("build-catalog", _) => cmd_build_catalog(&args),
+        ("set-favorite", _) => library_cmds::cmd_set_favorite(&args),
+        ("set-hidden", _) => library_cmds::cmd_set_hidden(&args),
+        ("add-tag", _) => library_cmds::cmd_add_tag(&args),
+        ("remove-tag", _) => library_cmds::cmd_remove_tag(&args),
+        ("playtime", _) => library_cmds::cmd_playtime(&args),
+        ("snapshot", Some(_)) => library_cmds::cmd_snapshot(&args),
+        ("desktop-entry", _) => library_cmds::cmd_desktop_entry(&args),
+        ("build-catalog", _) => feed_cmds::cmd_build_catalog(&args),
         _ if args.command.is_empty() => {
             print!("{USAGE}");
             Ok(())
