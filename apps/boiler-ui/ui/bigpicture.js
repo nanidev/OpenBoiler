@@ -296,12 +296,25 @@ export function toggleBigPicture() { setBigPicture(!state.bigPicture); }
 // ---------- Big Picture Quick Overlay (Start / Guide or Esc) ----------
 
 export function openQuickOverlay() {
+  // Dynamic label: the overlay opens from BOTH modes, so the toggle action
+  // must say what it will actually do right now.
+  const exitBtn = document.querySelector('#bp-panel [data-bp-action="exit-big-picture"]');
+  if (exitBtn) exitBtn.textContent = state.bigPicture ? "Exit Big Picture Mode" : "Enter Big Picture Mode";
   $("bp-overlay").classList.remove("hidden");
+  // Park the glowing selection ring on Resume immediately so stick / D-Pad
+  // navigation is visibly tracked from the very first frame.
+  const btns = [...document.querySelectorAll("#bp-panel .bp-action")];
+  btns.forEach((b) => b.classList.remove("bp-focus"));
+  if (btns.length) {
+    btns[0].classList.add("bp-focus");
+    try { btns[0].focus({ preventScroll: true }); } catch (_) {}
+  }
 }
 
 export function closeQuickOverlay() {
   const ov = $("bp-overlay");
   if (ov) ov.classList.add("hidden");
+  document.querySelectorAll("#bp-panel .bp-action.bp-focus").forEach((b) => b.classList.remove("bp-focus")); // no stale ring
 }
 
 export function quickOverlayOpen() {
@@ -313,7 +326,7 @@ export async function runBpAction(action) {
   closeQuickOverlay();
   switch (action) {
     case "resume": break; // dismissing the overlay is the resume
-    case "exit-big-picture": await setBigPicture(false); break;
+    case "exit-big-picture": await toggleBigPicture(); break; // enters/exits depending on current mode
     case "view-catalog": actions.switchView("catalog"); break;
     case "view-library": actions.switchView("library"); break;
     case "view-downloads": actions.switchView("downloads"); break;
@@ -353,14 +366,14 @@ export function focusBpViewStart() {
   const cards = kbNavCards(state.view);
   if (cards.length) {
     resetKbFocusIndex();
-    applyRovingTabindex();
-    try { cards[0].focus({ preventScroll: true }); } catch (_) { /* detached */ }
+    applyRovingTabindex(); // also parks the glowing library ring on cards[0]
+    try { cards[0].focus({ preventScroll: true }); } catch (_) {}
     return;
   }
-  const viewEl = $(`${state.view}-view`);
-  if (!viewEl) return;
-  const first = viewEl.querySelector("button:not([disabled]), [tabindex='0'], a[href]");
-  if (first) { try { first.focus({ preventScroll: true }); } catch (_) { /* detached */ } }
+  // Downloads / Sources / Settings: park the ring on the first control.
+  if (typeof window.gpStepView === "function") {
+    try { window.gpStepView(0); return; } catch (_) { /* gamepad.js not loaded */ }
+  }
 }
 // ---------- Big Picture [LB / RB] view-switch tracker ----------
 // Steam-style pill bar at the top of Big Picture Mode: [LB] · Catalog ·
@@ -565,8 +578,23 @@ export function resetKbFocusIndex() { kbFocusIndex = 0; }
 
 export function kbNavCards(view) {
   if (view === "catalog") return [...$("catalog-grid").querySelectorAll("[data-game]")];
-  if (view === "library") return [...$("library-list").querySelectorAll("[data-librow]")];
+  // Library walks the Steam-style shelf cards first, then the game rows below.
+  if (view === "library") {
+    const shelves = $("library-shelves")
+      ? [...document.querySelectorAll("#library-shelves .steam-shelf-card")]
+      : [];
+    return [...shelves, ...$("library-list").querySelectorAll("[data-librow]")];
+  }
   return [];
+}
+
+// Exclusive glowing controller ring across the Library's shelf cards and rows
+// (Big Picture Mode or any detected gamepad only — mouse users never see it).
+function toggleLibraryBpFocus(el) {
+  const show = state.bigPicture || state.gamepadActive;
+  document.querySelectorAll("#library-shelves .steam-shelf-card.bp-focus, #library-list [data-librow].bp-focus")
+    .forEach((c) => c.classList.remove("bp-focus"));
+  if (el && show) el.classList.add("bp-focus");
 }
 
 // Columns per rendered row: number of cards sharing the first card's offsetTop.
@@ -591,6 +619,8 @@ export function applyRovingTabindex() {
   if (!cards.length) { kbFocusIndex = 0; return; }
   if (kbFocusIndex >= cards.length) kbFocusIndex = cards.length - 1;
   cards.forEach((c, i) => c.setAttribute("tabindex", i === kbFocusIndex ? "0" : "-1"));
+  // Keep the glowing controller ring glued to the roving stop in Library.
+  if (state.view === "library") toggleLibraryBpFocus(cards[kbFocusIndex]);
 }
 
 export function kbMove(dx, dy) {
@@ -598,6 +628,15 @@ export function kbMove(dx, dy) {
   if (!cards.length) return;
   // Estimate columns from the rendered layout so Up/Down move a real row.
   const cols = state.view === "catalog" ? catalogColsPerRow(cards) : 1;
+  // Library: Left/Right step one item at a time across shelf cards and rows.
+  if (state.view === "library" && dx !== 0 && dy === 0) {
+    kbFocusIndex = Math.max(0, Math.min(kbFocusIndex + dx, cards.length - 1));
+    applyRovingTabindex();
+    const el = cards[kbFocusIndex];
+    try { el.focus({ preventScroll: true }); } catch (_) {}
+    try { el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: uiScrollBehavior() }); } catch (_) {}
+    return;
+  }
   let next = kbFocusIndex + dx + dy * cols;
   next = Math.max(0, Math.min(next, cards.length - 1));
   kbFocusIndex = next;
@@ -633,11 +672,20 @@ export function kbJump(toEnd) {
   }
 }
 
-// Enter on a focused card/row: catalog opens the detail sheet, library launches.
+// Enter on a focused card/row: catalog opens the detail sheet; library shelf
+// cards fire their ▶ Play button (fallback: detail sheet); rows launch.
 export function kbActivate() {
   const cards = kbNavCards(state.view);
   const el = cards[kbFocusIndex];
   if (!el) return;
+  if (state.view === "library" && el.classList.contains("steam-shelf-card")) {
+    const id = el.dataset.shelfOpen;
+    if (!id) return;
+    const launchBtn = el.querySelector("[data-shelf-launch]");
+    if (launchBtn) { launchBtn.click(); return; }
+    actions.openDetail(id);
+    return;
+  }
   const id = el.dataset.game || el.dataset.librow;
   if (!id) return;
   if (state.view === "catalog") { actions.openDetail(id); return; }

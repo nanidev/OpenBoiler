@@ -1755,6 +1755,26 @@ body.big-picture .view {
 .steam-shelf-sub { min-height: 1em; }
 .shelf-play { align-self: flex-start; padding: 4px 12px; font-size: 12px; }
 
+/* Visible controller focus ring for Library shelf cards and the Downloads /
+   Sources / Settings view controls, so D-Pad / stick navigation is always
+   tracked on screen (Big Picture Mode or any detected gamepad). */
+.steam-shelf-card.bp-focus,
+.view button.bp-focus,
+.view input.bp-focus,
+.view select.bp-focus,
+.view a.bp-focus,
+.view [role="tab"].bp-focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 24px rgba(78, 168, 222, 0.5);
+  border-color: var(--accent) !important;
+  position: relative;
+  z-index: 3;
+}
+
+/* The floating mini Downloads drawer must never overlap the full Downloads
+   view that is already open behind it. */
+#app:has(#downloads-view.active) #queue-drawer { display: none !important; }
+
 /* ---------- Two-column Steam Hub (game detail sheet) ---------- */
 .hub-grid {
   display: grid;

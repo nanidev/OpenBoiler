@@ -27,12 +27,13 @@
   const REPEAT_INTERVAL_MS = 110; // smooth repeat rate while a direction is held
   const NAV_EDGE_MARGIN = 6;      // px from grid edge before auto-scrolling
 
-  // Standard Gamepad API button indices. Guide lives at 12 on most mappings and
-  // at 16 for XInput-style pads surfaced through the native poller.
+  // Standard Gamepad API button indices. Guide lives at 16 for XInput-style
+  // pads surfaced through the native poller; index 12 is strictly DPAD.UP in
+  // the standard mapping, so it must never double as a Guide binding.
   const BTN = {
     A: 0, B: 1, X: 2, Y: 3,
     LB: 4, RB: 5, LT: 6, RT: 7,
-    BACK: 8, START: 9, GUIDE: 12, GUIDE_ALT: 16,
+    BACK: 8, START: 9, GUIDE: 16,
   };
   const DPAD = { UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
@@ -227,16 +228,26 @@
   }
 
   // Step DOM focus through the visible controls of Downloads / Sources /
-  // Settings. `dir` is -1 (up/left) or +1 (down/right), wrapping at both ends.
-  // Shared with app.js's arrow-key chrome-focus guard via window.gpStepView.
+  // Settings. `dir` is -1 (up/left), +1 (down/right) or 0 (park on the first
+  // control, used when entering a view). The glowing controller ring (.bp-focus)
+  // tracks the focused control exclusively so couch users always see where they
+  // are. Shared with app.js's arrow-key chrome-focus guard via window.gpStepView.
   function stepViewControls(dir) {
     const container = stepableView();
     if (!container) return;
     const items = viewFocusables(container);
     if (!items.length) return;
-    let i = items.findIndex((el) => el === document.activeElement);
-    if (i < 0) i = dir > 0 ? -1 : 0;
-    const next = items[(i + dir + items.length) % items.length];
+    let next;
+    if (dir === 0) {
+      next = items[0];
+    } else {
+      let i = items.findIndex((el) => el.classList.contains("bp-focus"));
+      if (i < 0) i = items.findIndex((el) => el === document.activeElement);
+      if (i < 0) i = dir > 0 ? -1 : 0;
+      next = items[(i + dir + items.length) % items.length];
+    }
+    container.querySelectorAll(".bp-focus").forEach((el) => el.classList.remove("bp-focus"));
+    next.classList.add("bp-focus");
     try { next.focus({ preventScroll: true }); } catch (_) { /* detached */ }
     try { next.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) { /* detached */ }
   }
@@ -250,10 +261,15 @@
   function navigateOverlay(dir) {
     const btns = overlayButtons();
     if (!btns.length) return;
-    let i = btns.findIndex((b) => b === document.activeElement);
+    let i = btns.findIndex((b) => b.classList.contains("bp-focus"));
+    if (i < 0) i = btns.findIndex((b) => b === document.activeElement);
     if (i < 0) i = dir > 0 ? -1 : 0;
     const next = btns[(i + dir + btns.length) % btns.length];
-    next.focus();
+    // Exclusive glowing ring on the focused action so couch users always see
+    // where they are; preventScroll keeps the overlay from being yanked around.
+    btns.forEach((b) => b.classList.remove("bp-focus"));
+    next.classList.add("bp-focus");
+    try { next.focus({ preventScroll: true }); } catch (_) { /* detached */ }
   }
 
   // ---------- Game Detail sheet button navigation ----------
@@ -325,10 +341,12 @@
     // when input resumes.
     if (controllerInputPaused()) return;
 
-    // --- Quick Overlay open: up/down + A navigate its actions, B closes it.
+    // --- Quick Overlay open: Left Stick AND D-Pad up/down walk its actions
+    //     with hold-repeat, [A] clicks the focused action, B/Start/Guide close.
     if (app().quickOverlayOpen()) {
-      if (pressed("up")) navigateOverlay(-1);
-      if (pressed("down")) navigateOverlay(1);
+      const dir = readDirection(dirX, dirY);
+      if (dir === "up") navigateOverlay(-1);
+      if (dir === "down") navigateOverlay(1);
       if (pressed("a")) {
         const focused = document.activeElement;
         if (focused && focused.classList && focused.classList.contains("bp-action")) focused.click();
@@ -427,21 +445,33 @@
       }
     }
 
-    // --- Library view: D-pad Up/Down walks the [data-librow] rows through the
-    //     shared roving-tabindex stepper (same focus ring as arrow keys), [A]
-    //     launches the focused game, [Y] opens its Configure drawer, and [X]
-    //     toggles favorite.
+    // --- Library view: D-pad Up/Down walks the shelf cards and [data-librow]
+    //     rows through the shared roving-tabindex stepper (same focus ring as
+    //     arrow keys), Left/Right steps one item at a time across shelves, [A]
+    //     launches the focused game or shelf card, [Y] opens its Configure
+    //     drawer, and [X] toggles favorite.
     if (s.view === "library") {
       const dir = readDirection(dirX, dirY);
       if (dir && (dir === "up" || dir === "down")) {
         try { window.kbMove(0, dir === "down" ? 1 : -1); } catch (_) { /* app.js not ready */ }
         return;
       }
-      // The focused row, falling back to the roving-tabindex stop so [A]/[Y]/[X]
-      // work before the first D-pad press.
+      if (dir && (dir === "left" || dir === "right")) {
+        try { window.kbMove(dir === "right" ? 1 : -1, 0); } catch (_) { /* app.js not ready */ }
+        return;
+      }
+      // The focused row or shelf card, falling back to the roving-tabindex stop
+      // so [A]/[Y]/[X] work before the first D-pad press.
       const row = () => document.querySelector('#library-list [data-librow]:focus')
         || document.querySelector('#library-list [data-librow][tabindex="0"]');
       if (pressed("a")) {
+        // A shelf card holds focus: launch its ▶ Play button.
+        const card = document.querySelector("#library-shelves .steam-shelf-card:focus")
+          || document.querySelector("#library-shelves .steam-shelf-card[tabindex='0']");
+        if (card) {
+          const launch = card.querySelector("[data-shelf-launch]");
+          if (launch) { launch.click(); return; }
+        }
         const btn = row()?.querySelector("[data-launch]");
         if (btn) { btn.click(); return; }
       }
@@ -457,8 +487,8 @@
     }
 
     // --- Downloads / Sources / Settings: D-pad Up/Down steps through the
-    //     visible focusable controls inside the view, [A] activates the focused
-    //     control (buttons keep their native click behavior).
+    //     visible focusable controls inside the view (glowing ring tracks the
+    //     focused control), [A] activates it (buttons keep native click behavior).
     if (stepableView()) {
       const dir = readDirection(dirX, dirY);
       if (dir && (dir === "up" || dir === "down")) {
@@ -559,7 +589,7 @@
           a: jpRaw(BTN.A), b: jpRaw(BTN.B), x: jpRaw(BTN.X), y: jpRaw(BTN.Y),
           lb: jpRaw(BTN.LB), rb: jpRaw(BTN.RB), lt: jpRaw(BTN.LT), rt: jpRaw(BTN.RT),
           back: jpRaw(BTN.BACK), start: jpRaw(BTN.START),
-          guide: jpRaw(BTN.GUIDE) || jpRaw(BTN.GUIDE_ALT),
+          guide: jpRaw(BTN.GUIDE),
         }[name];
         return raw ? takeEdge(name) : false;
       },
