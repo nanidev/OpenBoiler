@@ -400,7 +400,7 @@ export async function openConfigure(gameId) {
         <label class="check-row"><input type="checkbox" id="cfg-mangohud" ${overrides.mangohud ? "checked" : ""} /><span>MangoHud overlay</span></label>
         <label class="check-row"><input type="checkbox" id="cfg-wayland" ${overrides.wayland ? "checked" : ""} /><span>Native Wayland</span></label>
         <label class="check-row"><input type="checkbox" id="cfg-hdr" ${overrides.hdr ? "checked" : ""} /><span>HDR hints</span></label>
-        <label class="check-row" title="Injects SDL_GAMECONTROLLERCONFIG into this game's launch environment so Steam Input / SDL controller mapping applies (boiler-core runner.rs passes it through verbatim)."><input type="checkbox" id="cfg-sdl-controller" ${sdlMapping ? "checked" : ""} /><span>Enable Steam/SDL Controller Mapping</span></label>
+        <label class="check-row" title="Injects SDL_GAMECONTROLLERCONFIG into this game's launch environment so custom SDL controller mapping applies (boiler-core runner.rs passes it through verbatim)."><input type="checkbox" id="cfg-sdl-controller" ${sdlMapping ? "checked" : ""} /><span>Enable SDL GameController Mapping</span></label>
       </div>
 
       <h3 class="section-title">Library metadata</h3>

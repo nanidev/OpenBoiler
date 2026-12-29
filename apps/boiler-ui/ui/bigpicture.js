@@ -256,7 +256,7 @@ export function renderGlyphBar() {
     <span class="glyph"><b class="glyph-key glyph-y">[${escapeHtml(g.y)}]</b> Details</span>
     <span class="glyph"><b class="glyph-key">[LB / RB]</b> Switch View</span>
     <span class="glyph"><b class="glyph-key">[LT / RT]</b> Filter Games</span>
-    <span class="glyph"><b class="glyph-key">[Select / Guide]</b> Toggle Big Picture</span>
+    <span class="glyph"><b class="glyph-key">[Select / Guide]</b> Toggle Couch Mode</span>
     <span class="glyph"><b class="glyph-key">[Start]</b> Menu</span>
     ${g.vendor ? `<span class="glyph vendor" title="${escapeHtml(g.vendor)}">${escapeHtml(g.vendor)}</span>` : ""}`;
 }
@@ -302,7 +302,7 @@ export function openQuickOverlay() {
   // Dynamic label: the overlay opens from BOTH modes, so the toggle action
   // must say what it will actually do right now.
   const exitBtn = document.querySelector('#bp-panel [data-bp-action="exit-big-picture"]');
-  if (exitBtn) exitBtn.textContent = state.bigPicture ? "Exit Big Picture Mode" : "Enter Big Picture Mode";
+  if (exitBtn) exitBtn.textContent = state.bigPicture ? "Exit Couch Mode" : "Enter Couch Mode";
   $("bp-overlay").classList.remove("hidden");
   // Park the glowing selection ring on Resume immediately so stick / D-Pad
   // navigation is visibly tracked from the very first frame.

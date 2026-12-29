@@ -42,6 +42,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.3.0" date="2026-12-29">
+      <description>
+        <p>
+          Couch Mode with multi-vendor controller navigation
+          (Xbox, PlayStation, Nintendo), console-style Game Hub layout and
+          bottom activity bar, in-app HTTPS setup wizard downloader with
+          auto-adopt, local save-game backup/restore, tabbed Settings,
+          storage manager, portable mode, and a bundled seed catalog
+          expanded to 96 verified open-source games.
+        </p>
+      </description>
+    </release>
     <release version="1.2.5" date="2026-12-22">
       <description>
         <p>

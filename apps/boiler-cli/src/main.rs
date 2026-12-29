@@ -702,7 +702,7 @@ fn cmd_disk_usage(args: &Args) -> Result<()> {
 fn cmd_runners(_args: &Args) -> Result<()> {
     let detected = runner::detect_runners();
     if detected.is_empty() {
-        println!("no Linux runners detected (umu-run / wine on PATH, Proton under Steam)");
+        println!("no Linux runners detected (umu-run / wine, Proton compatibility directories)");
         return Ok(());
     }
     for r in &detected {

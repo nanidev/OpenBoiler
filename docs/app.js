@@ -272,6 +272,15 @@ function popBadge() {
   badge.classList.add("pop");
 }
 
+// Console-style bottom activity bar (mirrors the desktop app's persistent
+// footer bar): live phase + speed while downloading, indeterminate pulse
+// while verifying / extracting. Clicking it jumps straight to the Downloads tab.
+function initDemoFooterBar(selectView) {
+  const bar = $("#demo-footer-bar");
+  if (!bar) return;
+  bar.addEventListener("click", () => selectView("downloads"));
+}
+
 // Downloads queue simulation: Downloading → Verifying integrity… → Extracting files… → Installed.
 function startDownloadSimulation() {
   const host = $("#demo-queue");
@@ -292,22 +301,43 @@ function startDownloadSimulation() {
   const fill = $("#dl-fill");
   const label = $("#dl-phase");
 
+  // Mirror every phase on the console-style footer bar so both surfaces agree.
+  const footBar = $("#demo-footer-bar");
+  const footFill = $("#demo-footer-fill");
+  const footStatus = $("#demo-footer-status");
+  const footDetail = $("#demo-footer-detail");
+  const footPct = $("#demo-footer-pct");
+  function setFooter(status, detail, pct) {
+    if (footBar) footBar.classList.toggle("is-active", status !== "INSTALLED ✓");
+    if (footStatus) footStatus.textContent = status;
+    if (footDetail) footDetail.textContent = detail;
+    if (footPct) footPct.textContent = pct;
+  }
+
   function runPhase() {
     const p = phases[phase];
     label.textContent = p.label;
     fill.className = "progress-fill" + (p.cls ? " " + p.cls : "");
     if (p.cls) {
       fill.style.width = "100%"; // pulse in place while verifying/extracting
+      footFill.className = "dfb-fill indeterminate";
+      setFooter(phase === 1 ? "VERIFYING 1 OF 1" : "EXTRACTING 1 OF 1", `${game.title} · digest-checked`, "");
     } else if (phase === 0) {
+      footFill.className = "dfb-fill";
       const start = performance.now();
       const tick = () => {
         const t = Math.min(1, (performance.now() - start) / p.duration);
         fill.style.width = (t * 100).toFixed(1) + "%";
+        footFill.style.width = (t * 100).toFixed(1) + "%";
+        if (footPct) footPct.textContent = Math.round(t * 100) + "%";
         if (t < 1) requestAnimationFrame(tick);
       };
+      setFooter("DOWNLOADING 1 OF 1", `${game.title} · 48.2 MB/s`, "0%");
       requestAnimationFrame(tick);
     } else {
       fill.style.width = "100%";
+      footFill.style.width = "100%";
+      setFooter("INSTALLED ✓", `${game.title} · atomic swap complete`, "");
     }
     if (p.pop) popBadge();
     setTimeout(() => {
@@ -351,7 +381,7 @@ function initDemoWindow() {
     modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { modal.classList.add("hidden"); openBtn.focus(); } });
   }
 
-  // Big Picture Mode preview: mirrors the desktop app's F11 / --big-picture
+  // Couch Mode preview: mirrors the desktop app's F11 / --couch-mode
   // mode — hero banner for the focused game, focus ring, controller glyph bar.
   const bp = $("#demo-bigpicture");
   const bpBtn = $("#demo-big-picture");
@@ -368,18 +398,28 @@ function initDemoWindow() {
         </div>`;
     }
     // Focus the overlay itself so Esc/Backspace keydowns land on it (mirrors
-    // the desktop app's global controller-Esc handling).
+    // the desktop app's global controller-Esc handling). The console-style
+    // bottom activity bar hides cleanly while Couch Mode is open, exactly like
+    // the 10-foot desktop layout.
+    const footBar = $("#demo-footer-bar");
     const showBp = () => {
       bp.classList.remove("hidden");
+      if (footBar) footBar.classList.add("hidden");
       bpBtn.setAttribute("aria-pressed", "true");
       bp.tabIndex = -1;
       bp.focus();
     };
-    const hideBp = () => { bp.classList.add("hidden"); bpBtn.setAttribute("aria-pressed", "false"); bpBtn.focus(); };
+    const hideBp = () => {
+      bp.classList.add("hidden");
+      if (footBar) footBar.classList.remove("hidden");
+      bpBtn.setAttribute("aria-pressed", "false");
+      bpBtn.focus();
+    };
     bpBtn.addEventListener("click", () => (bp.classList.contains("hidden") ? showBp() : hideBp()));
     bp.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Backspace") hideBp(); });
   }
 
+  initDemoFooterBar(select);
   renderCatalog();
   renderLibrary();
   startDownloadSimulation();

@@ -16,9 +16,9 @@
 
 ## Screenshots
 
-| Catalog | Downloads |
-| --- | --- |
-| ![OpenBoiler catalog view with the bundled 96-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
+| Catalog | Downloads | Couch Mode |
+| --- | --- | --- |
+| ![OpenBoiler catalog view with the bundled 96-game seed catalog, official cover art, a live console-style bottom activity bar, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing an active transfer with live speed, ETA, digest-verification status, and the persistent console-style bottom activity bar](docs/assets/screenshot-downloads.png) | ![OpenBoiler Couch Mode 10-foot couch UI with hero banner, controller quick-filter ribbon, [LB]/[RB] view switcher, and controller glyph bar](docs/assets/screenshot-couch.png) |
 
 ---
 
@@ -33,8 +33,8 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 - **In-app setup wizard downloads** — games whose only release artifact is a GUI installer get a **⚙ Download & Run Setup** button: OpenBoiler fetches the upstream HTTPS wizard into a managed cache, runs it in-app (SmartScreen / UAC stay the publisher trust boundary for binaries without digests), and auto-adopts the installed game into your Library when detection finds it — no browser round-trip.
 - **Ninety-six games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below); unreachable remote feeds fall back to cached snapshots so Catalog and Library keep working offline.
 - **Gameplay trailers in-app** — catalog entries can declare an official video trailer (YouTube, Vimeo, PeerTube, Internet Archive, or a self-hosted `.mp4`/`.webm`). Cards get a 🎬 Trailer badge with a "Has Trailer" quick filter, and the detail sheet plays it click-to-play — nothing third-party loads until you press play, and gamepad [X]/[A] toggles playback.
-- **Big Picture Mode & full gamepad support** — press `F11` (or launch with `--big-picture`) for a console-style 10-foot UI with hero banner, focus rings and a Quick Overlay; navigate the whole app with a controller via native Windows XInput plus the HTML5 Gamepad API, with per-game Steam/SDL mapping injected through `SDL_GAMECONTROLLERCONFIG` and a Steam-style On-Screen Keyboard for controller-driven text entry. A couch **Select + Start** chord summons OpenBoiler to the foreground from any running game with a Quick Return modal (**Resume Game** / **Close Running Game**), and arrow-key navigation with roving tabindex plus modal focus traps keeps everything keyboard-accessible.
-- **Steam-style Library hub & activity bar** — the detail sheet opens as a two-column Game Hub (telemetry pills, action buttons, digest table, provenance card, clickable genre/tag chips that filter the Catalog), the Library shows horizontal **Recently Played** / **Favorites** quick-launch shelves with one-click ▶ Play, and a persistent bottom activity bar mirrors live download → verify → extract progress Steam-style.
+- **Couch Mode & full gamepad support** — press `F11` (or launch with `--couch-mode`) for a console-style 10-foot UI with hero banner, focus rings and a Quick Overlay; navigate the whole app with a controller via native Windows XInput plus the HTML5 Gamepad API, with per-game SDL mapping injected through `SDL_GAMECONTROLLERCONFIG` and an On-Screen Virtual Keyboard (OSK) for controller-driven text entry. A couch **Select + Start** chord summons OpenBoiler to the foreground from any running game with a Quick Return modal (**Resume Game** / **Close Running Game**), and arrow-key navigation with roving tabindex plus modal focus traps keeps everything keyboard-accessible.
+- **Console-style Library hub & activity bar** — the detail sheet opens as a two-column Game Hub (telemetry pills, action buttons, digest table, provenance card, clickable genre/tag chips that filter the Catalog), the Library shows horizontal **Recently Played** / **Favorites** quick-launch shelves with one-click ▶ Play, and a persistent bottom activity bar mirrors live download → verify → extract progress console-style.
 - **Tabbed Settings, Storage Manager & Portable Mode** — five crisp Settings tabs (General / Storage / Sources / Runners / Controllers) cover the install directory, revision retention with one-click prune, download-cache clearing, feed subscription, runner diagnostics, controller glyph style and analog deadzone; dropping a `portable.flag` next to the executable turns the whole install portable (data, cache and settings anchor beside the binary).
 - **Favorites, Collections & playtime** — star favorites, organize games into custom collections, and track playtime with `last played` sorting; all metadata persists locally and survives game upgrades.
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
@@ -160,7 +160,7 @@ Grab the installer for your platform from the [latest release](https://github.co
 - **WinGet (Windows):** submitted and pending review — [`microsoft/winget-pkgs#512621`](https://github.com/microsoft/winget-pkgs/pull/512621); `winget install nanidev.OpenBoiler` becomes available once the PR merges. Manifest lives in [`packaging/winget/`](packaging/winget/).
 - **Flathub (Linux):** packaging is ready in [`packaging/flathub/`](packaging/flathub/) (tag-pinned manifest + offline `cargo-sources.json`). The first submission ([`flathub/flathub#11714`](https://github.com/flathub/flathub/pull/11714)) was auto-closed by Flathub's submission checker because the repository does not yet meet the [development-history requirement](https://docs.flathub.org/docs/for-app-authors/requirements#insufficient-development-history) (2+ months of activity). It will be resubmitted through the official template once the project is eligible.
 
-In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.2.5 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.2.5).
+In the meantime, direct `.exe` / `.msi`, `.deb`, `.rpm`, `.AppImage`, and `.dmg` installers are available immediately on the [v1.3.0 Release page](https://github.com/nanidev/OpenBoiler/releases/tag/v1.3.0).
 
 ### Run from source
 ```powershell
@@ -255,7 +255,7 @@ xattr -cr "/path/to/Installed/<game>"
 
 ### Externally Installed Games (Auto-Detection)
 
-Games you install **outside** OpenBoiler — via a **Get Installer ↗** download, a distro package, or a manual copy — can be adopted automatically:
+Games that ship as upstream setup wizards no longer need a browser round-trip: their Catalog card offers **⚙ Download & Run Setup**, which fetches the GUI installer over HTTPS, runs it in-app, and automatically adopts the installed game into your Library once detection finds it. Games you install **outside** OpenBoiler — via a **Get Installer ↗** download, a distro package, or a manual copy — are still adopted automatically:
 
 - On every Library/Catalog refresh OpenBoiler runs a fast, bounded sweep (depth ≤ 3) of the standard OS install locations (`C:\Program Files`, `C:\Program Files (x86)`, `C:\Games`, `%LOCALAPPDATA%` on Windows; `/Applications` on macOS; `/usr/games`, `/usr/local/games`, `/opt`, `~/Games` on Linux) for executable names declared by the bundled seed catalog, plus any `.AppImage` it finds.
 - Matching Catalog cards show a **▶ Play (Detected)** button next to *Get Installer ↗*. Clicking it adopts the installation into your Library (no copying — the original path is launched in place) and starts the game immediately.

@@ -35,7 +35,7 @@
 		<button id="view-shelf" class="toggle-btn active" title="Shelf view">Shelf</button>
 		<button id="view-dense" class="toggle-btn" title="Dense list view">List</button>
 	  </div>
-	  <button id="bigpicture-btn" class="toggle-btn bigpicture-toggle" title="Big Picture Mode (F11) — 10-foot couch layout for handhelds &amp; HTPCs">&#x1F3AE; Big Picture</button>
+	  <button id="bigpicture-btn" class="toggle-btn bigpicture-toggle" title="Couch Mode (F11) — 10-foot layout for handhelds &amp; HTPCs">&#x1F3AE; Couch Mode</button>
 	</header>
 
 	<!-- Dismissible status banners (source failures, self-check notes) -->
@@ -44,7 +44,7 @@
 	<!-- Big Picture [LB / RB] view-switch tracker: Steam-style pill bar with an
 		 animated sliding active highlight + transient HUD pop on LB/RB presses.
 		 Contents are rendered/updated by app.js (`renderBpViewSwitcher`). -->
-	<div id="bp-view-switcher" class="hidden" role="group" aria-label="Big Picture views"></div>
+	<div id="bp-view-switcher" class="hidden" role="group" aria-label="Couch Mode views"></div>
 
 	<section id="catalog-view" class="view active">
 	  <!-- Catalog filter bar: playability pills, genre select, sort, live count. -->
@@ -74,7 +74,7 @@
 		<!-- Big Picture quick filter ribbon: large 10-foot pills (All / Installed /
 			 Favorites / Controller Friendly / 1-Click Install), reachable with D-Pad
 			 Up from the top card row and cycled with the [LT / RT] triggers. -->
-		<div id="bp-filter-ribbon" class="hidden" role="group" aria-label="Big Picture quick filters"></div>
+		<div id="bp-filter-ribbon" class="hidden" role="group" aria-label="Couch Mode quick filters"></div>
 	  </div>
 	  <div id="catalog-grid" class="grid"></div>
 	  <!-- Batched-render sentinel: IntersectionObserver appends the next 16-card
@@ -296,7 +296,7 @@
 			</span>
 		  </label>
 		  <p class="meta" id="portable-status">Portable mode: checking…</p>
-		  <label class="check-row"><input id="set-start-bp" type="checkbox" /><span>Start in Big Picture Mode</span></label>
+		  <label class="check-row"><input id="set-start-bp" type="checkbox" /><span>Start in Couch Mode</span></label>
 		  <label class="check-row"><input id="set-auto-updates" type="checkbox" /><span>Auto-check updates on launch</span></label>
 		  <label class="check-row"><input id="set-legacy-fallback" type="checkbox" /><span>Keep legacy OGL_* env + ogl-install.json fallbacks</span></label>
 		  <h3 class="section-title">Appearance</h3>
@@ -401,7 +401,7 @@
 			<input id="set-deadzone" type="range" min="0.15" max="0.60" step="0.05" value="0.35" />
 		  </label>
 		  <label class="check-row"><input id="set-couch-chord" type="checkbox" /><span>Couch Select + Start quick-return chord (bring OpenBoiler forward while a game runs)</span></label>
-		  <p class="meta">Tip: If Steam or another mapper is running in the system tray, disable its Desktop Controller Layout (or exit Steam) so stick/D-Pad inputs do not move the Windows mouse cursor.</p>
+		  <p class="meta">Tip: If a third-party controller mapper or desktop input layer is active in the system tray, disable its desktop layout so stick/D-Pad inputs do not move the Windows mouse cursor.</p>
 			  <button class="btn" type="submit">Save controller settings</button>
 			</form>
 			  </div>
@@ -457,7 +457,7 @@
     <div id="bp-panel" class="panel bp-box">
       <h2>Quick Overlay</h2>
       <button class="btn bp-action" data-bp-action="resume">&#9654; Resume</button>
-      <button class="btn secondary bp-action" data-bp-action="exit-big-picture">Exit Big Picture Mode</button>
+      <button class="btn secondary bp-action" data-bp-action="exit-big-picture">Exit Couch Mode</button>
       <button class="btn secondary bp-action" data-bp-action="view-catalog">Switch to Catalog</button>
       <button class="btn secondary bp-action" data-bp-action="view-library">Switch to Library</button>
       <button class="btn secondary bp-action" data-bp-action="view-downloads">Switch to Downloads</button>

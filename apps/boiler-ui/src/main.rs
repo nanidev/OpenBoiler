@@ -544,10 +544,10 @@ fn main() {
         // restarts. Runtime commands deliberately use the non-normalizing
         // `current_jobs` overlay instead, so live workers are never overwritten.
         .setup(|app| {
-            // `--big-picture` boots handhelds/HTPCs (Steam Deck, ROG Ally,
-            // living-room PCs) straight into fullscreen couch mode; the UI's
-            // gamepad toggle button flips the same state at runtime.
-            if std::env::args().any(|a| a == "--big-picture") {
+            // `--couch-mode` boots handheld gaming PCs / HTPCs straight into
+            // fullscreen couch mode; the gamepad toggle button flips the same
+            // state at runtime. (`--big-picture` stays as a hidden alias.)
+            if std::env::args().any(|a| a == "--couch-mode" || a == "--big-picture") {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_fullscreen(true);
                 }
