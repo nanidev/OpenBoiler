@@ -9,6 +9,7 @@ OpenBoiler is a game distribution client whose security model centers on **verif
 - **HTTPS-only remote feeds** — third-party feed URLs must be HTTPS; plain-HTTP remote sources are rejected.
 - **Archive sandboxing** — zip/tar extraction enforces strict path-boundary checks (no zip-slip / absolute paths / parent traversal) and symlink guards, so a malicious archive cannot write outside the install directory.
 - **Atomic installs with rollback** — installs swap in atomically and retain `.revisions`, so a failed or corrupted update can be rolled back without data loss.
+- **In-app setup wizards are HTTPS-only and explicitly unverified** — games whose only artifact is a GUI installer can be downloaded and run inside OpenBoiler, but the URL must be HTTPS, the game id is sanitized against path traversal, and because upstream binaries carry no digest, Windows SmartScreen / UAC remain the publisher trust boundary; the UI states this before any wizard runs.
 
 ## Reporting a Vulnerability
 

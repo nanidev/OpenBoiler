@@ -318,8 +318,31 @@ export function refreshQueueUi() {
 export async function refreshQueue() {
   try { state.jobs = await invoke("queue_list") || []; }
   catch { state.jobs = []; }
+  // Keep optimistic rows for transfers the backend hasn't persisted yet (it
+  // writes queue.json a moment after install_game is accepted), so poll ticks
+  // never flicker the footer bar back to idle mid-download. Once the game
+  // leaves pendingInstalls, the next refreshQueue() drops the synthetic row.
+  for (const id of state.pendingInstalls) {
+    if (!state.jobs.some((j) => j.game_id === id)) upsertOptimisticJob(id);
+  }
   syncDrawerWithJobs();
   refreshQueueUi();
+}
+
+// Optimistically seed an active queue row the moment a UI-initiated transfer
+// starts. The Steam footer bar and header badge derive their live state from
+// state.jobs (backend `queue_list`), which stays empty until the worker has
+// persisted queue.json — without this row #steam-footer-bar would sit idle on
+// "MANAGE DOWNLOADS" while boiler://download-progress events already flow.
+// The next refreshQueue() replaces state.jobs with backend truth, so a
+// synthetic entry disappears automatically once the backend stops reporting it.
+function upsertOptimisticJob(gameId) {
+  if (state.jobs.some((j) => j.game_id === gameId)) return;
+  state.jobs = [{
+    game_id: gameId, source_id: "catalog", state: "active", transport: "https",
+    total_bytes: null, done_bytes: 0, bytes_per_sec: 0, speed_bps: 0,
+    updated_unix: Date.now() / 1000, digest_verified: false, mirror_errors: [],
+  }, ...state.jobs];
 }
 
 // ---------- install + live progress drawer ----------
@@ -344,10 +367,12 @@ export async function startInstall(gameId) {
   // A fresh install supersedes any leftover "Cancelling…" state for this game.
   state.cancelling.delete(gameId);
   state.pendingInstalls.add(gameId);
+  upsertOptimisticJob(gameId); // footer bar + badge go live on the very first frame
   state.queue.set(gameId, { bytesDone: 0, bytesTotal: null, phase: "downloading" });
   state.queueDismissed = false; // new activity re-opens the drawer
   renderQueue();
-  refreshQueueUi(); // show the pending row in Downloads / Transfers right away
+  refreshQueueUi(); // show the pending row in Downloads / Transfers right away and start queue polling
+  refreshQueue().catch(() => { /* transient — optimistic row keeps telemetry live */ });
   toast(`Download queued: ${g.title}`);
   try {
     // Runner-fallback installs (e.g. a verified Windows build on Linux via
@@ -384,10 +409,12 @@ export async function startSetupInstaller(gameId, url) {
   // Hard guard: never stack a second setup download on top of a live one.
   if (state.pendingInstalls.has(gameId)) return;
   state.pendingInstalls.add(gameId);
+  upsertOptimisticJob(gameId); // footer bar + badge go live on the very first frame
   state.queue.set(gameId, { bytesDone: 0, bytesTotal: null, phase: "downloading" });
   state.queueDismissed = false; // new activity re-opens the drawer
   renderQueue();
-  updateSteamFooterBar();
+  refreshQueueUi(); // keep queue polling alive for the whole wizard download lifecycle
+  refreshQueue().catch(() => { /* transient — optimistic row keeps telemetry live */ });
   toast(`Downloading upstream setup wizard for ${gameId} (unverified upstream binary — Windows SmartScreen / UAC will verify publisher)…`);
   try {
     await invoke("run_external_installer", { gameId, url });
@@ -395,7 +422,7 @@ export async function startSetupInstaller(gameId, url) {
     state.queue.delete(gameId);
     state.pendingInstalls.delete(gameId);
     renderQueue();
-    updateSteamFooterBar();
+    refreshQueue().catch(() => {}); // drop the optimistic row; backend truth wins
     toast(`Setup failed for ${gameId}: ${e}`, "error");
   }
 }
@@ -410,6 +437,9 @@ listen("boiler://external-setup-done", async (event) => {
   state.pendingInstalls.delete(p.game_id);
   renderQueue();
   updateSteamFooterBar();
+  // Drop any optimistic queue row for this game and resync with the backend so
+  // the footer bar settles to its idle state exactly when the wizard is done.
+  refreshQueue().catch(() => {});
   if (!p.ok) {
     toast(`Setup failed for ${p.game_id}: ${p.error || "unknown error"}`, "error");
     return;
