@@ -102,6 +102,9 @@ mod tests {
             tags: vec![],
             compat: Option::<CompatMetadata>::None,
             cover_url: None,
+            controller_support: None,
+            trailer: None,
+            save_paths: None,
             targets,
         }
     }

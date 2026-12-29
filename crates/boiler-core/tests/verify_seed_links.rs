@@ -63,6 +63,15 @@ fn seed_links_are_well_formed_offline() {
                 target
             );
         }
+        // Trailers are optional, but when present must be HTTPS-only.
+        if let Some(trailer) = &game.trailer {
+            assert!(
+                trailer.is_https(),
+                "{}: trailer URL must be HTTPS, got {}",
+                game.id,
+                trailer.url()
+            );
+        }
     }
 }
 

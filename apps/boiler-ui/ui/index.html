@@ -4,9 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>OpenBoiler</title>
-  <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="bigpicture.css" />
+    <link rel="stylesheet" href="hub_views.css" />
 </head>
 <body>
+  <!-- App root: receives the `.big-picture` class (10-foot CSS hooks key off
+       `#app.big-picture`; display:contents keeps the body flex layout intact). -->
+  <div id="app">
   <aside id="sidebar">
 	<div class="brand"><img src="icons/logo.png" alt="" width="28" height="28" /><span>OpenBoiler</span></div>
 	<nav>
@@ -30,17 +35,27 @@
 		<button id="view-shelf" class="toggle-btn active" title="Shelf view">Shelf</button>
 		<button id="view-dense" class="toggle-btn" title="Dense list view">List</button>
 	  </div>
+	  <button id="bigpicture-btn" class="toggle-btn bigpicture-toggle" title="Big Picture Mode (F11) — 10-foot couch layout for handhelds &amp; HTPCs">&#x1F3AE; Big Picture</button>
 	</header>
 
 	<!-- Dismissible status banners (source failures, self-check notes) -->
 	<div id="banners"></div>
 
+	<!-- Big Picture [LB / RB] view-switch tracker: Steam-style pill bar with an
+		 animated sliding active highlight + transient HUD pop on LB/RB presses.
+		 Contents are rendered/updated by app.js (`renderBpViewSwitcher`). -->
+	<div id="bp-view-switcher" class="hidden" role="group" aria-label="Big Picture views"></div>
+
 	<section id="catalog-view" class="view active">
 	  <!-- Catalog filter bar: playability pills, genre select, sort, live count. -->
 	  <div id="catalog-filters" class="filter-bar">
 		<div id="playability-pills" class="pill-group" role="group" aria-label="Playability filter"></div>
+		<button id="catalog-favorites-pill" class="pill toggle-pill" type="button" title="Show only favorited games">&#9734; Favorites</button>
 		<select id="genre-filter" class="compact-select" aria-label="Genre / tag filter">
 		  <option value="">All Genres</option>
+		</select>
+		<select id="collection-filter" class="compact-select" aria-label="Collection filter" title="Browse a custom collection / shelf">
+		  <option value="">All Collections</option>
 		</select>
 		<select id="sort-select" class="compact-select" aria-label="Sort order">
 		  <option value="featured">Featured (Seed Order)</option>
@@ -50,7 +65,21 @@
 		<span id="filter-count" class="pill" title="Games matching the current filters"></span>
 		<button id="runner-guide-btn" class="btn secondary" type="button" title="Runners &amp; Runtimes Quick Setup Guide">Runner Setup Guide</button>
 	  </div>
+	  <!-- Pinned Big Picture top bar: hero stage + quick filter ribbon stay glued
+		   to the top of the scrolling catalog view (position: sticky in styles.css)
+		   while the card grid scrolls underneath. -->
+	  <div id="bp-topbar">
+		<!-- Big Picture hero stage: 2-column widescreen showcase for the focused game -->
+		<div id="bp-hero" class="hidden"></div>
+		<!-- Big Picture quick filter ribbon: large 10-foot pills (All / Installed /
+			 Favorites / Controller Friendly / 1-Click Install), reachable with D-Pad
+			 Up from the top card row and cycled with the [LT / RT] triggers. -->
+		<div id="bp-filter-ribbon" class="hidden" role="group" aria-label="Big Picture quick filters"></div>
+	  </div>
 	  <div id="catalog-grid" class="grid"></div>
+	  <!-- Batched-render sentinel: IntersectionObserver appends the next 16-card
+		   chunk when this scrolls into view (see renderCatalog in app.js). -->
+	  <div id="catalog-sentinel" aria-hidden="true"></div>
 	  <div id="empty-state" class="empty hidden">
 		<h2>No catalog games yet</h2>
 		<p>Enable a source under Sources, then hit Refresh. Catalogs are verified with Ed25519 signatures before anything is shown.</p>
@@ -63,6 +92,9 @@
 		<label class="check-row"><input type="checkbox" id="lib-favorites-only" /><span>Favorites only</span></label>
 		<select id="lib-tag-filter">
 		  <option value="">All tags</option>
+		</select>
+		<select id="lib-collection-filter" title="Browse a custom collection / shelf">
+		  <option value="">All Collections</option>
 		</select>
 		<span class="grow"></span>
 		<button id="add-scan-toggle" class="btn secondary" type="button" aria-expanded="false" aria-controls="add-scan-drawer">&#xFF0B; Add / Scan Games</button>
@@ -101,6 +133,13 @@
 		  <button class="btn secondary" type="submit">Scan folder</button>
 		</form>
 		<div id="scan-results" class="dense"></div>
+	  </div>
+
+	  <div id="library-summary" class="lib-summary hidden" role="group" aria-label="Library summary">
+		<span class="pill" id="lib-sum-games" title="Games in your library (installed + local)"></span>
+		<span class="pill" id="lib-sum-disk" title="Total disk used by installed game directories"></span>
+		<span class="pill" id="lib-sum-playtime" title="Total tracked playtime across the library"></span>
+		<button class="btn secondary" type="button" id="lib-check-updates" title="Check every enabled source for newer versions">&#x21bb; Check All for Updates</button>
 	  </div>
 
 	  <div id="library-list" class="dense"></div>
@@ -157,6 +196,7 @@
 		  <label>Extra trusted keys (comma-separated base64, optional) <input id="src-extra-keys" type="text" /></label>
 		  <div class="row">
 			<button class="btn" type="button" id="src-preview-btn">Test &amp; Preview</button>
+			<button class="btn secondary" type="button" id="src-local-feed-btn" title="Parse and summarize a local repo-v1.json (signed or unsigned scaffold) — developer workflow, nothing is saved">Test Local Feed File&hellip;</button>
 			<span class="meta" id="src-preview-status"></span>
 		  </div>
 		  <pre id="src-preview-result" class="meta" hidden></pre>
@@ -237,17 +277,98 @@
 	</section>
 
 	<section id="settings-view" class="view">
-	  <!-- Clean collapsible sections; state persists in localStorage. -->
-	  <details class="settings-section" data-settings-section="paths" open>
-		<summary>Paths &amp; Runners</summary>
-		<form id="paths-form" class="settings-form">
-		  <label>Games root
+	  <!-- Crisp horizontal tabs (role=tablist) with arrow-key switching. -->
+	  <div class="settings-tabs" role="tablist" aria-label="Settings sections" id="settings-tablist">
+		<button type="button" role="tab" id="stab-general" data-settings-tab="general" aria-selected="true" aria-controls="spane-general">General</button>
+		<button type="button" role="tab" id="stab-storage" data-settings-tab="storage" aria-selected="false" aria-controls="spane-storage" tabindex="-1">Storage</button>
+		<button type="button" role="tab" id="stab-sources" data-settings-tab="sources" aria-selected="false" aria-controls="spane-sources" tabindex="-1">Sources</button>
+		<button type="button" role="tab" id="stab-runners" data-settings-tab="runners" aria-selected="false" aria-controls="spane-runners" tabindex="-1">Runners</button>
+		<button type="button" role="tab" id="stab-controllers" data-settings-tab="controllers" aria-selected="false" aria-controls="spane-controllers" tabindex="-1">Controllers</button>
+	  </div>
+
+	  <div role="tabpanel" id="spane-general" class="settings-pane" aria-labelledby="stab-general">
+		<form id="general-form" class="settings-form">
+		  <h3 class="section-title">Paths &amp; Startup</h3>
+		  <label>Default install directory (games root)
 			<span class="path-field">
 			  <input id="set-games-root" type="text" placeholder="(default)" />
 			  <button class="btn secondary pick-btn" type="button" data-pick="folder" data-target="set-games-root" title="Browse for games root">…</button>
 			</span>
 		  </label>
+		  <p class="meta" id="portable-status">Portable mode: checking…</p>
+		  <label class="check-row"><input id="set-start-bp" type="checkbox" /><span>Start in Big Picture Mode</span></label>
+		  <label class="check-row"><input id="set-auto-updates" type="checkbox" /><span>Auto-check updates on launch</span></label>
 		  <label class="check-row"><input id="set-legacy-fallback" type="checkbox" /><span>Keep legacy OGL_* env + ogl-install.json fallbacks</span></label>
+		  <h3 class="section-title">Appearance</h3>
+		  <div class="row" style="gap:12px;flex-wrap:wrap;">
+			<label>Theme
+			  <select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+			</label>
+			<label>Card density
+			  <select id="set-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+			</label>
+		  </div>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button class="btn" type="submit">Save</button>
+			<button id="reset-defaults-btn" class="btn secondary" type="button" title="Restore every setting to its factory default">Reset Defaults</button>
+		  </div>
+		</form>
+	  </div>
+
+	  <div role="tabpanel" id="spane-storage" class="settings-pane hidden" aria-labelledby="stab-storage">
+		<form id="storage-form" class="settings-form">
+		  <h3 class="section-title">Revisions &amp; Cache</h3>
+		  <label>Revision retention count (per game)
+			<select id="set-retention">
+			  <option value="0">0 — keep none</option><option value="1">1</option><option value="2">2</option>
+			  <option value="3">3 (default)</option><option value="4">4</option><option value="5">5</option>
+			</select>
+		  </label>
+		  <label class="check-row"><input id="set-autoprune" type="checkbox" /><span>Auto-prune old revisions after upgrades</span></label>
+		  <button class="btn" type="submit">Save storage settings</button>
+		  <h3 class="section-title">Storage Manager</h3>
+		  <div id="storage-report" class="dense"><div class="meta">Loading…</div></div>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button id="prune-revisions-btn" class="btn secondary" type="button">Prune Old Revisions</button>
+			<button id="clear-cache-btn" class="btn secondary" type="button">Clear Download Cache</button>
+		  </div>
+		</form>
+	  </div>
+
+	  <div role="tabpanel" id="spane-sources" class="settings-pane hidden" aria-labelledby="stab-sources">
+		<div class="settings-form">
+		  <h3 class="section-title">Subscribe to an HTTPS Feed</h3>
+		  <form id="set-feed-form" class="settings-form">
+			<label>Feed manifest URL (https only)
+			  <input id="set-feed-url" type="url" placeholder="https://example.com/feeds/repo-v1.json" required />
+			</label>
+			<label>Signing public key (base64, optional — unverified feeds are flagged)
+			  <input id="set-feed-pubkey" type="text" placeholder="(optional)" />
+			</label>
+			<button class="btn secondary" type="submit">Add Feed…</button>
+		  </form>
+		  <h3 class="section-title">Local &amp; Curated Feeds</h3>
+		  <div class="row" style="gap:8px;flex-wrap:wrap;">
+			<button id="test-local-feed-btn" class="btn secondary" type="button">Test Local Feed File…</button>
+			<button id="goto-sources-btn" class="btn secondary" type="button">Manage All Sources →</button>
+		  </div>
+		  <p class="meta">Curated preset: the bundled offline FOSS seed (96 games, Ed25519-verified) ships with every install and needs no subscription — it is always available under the "bundled-oss" source.</p>
+		  <div id="set-feed-result" class="dense"></div>
+		  <h3 class="section-title">BitTorrent &amp; Mirrors (optional transport)</h3>
+		  <form id="torrent-form" class="settings-form">
+			<p class="meta" id="torrent-clients-note">Detected clients: checking…</p>
+			<label>Max download (KiB/s, empty = unlimited) <input id="tor-dl" type="number" min="0" /></label>
+			<label>Max upload/seed (KiB/s, empty = unlimited) <input id="tor-ul" type="number" min="0" /></label>
+			<label class="check-row"><input id="tor-pause-launch" type="checkbox" /><span>Pause transfers while a game launches</span></label>
+			<label>Stop seeding at ratio (empty = keep seeding) <input id="tor-ratio" type="number" min="0" step="0.1" /></label>
+			<button class="btn" type="submit">Save torrent limits</button>
+		  </form>
+		</div>
+	  </div>
+
+	  <div role="tabpanel" id="spane-runners" class="settings-pane hidden" aria-labelledby="stab-runners">
+		<div class="settings-form">
+		  <h3 class="section-title">Diagnostics</h3>
 		  <div class="row" style="gap:8px;flex-wrap:wrap;">
 			<button id="run-preflight" class="btn secondary" type="button">Run pre-flight diagnostics</button>
 			<button id="detect-runners-btn" class="btn secondary" type="button">Re-detect runners</button>
@@ -256,44 +377,46 @@
 		  <!-- Runners & Runtimes Quick Setup Guide: live detection badges + what each unlocks. -->
 		  <h3 class="section-title">Runners &amp; Runtimes Quick Setup Guide</h3>
 		  <div id="runner-guide" class="dense"><div class="meta">Loading…</div></div>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="appearance">
-		<summary>Appearance</summary>
-		<form id="appearance-form" class="settings-form">
-		  <label>Theme
-			<select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select>
-		  </label>
-		  <label>Density
-			<select id="set-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
-		  </label>
-		  <button class="btn" type="submit">Save appearance</button>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="bittorrent">
-		<summary>BitTorrent &amp; Mirrors (optional transport)</summary>
-		<form id="torrent-form" class="settings-form">
-		  <p class="meta" id="torrent-clients-note">Detected clients: checking…</p>
-		  <label>Max download (KiB/s, empty = unlimited) <input id="tor-dl" type="number" min="0" /></label>
-		  <label>Max upload/seed (KiB/s, empty = unlimited) <input id="tor-ul" type="number" min="0" /></label>
-		  <label class="check-row"><input id="tor-pause-launch" type="checkbox" /><span>Pause transfers while a game launches</span></label>
-		  <label>Stop seeding at ratio (empty = keep seeding) <input id="tor-ratio" type="number" min="0" step="0.1" /></label>
-		  <button class="btn" type="submit">Save torrent limits</button>
-		</form>
-	  </details>
-
-	  <details class="settings-section" data-settings-section="diagnostics">
-		<summary>Diagnostics &amp; Security</summary>
-		<div class="settings-form">
+		  <p class="meta">Per-game Wine/Umu/Java overrides (profile, PROTONPATH, extra args/env) live in each game's Configure drawer. Global runtime locations are picked up from PATH plus the standard install directories — see the guide above for official download links.</p>
+		  <h3 class="section-title">Diagnostics &amp; Security</h3>
 		  <button id="export-diagnostics" class="btn secondary" type="button">Export diagnostics bundle (secrets redacted)</button>
-		  <h3 class="section-title">App self-check</h3>
 		  <div id="selfcheck-results" class="dense"></div>
 		</div>
-	  </details>
-	</section>
-  </main>
+	  </div>
+
+	  <div role="tabpanel" id="spane-controllers" class="settings-pane hidden" aria-labelledby="stab-controllers">
+		<form id="controllers-form" class="settings-form">
+		  <h3 class="section-title">Connected Controller</h3>
+		  <p class="meta" id="controller-status">Checking…</p>
+		  <h3 class="section-title">Glyphs &amp; Input</h3>
+		  <label>Glyph style override
+			<select id="set-glyph-style">
+			  <option value="auto">Auto (match pad vendor)</option>
+			  <option value="xbox">Xbox</option>
+			  <option value="playstation">PlayStation</option>
+			  <option value="nintendo">Nintendo</option>
+			</select>
+		  </label>
+		  <label>Analog stick deadzone <span id="set-deadzone-label" class="meta">0.35</span>
+			<input id="set-deadzone" type="range" min="0.15" max="0.60" step="0.05" value="0.35" />
+		  </label>
+		  <label class="check-row"><input id="set-couch-chord" type="checkbox" /><span>Couch Select + Start quick-return chord (bring OpenBoiler forward while a game runs)</span></label>
+		  <p class="meta">Tip: If Steam or another mapper is running in the system tray, disable its Desktop Controller Layout (or exit Steam) so stick/D-Pad inputs do not move the Windows mouse cursor.</p>
+			  <button class="btn" type="submit">Save controller settings</button>
+			</form>
+			  </div>
+			</section>
+
+			<footer id="steam-footer-bar" class="steam-footer" role="button" tabindex="0" aria-live="polite" title="Open Downloads">
+			  <div id="steam-footer-fill" class="steam-footer-fill" style="width:0%"></div>
+			  <div class="steam-footer-inner">
+				<span id="steam-footer-icon" class="steam-footer-icon" aria-hidden="true">&#x21e9;</span>
+				<span id="steam-footer-status" class="steam-footer-status">MANAGE DOWNLOADS</span>
+				<span id="steam-footer-detail" class="steam-footer-detail">No active transfers</span>
+				<span id="steam-footer-pct" class="steam-footer-pct"></span>
+			  </div>
+			</footer>
+		  </main>
 
   <!-- Game detail / configure drawer -->
   <div id="detail-overlay" class="overlay hidden">
@@ -308,6 +431,18 @@
 	</div>
   </div>
 
+  <!-- Couch quick-return modal (Select + Start chord while a game runs) -->
+  <div id="couch-overlay" class="overlay hidden">
+	<div class="panel couch-box" role="dialog" aria-modal="true" aria-labelledby="couch-title">
+	  <h2 id="couch-title">Quick Return</h2>
+	  <p class="meta">OpenBoiler was summoned with the Select&nbsp;+&nbsp;Start chord while a game is running.</p>
+	  <div class="row" style="gap:8px;justify-content:center;margin-top:10px;">
+		<button class="btn" id="couch-resume" type="button">Resume Game</button>
+		<button class="btn danger" id="couch-close-game" type="button">Close Running Game</button>
+	  </div>
+	</div>
+  </div>
+
   <!-- Download queue drawer (live progress; the Downloads view is the full manager) -->
   <div id="queue-drawer" class="hidden">
 	<div class="queue-head">
@@ -317,8 +452,48 @@
 	<div id="queue-items"></div>
   </div>
 
-  <div id="toasts"></div>
+  <!-- Steam-style Big Picture Quick Overlay (Start / Guide or Esc in Big Picture Mode) -->
+  <div id="bp-overlay" class="overlay hidden">
+    <div id="bp-panel" class="panel bp-box">
+      <h2>Quick Overlay</h2>
+      <button class="btn bp-action" data-bp-action="resume">&#9654; Resume</button>
+      <button class="btn secondary bp-action" data-bp-action="exit-big-picture">Exit Big Picture Mode</button>
+      <button class="btn secondary bp-action" data-bp-action="view-catalog">Switch to Catalog</button>
+      <button class="btn secondary bp-action" data-bp-action="view-library">Switch to Library</button>
+      <button class="btn secondary bp-action" data-bp-action="view-downloads">Switch to Downloads</button>
+      <button class="btn danger bp-action" data-bp-action="quit">Quit OpenBoiler</button>
+    </div>
+  </div>
 
-  <script src="app.js"></script>
+  <!-- Persistent controller glyph bar (Big Picture Mode only; glyphs adapt to
+       the connected pad vendor: Xbox A/B/X/Y, PlayStation ✕/○/□/△, Nintendo B/A/Y/X) -->
+  <div id="bp-glyphbar" class="hidden"></div>
+
+  <div id="toasts"></div>
+  </div><!-- /#app -->
+
+  <!-- Steam-style On-Screen Virtual Keyboard (Big Picture Mode text entry:
+       D-pad / stick walks the keys, [A] types, [X] backspace, [Y] space, [B] done) -->
+  <div id="osk-overlay" class="overlay osk-overlay hidden" role="dialog" aria-modal="true" aria-label="On-screen keyboard">
+    <div id="osk-panel" class="osk-panel">
+      <div class="osk-header">
+        <span class="osk-label" id="osk-target-label">Search Catalog</span>
+        <input id="osk-preview" class="osk-preview" type="text" readonly />
+      </div>
+      <div id="osk-keys" class="osk-keys"></div>
+      <div class="osk-hints">
+        <span><b>[A]</b> Type</span>
+        <span><b>[X]</b> Backspace</span>
+        <span><b>[Y]</b> Space</span>
+        <span><b>[B]</b> Done</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ES modules: gamepad.js is the controller/OSK input layer and app.js is
+       the orchestrator; both import core/collections/etc. through the shared
+       `actions` registry in core.js (no window.* function bus). -->
+  <script type="module" src="./gamepad.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

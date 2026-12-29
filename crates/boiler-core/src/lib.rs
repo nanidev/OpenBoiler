@@ -11,8 +11,10 @@ pub mod install;
 pub mod library;
 pub mod queue;
 pub mod runner;
+pub mod saves;
 pub mod savesnap;
 pub mod scan;
+pub mod settings;
 pub mod sources;
 #[cfg(feature = "torrent")]
 pub mod torrent;
@@ -108,7 +110,87 @@ pub struct GameEntry {
     /// unreachable, or blocked by CSP — so omitting it is always safe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+    /// Optional gamepad/controller support hint: `"full"` (complete controller
+    /// support), `"partial"` (playable with a controller but some menus need a
+    /// keyboard/mouse), or `"none"`. Purely informational metadata for the UI's
+    /// "Controller Friendly" filter — never part of the trust chain. Optional
+    /// and additive: pre-v1 manifests without it parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller_support: Option<String>,
+    /// Optional gameplay video trailer (YouTube / Vimeo / PeerTube / Internet
+    /// Archive embed or a self-hosted `.mp4`/`.webm`). Purely decorative media:
+    /// never fetched during install and never part of the trust chain. Accepts
+    /// either a direct HTTPS URL string or an object with `url` plus optional
+    /// `poster`/`title`; both forms must be https-only (enforced at manifest
+    /// validation). Optional and additive: pre-v1 manifests parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailer: Option<Trailer>,
+    /// Optional save-location hints for the backup/restore feature: relative
+    /// paths (inside the game directory) or absolute folders where this game
+    /// keeps its save data. Purely informational metadata — never part of the
+    /// trust chain and never written to during install. Optional and additive:
+    /// pre-v1 manifests without it parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_paths: Option<Vec<String>>,
     pub targets: BTreeMap<String, TargetArtifact>,
+}
+
+/// A game video trailer declaration. Manifests may write either the compact
+/// string form (`"trailer": "https://..."`) or the object form with optional
+/// poster art and display title; both deserialize into this type via an
+/// untagged enum so older documents stay 100% compatible.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum Trailer {
+    /// Compact form: just the HTTPS trailer URL.
+    Url(String),
+    /// Object form: HTTPS trailer URL plus optional poster/title metadata.
+    Info {
+        /// HTTPS URL of the trailer (YouTube/Vimeo/PeerTube/Archive embed or a
+        /// self-hosted `.mp4`/`.webm`).
+        url: String,
+        /// Optional HTTPS poster image shown before playback starts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poster: Option<String>,
+        /// Optional human-readable trailer title for the player UI.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
+}
+
+impl Trailer {
+    /// The trailer URL regardless of which manifest form was used.
+    pub fn url(&self) -> &str {
+        match self {
+            Trailer::Url(u) => u,
+            Trailer::Info { url, .. } => url,
+        }
+    }
+
+    /// Optional poster image (object form only).
+    pub fn poster(&self) -> Option<&str> {
+        match self {
+            Trailer::Info {
+                poster: Some(p), ..
+            } => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Optional display title (object form only).
+    pub fn title(&self) -> Option<&str> {
+        match self {
+            Trailer::Info { title: Some(t), .. } => Some(t),
+            _ => None,
+        }
+    }
+
+    /// True when the trailer URL uses the https:// scheme. Manifest validation
+    /// rejects trailers that fail this check so feeds never embed plaintext-http
+    /// media URLs.
+    pub fn is_https(&self) -> bool {
+        self.url().starts_with("https://")
+    }
 }
 
 /// Optional compatibility metadata describing how a game should be run on
@@ -518,5 +600,94 @@ mod tests {
         );
         let json = serde_json::to_string(&artifact).expect("serialize");
         assert!(json.contains("\"mirrors\""));
+    }
+
+    #[test]
+    fn trailer_accepts_string_and_object_forms() {
+        // Compact string form.
+        let game: GameEntry = serde_json::from_str(
+            r#"{
+                "id": "g", "title": "G", "version": "1.0.0",
+                "trailer": "https://www.youtube.com/watch?v=abc12345678",
+                "targets": {}
+            }"#,
+        )
+        .expect("parse string trailer");
+        let trailer = game.trailer.as_ref().expect("trailer present");
+        assert_eq!(trailer.url(), "https://www.youtube.com/watch?v=abc12345678");
+        assert!(trailer.is_https());
+        assert!(trailer.poster().is_none());
+
+        // Object form with poster + title.
+        let game: GameEntry = serde_json::from_str(
+            r#"{
+                "id": "g", "title": "G", "version": "1.0.0",
+                "trailer": {
+                    "url": "https://player.vimeo.com/video/76979871",
+                    "poster": "https://cdn.example.org/poster.jpg",
+                    "title": "Official Trailer"
+                },
+                "targets": {}
+            }"#,
+        )
+        .expect("parse object trailer");
+        let trailer = game.trailer.as_ref().expect("trailer present");
+        assert_eq!(trailer.url(), "https://player.vimeo.com/video/76979871");
+        assert_eq!(trailer.poster(), Some("https://cdn.example.org/poster.jpg"));
+        assert_eq!(trailer.title(), Some("Official Trailer"));
+
+        // Object form with only the required url still parses.
+        let game: GameEntry = serde_json::from_str(
+            r#"{
+                "id": "g", "title": "G", "version": "1.0.0",
+                "trailer": { "url": "https://archive.org/details/some-game" },
+                "targets": {}
+            }"#,
+        )
+        .expect("parse minimal object trailer");
+        assert!(game.trailer.as_ref().unwrap().is_https());
+    }
+
+    #[test]
+    fn trailer_is_optional_and_not_re_emitted_when_absent() {
+        // Pre-v1 manifests without a trailer still deserialize ...
+        let mut manifest: RepoManifest = serde_json::from_str(LEGACY_MANIFEST).expect("parse");
+        assert!(manifest.games[0].trailer.is_none());
+        // ... and the field never appears on the wire when unset.
+        let json = serde_json::to_string(&manifest).expect("serialize");
+        assert!(!json.contains("trailer"));
+
+        // Set trailers round-trip through JSON unchanged.
+        manifest.games[0].trailer = Some(Trailer::Url("https://x.dev/t.mp4".into()));
+        let json = serde_json::to_string(&manifest).expect("serialize");
+        assert!(json.contains("\"trailer\":\"https://x.dev/t.mp4\""));
+        let back: RepoManifest = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(
+            back.games[0].trailer,
+            Some(Trailer::Url("https://x.dev/t.mp4".into()))
+        );
+    }
+
+    #[test]
+    fn trailer_validation_rejects_non_https_urls() {
+        // The shared validation helper flags plaintext-http and scheme-less URLs.
+        assert!(Trailer::Url("https://ok.dev/t.webm".into()).is_https());
+        assert!(!Trailer::Url("http://insecure.dev/t.mp4".into()).is_https());
+        assert!(!Trailer::Url("ftp://files.dev/t.mp4".into()).is_https());
+        assert!(!Trailer::Info {
+            url: "//protocol-relative.dev/t.mp4".into(),
+            poster: None,
+            title: None,
+        }
+        .is_https());
+
+        // verify_feed_bundle-style manifest validation rejects non-HTTPS trailers.
+        let mut manifest: RepoManifest = serde_json::from_str(LEGACY_MANIFEST).expect("parse");
+        manifest.games[0].trailer = Some(Trailer::Url("http://insecure.dev/t.mp4".into()));
+        assert!(!manifest
+            .games
+            .iter()
+            .filter_map(|g| g.trailer.as_ref())
+            .all(|t| t.is_https()));
     }
 }

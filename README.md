@@ -18,7 +18,7 @@
 
 | Catalog | Downloads |
 | --- | --- |
-| ![OpenBoiler catalog view with the bundled 72-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
+| ![OpenBoiler catalog view with the bundled 96-game seed catalog, official cover art, and Ed25519 verification badges](docs/assets/screenshot-catalog.png) | ![OpenBoiler downloads view showing active multi-mirror transfers with live speed, ETA, and digest-verification status](docs/assets/screenshot-downloads.png) |
 
 ---
 
@@ -28,9 +28,15 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 
 ### For gamers
 - **Verified catalogs only** — manifests must pass Ed25519 signature verification against a trusted key set before any game entry appears; tampered or untrusted feeds never show up.
-- **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time.
-- **Safe installs** — atomic install swaps with `.revisions` rollback support and save snapshots; archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
-- **Seventy-two games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below).
+- **Integrity by default** — every download is digest-checked (BLAKE3 + SHA-256) *before* extraction, and installed games can be re-verified or repaired at any time: the Library's **Verify / Repair** action re-checks the install record and executable, lists concrete issues, and offers one-click reinstall from the verified catalog entry.
+- **Safe installs** — atomic install swaps with `.revisions` rollback support, save snapshots, and per-game **Backup Saves (.zip) / Restore Saves…** actions that snapshot a game's save files into timestamped local zips (with optional extra save folders); archives are extracted behind strict path-boundary and symlink guards (no zip-slip).
+- **In-app setup wizard downloads** — games whose only release artifact is a GUI installer get a **⚙ Download & Run Setup** button: OpenBoiler fetches the upstream HTTPS wizard into a managed cache, runs it in-app (SmartScreen / UAC stay the publisher trust boundary for binaries without digests), and auto-adopts the installed game into your Library when detection finds it — no browser round-trip.
+- **Ninety-six games out of the box** — a bundled offline seed catalog works on first launch with zero network access (see table below); unreachable remote feeds fall back to cached snapshots so Catalog and Library keep working offline.
+- **Gameplay trailers in-app** — catalog entries can declare an official video trailer (YouTube, Vimeo, PeerTube, Internet Archive, or a self-hosted `.mp4`/`.webm`). Cards get a 🎬 Trailer badge with a "Has Trailer" quick filter, and the detail sheet plays it click-to-play — nothing third-party loads until you press play, and gamepad [X]/[A] toggles playback.
+- **Big Picture Mode & full gamepad support** — press `F11` (or launch with `--big-picture`) for a console-style 10-foot UI with hero banner, focus rings and a Quick Overlay; navigate the whole app with a controller via native Windows XInput plus the HTML5 Gamepad API, with per-game Steam/SDL mapping injected through `SDL_GAMECONTROLLERCONFIG` and a Steam-style On-Screen Keyboard for controller-driven text entry. A couch **Select + Start** chord summons OpenBoiler to the foreground from any running game with a Quick Return modal (**Resume Game** / **Close Running Game**), and arrow-key navigation with roving tabindex plus modal focus traps keeps everything keyboard-accessible.
+- **Steam-style Library hub & activity bar** — the detail sheet opens as a two-column Game Hub (telemetry pills, action buttons, digest table, provenance card, clickable genre/tag chips that filter the Catalog), the Library shows horizontal **Recently Played** / **Favorites** quick-launch shelves with one-click ▶ Play, and a persistent bottom activity bar mirrors live download → verify → extract progress Steam-style.
+- **Tabbed Settings, Storage Manager & Portable Mode** — five crisp Settings tabs (General / Storage / Sources / Runners / Controllers) cover the install directory, revision retention with one-click prune, download-cache clearing, feed subscription, runner diagnostics, controller glyph style and analog deadzone; dropping a `portable.flag` next to the executable turns the whole install portable (data, cache and settings anchor beside the binary).
+- **Favorites, Collections & playtime** — star favorites, organize games into custom collections, and track playtime with `last played` sorting; all metadata persists locally and survives game upgrades.
 - **Native speed, no Electron bloat** — a Tauri v2 shell over a small Rust core (`boiler-core`), plus a headless CLI (`boiler-cli`).
 - **Linux gaming built in** — Native / Umu / Wine launch plans with per-game overrides, isolated prefixes, and Gamescope/MangoHud toggles.
 
@@ -41,7 +47,7 @@ OpenBoiler is a cross-platform desktop client for discovering, verifying, downlo
 
 ## Bundled out-of-the-box catalog
 
-Seventy-two open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
+Ninety-six open-source games ship with the app (`spec/bundled-seed.json`), available offline on first launch:
 
 | Game | Genre | License |
 | --- | --- | --- |
@@ -117,6 +123,30 @@ Seventy-two open-source games ship with the app (`spec/bundled-seed.json`), avai
 | [LBreakoutHD](https://lgames.sourceforge.net/LBreakoutHD/) | Breakout / Arkanoid clone (HD) | GPL-2.0-or-later |
 | [StepMania](https://www.stepmania.com/) | Rhythm dance game | MIT |
 | [PokerTH](https://www.pokerth.net/) | Texas Hold'em poker | GPL-2.0-or-later |
+| [Mindustry](https://mindustrygame.github.io/) | Tower-defense automation RTS | GPL-3.0-or-later |
+| [Space Station 14](https://spacestation14.com/) | Sci-fi multiplayer sandbox | GPL-3.0-or-later |
+| [osu! (lazer)](https://osu.ppy.sh/) | Rhythm game | MIT / CC-BY-NC-ND-4.0 |
+| [shapez](https://tobspr.com/shapez) | Base-building puzzle automation | GPL-3.0-or-later |
+| [Hypersomnia](https://hypersomnia.io/) | Boomer shooter | GPL-3.0-or-later |
+| [Angband](https://angband.org/) | Fantasy roguelike | BSD-3-Clause |
+| [Sil-Q](https://sil-quirk.github.io/) | Sil-inspired roguelike | BSD-2-Clause |
+| [Ur-Quan Masters HD (MegaMod)](https://uqm-megamod.github.io/) | Space adventure / platformer | GPL-2.0-or-later |
+| [Cytopia](https://cytopia.github.io/) | Pixel-art city builder | GPL-3.0-or-later |
+| [OpenGolf](https://github.com/mgerdes/Open-Golf) | Cross-platform minigolf | MIT |
+| [Tanks of Freedom II](https://tof.p1x.in/) | Isometric voxel turn-based strategy | Proprietary (source-available) |
+| [Cubyz](https://cubyz.net/) | Voxel sandbox | GPL-3.0-or-later |
+| [Thrive](https://thrivethegame.com/) | Evolution simulation | GPL-3.0-or-later |
+| [FreeOrion](https://freeorion.org/) | Space 4X strategy | GPL-2.0-or-later |
+| [OpenHV](https://openhv.github.io/) | Command & Conquer: Tiberian Sun remake RTS | GPL-2.0-or-later |
+| [Hedgewars](https://hedgewars.org/) | Turn-based artillery strategy | GPL-2.0-or-later |
+| [OpenSoldat](https://opensoldat.com/) | 2D multiplayer shooter | MIT |
+| [Star Ruler 2 (source)](https://blindmindstudios.com/) | Space 4X strategy (engine source) | Proprietary (source-available) |
+| [OpenDungeons](https://opendungeons.github.io/) | Dungeon-keeper-like RTS | GPL-3.0-or-later |
+| [HyperRogue](https://zenorogue.github.io/hyperrogue/) | Non-euclidean roguelike puzzle | GPL-3.0-or-later |
+| [Dust Racing 2D](https://juzzlin.github.io/DustRacing2D/) | Top-down racing | GPL-3.0-or-later |
+| [Zaz](https://sourceforge.net/projects/zaz/) | Ball-sorting puzzle | GPL-3.0-or-later |
+| [Egregoria](https://egregoria.net/) | Metroidvania platformer | GPL-3.0-or-later |
+| [Performous](https://performous.org/) | Rhythm party game (dance pads & microphones) | GPL-2.0-or-later |
 
 Every bundled entry carries license, homepage, source URL, and redistribution provenance; artifact digests are verified against the downloaded files.
 
@@ -157,6 +187,11 @@ boiler-cli publish-bundle --source-id my-catalog --game my-game `
 # 3. Verify any manifest before trusting it
 boiler-cli verify-feed --manifest repo-v1.json
 ```
+
+Publishers can attach an official gameplay trailer with `--trailer-url` (on both
+`publish-bundle` and `init-feed`): any supported HTTPS video source works —
+YouTube, Vimeo, PeerTube, Internet Archive, or a self-hosted `.mp4`/`.webm` —
+and it renders click-to-play in the Catalog and game detail sheet.
 
 **Supported packaging formats** — `publish-bundle` auto-detects the archive type from the file extension, so you can ship any of these without repackaging:
 

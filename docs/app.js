@@ -83,6 +83,30 @@ const SEED_GAMES = [
   { id: "lbreakouthd", title: "LBreakoutHD", version: "1.1.9", tags: ["arcade", "breakout", "single-player"], license: "GPL-2.0-or-later", sizeBytes: 0 },
   { id: "stepmania", title: "StepMania", version: "5.1.0-alpha2", tags: ["rhythm", "arcade", "music"], license: "MIT", sizeBytes: 72749379 },
   { id: "pokerth", title: "PokerTH", version: "2.1.12", tags: ["board", "cards", "multiplayer"], license: "GPL-2.0-or-later", sizeBytes: 294512679 },
+  { id: "mindustry", title: "Mindustry", version: "160.9", tags: ["tower-defense", "automation", "rts"], license: "GPL-3.0-or-later", sizeBytes: 88584607 },
+  { id: "space-station-14", title: "Space Station 14", version: "0.41.1", tags: ["sandbox", "multiplayer", "sci-fi"], license: "GPL-3.0-or-later", sizeBytes: 85785285 },
+  { id: "osu-lazer", title: "osu! (lazer)", version: "2026.1215.0", tags: ["rhythm", "arcade", "multiplayer"], license: "MIT / CC-BY-NC-ND-4.0", sizeBytes: 191388152 },
+  { id: "shapez", title: "shapez", version: "1.5.1", tags: ["puzzle", "automation", "sandbox"], license: "GPL-3.0-or-later", sizeBytes: 0 },
+  { id: "hypersomnia", title: "Hypersomnia", version: "4.5.0", tags: ["fps", "retro", "boomer-shooter"], license: "GPL-3.0-or-later", sizeBytes: 0 },
+  { id: "angband", title: "Angband", version: "4.2.6", tags: ["roguelike", "dungeon-crawler", "fantasy"], license: "BSD-3-Clause", sizeBytes: 24575817 },
+  { id: "sil-q", title: "Sil-Q", version: "1.5.0", tags: ["roguelike", "dungeon-crawler", "single-player"], license: "BSD-2-Clause", sizeBytes: 6690047 },
+  { id: "ur-quan-masters", title: "Ur-Quan Masters HD (MegaMod)", version: "0.8.5", tags: ["adventure", "space-sim", "platformer"], license: "GPL-2.0-or-later", sizeBytes: 47341276 },
+  { id: "cytopia", title: "Cytopia", version: "0.2.1", tags: ["city-builder", "strategy", "pixel-graphics"], license: "GPL-3.0-or-later", sizeBytes: 46129546 },
+  { id: "opengolf", title: "OpenGolf", version: "20240318", tags: ["golf", "sports", "minigolf"], license: "MIT", sizeBytes: 0 },
+  { id: "tanks-of-freedom-2", title: "Tanks of Freedom II", version: "1.0.8", tags: ["turn-based", "strategy", "tactical"], license: "Proprietary (source-available)", sizeBytes: 0 },
+  { id: "cubyz", title: "Cubyz", version: "0.5.0", tags: ["sandbox", "voxel", "multiplayer"], license: "GPL-3.0-or-later", sizeBytes: 121227545 },
+  { id: "thrive", title: "Thrive", version: "2.0.0", tags: ["simulation", "evolution", "single-player"], license: "GPL-3.0-or-later", sizeBytes: 621876258 },
+  { id: "freeorion", title: "FreeOrion", version: "0.5.1.2", tags: ["4x", "strategy", "space-sim"], license: "GPL-2.0-or-later", sizeBytes: 0 },
+  { id: "openhv", title: "OpenHV", version: "20250725", tags: ["rts", "strategy", "remake"], license: "GPL-2.0-or-later", sizeBytes: 151927007 },
+  { id: "hedgewars", title: "Hedgewars", version: "1.0.3", tags: ["strategy", "artillery", "multiplayer"], license: "GPL-2.0-or-later", sizeBytes: 0 },
+  { id: "opensoldat", title: "OpenSoldat", version: "1.8.0", tags: ["fps", "2d", "multiplayer"], license: "MIT", sizeBytes: 215646650 },
+  { id: "star-ruler-2", title: "Star Ruler 2 (source)", version: "20231118", tags: ["4x", "strategy", "space-sim"], license: "Proprietary (source-available)", sizeBytes: 0 },
+  { id: "opendungeons", title: "OpenDungeons", version: "0.7.1", tags: ["rts", "dungeon-keeper-like", "strategy"], license: "GPL-3.0-or-later", sizeBytes: 0 },
+  { id: "hyperrogue", title: "HyperRogue", version: "13.1q", tags: ["roguelike", "puzzle", "non-euclidean"], license: "GPL-3.0-or-later", sizeBytes: 0 },
+  { id: "dust-racing-2d", title: "Dust Racing 2D", version: "2.2.0", tags: ["racing", "top-down", "single-player"], license: "GPL-3.0-or-later", sizeBytes: 5662544 },
+  { id: "zaz", title: "Zaz", version: "1.0.1", tags: ["puzzle", "ball-sorting", "single-player"], license: "GPL-3.0-or-later", sizeBytes: 0 },
+  { id: "egregoria", title: "Egregoria", version: "0.6.2", tags: ["platformer", "metroidvania", "single-player"], license: "GPL-3.0-or-later", sizeBytes: 25332155 },
+  { id: "performous", title: "Performous", version: "1.3.1", tags: ["rhythm", "music", "party"], license: "GPL-2.0-or-later", sizeBytes: 81982556 },
 ];
 
 // Real schema shape from spec/repo-v1.json (placeholders kept as-is).
@@ -98,6 +122,7 @@ const REPO_V1_SCHEMA = `{
       "title": "OpenArena X",
       "version": "1.4.2",
       "tags": ["fps", "multiplayer"],
+      "save_paths": ["saves"],
       "targets": {
         "windows-x86_64": {
           "url": "https://mirror.example.org/open-arena-x-1.4.2-win64.zip",
@@ -149,7 +174,7 @@ function gameArtSvg(game) {
 // Bundled seed games ship official 16:9 cover PNGs in docs/assets/covers/
 // (same files as apps/boiler-ui/ui/covers/). The SVG fallback sits underneath
 // and the real cover layers on top, removing itself on load error so a missing
-// file degrades gracefully — same layering as the desktop app. All 72 bundled
+// file degrades gracefully — same layering as the desktop app. All 96 bundled
 // games now ship local cover artwork.
 const GAMES_WITHOUT_BUNDLED_COVERS = new Set();
 const LOCAL_COVER_IDS = new Set(SEED_GAMES.filter((g) => !GAMES_WITHOUT_BUNDLED_COVERS.has(g.id)).map((g) => g.id));
@@ -324,6 +349,35 @@ function initDemoWindow() {
     openBtn.addEventListener("click", () => { modal.classList.remove("hidden"); closeBtn.focus(); });
     closeBtn.addEventListener("click", () => { modal.classList.add("hidden"); openBtn.focus(); });
     modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { modal.classList.add("hidden"); openBtn.focus(); } });
+  }
+
+  // Big Picture Mode preview: mirrors the desktop app's F11 / --big-picture
+  // mode — hero banner for the focused game, focus ring, controller glyph bar.
+  const bp = $("#demo-bigpicture");
+  const bpBtn = $("#demo-big-picture");
+  if (bp && bpBtn) {
+    const hero = $("#bp-hero");
+    if (hero) {
+      const g = SEED_GAMES[3]; // Xonotic — same showcase pick as the downloads demo
+      hero.innerHTML = `
+        <div class="bp-art">${gameArt(g)}</div>
+        <div class="bp-info">
+          <h4>${escapeHtml(g.title)}</h4>
+          <span class="meta">v${escapeHtml(g.version)} · ${formatSize(g.sizeBytes)} · ${escapeHtml(g.license)}</span>
+          <div class="demo-tags">${g.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+        </div>`;
+    }
+    // Focus the overlay itself so Esc/Backspace keydowns land on it (mirrors
+    // the desktop app's global controller-Esc handling).
+    const showBp = () => {
+      bp.classList.remove("hidden");
+      bpBtn.setAttribute("aria-pressed", "true");
+      bp.tabIndex = -1;
+      bp.focus();
+    };
+    const hideBp = () => { bp.classList.add("hidden"); bpBtn.setAttribute("aria-pressed", "false"); bpBtn.focus(); };
+    bpBtn.addEventListener("click", () => (bp.classList.contains("hidden") ? showBp() : hideBp()));
+    bp.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Backspace") hideBp(); });
   }
 
   renderCatalog();

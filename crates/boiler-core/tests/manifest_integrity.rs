@@ -35,6 +35,9 @@ fn sample_manifest() -> RepoManifest {
             tags: vec!["action".to_owned()],
             compat: None,
             cover_url: None,
+            controller_support: None,
+            trailer: None,
+            save_paths: None,
             targets,
         }],
     }

@@ -71,7 +71,11 @@ impl fmt::Display for CoreError {
             CoreError::PathTraversal(p) => write!(f, "path escapes destination root: {p}"),
             CoreError::Archive(m) => write!(f, "archive error: {m}"),
             CoreError::RunnerMissing { profile, program } => {
-                write!(f, "{profile} runner not found on PATH ({program}); install it to launch this game")
+                if program.eq_ignore_ascii_case("java") || program.ends_with("java.exe") {
+                    write!(f, "Java runtime not found ({program}): this game is a .jar and needs a JDK/JRE. Install one from https://adoptium.net (or any OpenJDK build), or open OpenBoiler's Runner Setup Guide for direct download links, then launch again.")
+                } else {
+                    write!(f, "{profile} runner not found on PATH ({program}); install it to launch this game - see OpenBoiler's Runner Setup Guide for direct download links")
+                }
             }
             CoreError::ProtonPathInvalid(p) => {
                 write!(f, "PROTONPATH does not point to an existing directory: {p}")
@@ -121,7 +125,15 @@ impl From<base64::DecodeError> for CoreError {
 
 impl From<std::io::Error> for CoreError {
     fn from(e: std::io::Error) -> Self {
-        CoreError::Io(e)
+        // Disk-full gets actionable guidance instead of a raw OS error code.
+        let disk_full = matches!(e.raw_os_error(), Some(112) | Some(28));
+        if disk_full {
+            CoreError::Io(std::io::Error::other(format!(
+                "insufficient disk space on the games drive ({e}); free up space and retry"
+            )))
+        } else {
+            CoreError::Io(e)
+        }
     }
 }
 
@@ -133,8 +145,64 @@ impl From<zip::result::ZipError> for CoreError {
 
 impl From<ureq::Error> for CoreError {
     fn from(e: ureq::Error) -> Self {
-        CoreError::Io(std::io::Error::other(e.to_string()))
+        // Network-level failures get offline guidance so the UI can point at
+        // cached feeds and the bundled seed catalog instead of a raw transport error.
+        let offline = match &e {
+            ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => true,
+            ureq::Error::Io(io) => matches!(
+                io.kind(),
+                std::io::ErrorKind::ConnectionRefused
+                    | std::io::ErrorKind::NotConnected
+                    | std::io::ErrorKind::HostUnreachable
+                    | std::io::ErrorKind::NetworkDown
+                    | std::io::ErrorKind::AddrNotAvailable
+            ),
+            _ => false,
+        };
+        if offline {
+            CoreError::Io(std::io::Error::other(format!(
+                "network unreachable ({e}) - you appear to be offline; cached feeds and the bundled seed catalog still work"
+            )))
+        } else {
+            CoreError::Io(std::io::Error::other(e.to_string()))
+        }
     }
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runner_missing_java_gets_actionable_guidance() {
+        let err = CoreError::RunnerMissing {
+            profile: "native".to_owned(),
+            program: "java".to_owned(),
+        };
+        let msg = err.to_string();
+        assert!(msg.contains("Java runtime not found"));
+        assert!(msg.contains("adoptium.net"));
+        assert!(msg.contains("Runner Setup Guide"));
+    }
+
+    #[test]
+    fn runner_missing_generic_mentions_setup_guide() {
+        let err = CoreError::RunnerMissing {
+            profile: "wine".to_owned(),
+            program: "wine".to_owned(),
+        };
+        let msg = err.to_string();
+        assert!(msg.contains("wine"));
+        assert!(msg.contains("Runner Setup Guide"));
+    }
+
+    #[test]
+    fn ureq_offline_errors_surface_guidance() {
+        let err: CoreError = ureq::Error::HostNotFound.into();
+        let msg = err.to_string();
+        assert!(msg.contains("offline"));
+        assert!(msg.contains("bundled seed"));
+    }
+}

@@ -9,6 +9,8 @@
   --green: #2ec48e;
   --red: #e5534b;
   --amber: #d9a03f;
+  /* Surface alias used by the Steam-style footer activity bar. */
+  --surface: var(--panel);
 }
 * { box-sizing: border-box; }
 /* Dynamic viewport shell: the window (not the page) owns scrolling. The body
@@ -34,6 +36,11 @@ body {
 }
 .hidden { display: none !important; }
 
+/* App root wrapper (index.html #app): transparent to layout so #sidebar and
+   main keep participating in the body flex row, while carrying the
+   `.big-picture` class that the 10-foot hooks below key off. */
+#app { display: contents; }
+
 /* Apple-style easing used by every micro-animation below. */
 :root { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -46,7 +53,7 @@ h1, h2, h3, .brand, .section-title { letter-spacing: -0.015em; }
 
 /* Accessible link styling for modals, drawers and cards (Homepage / Source
    code etc.): crisp accent blue in dark mode, subtle underline on hover, and
-   an external-link affordance — never the unreadable browser-default navy. */
+   an external-link affordance ï¿½ never the unreadable browser-default navy. */
 a { color: #60a5fa; text-decoration: none; transition: color 140ms var(--ease-out); }
 a:hover { color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
 a[target="_blank"]::after {
@@ -96,7 +103,7 @@ body[data-theme="light"] a:hover { color: #1d4ed8; }
 .brand img { border-radius: 6px; display: block; object-fit: contain; width: 28px; height: 28px; }
 .brand span { color: var(--accent); }
 .nav-btn {
-  all: unset; /* resets box-sizing to content-box — re-assert it below */
+  all: unset; /* resets box-sizing to content-box ï¿½ re-assert it below */
   box-sizing: border-box;
   display: block;
   width: auto;
@@ -141,6 +148,10 @@ kbd {
 main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 0; overflow-x: hidden; overflow-y: hidden; }
 #topbar {
   flex-shrink: 0;
+  /* Stacked above the sticky Big Picture #bp-topbar (z-35) so it can never
+     overlap or intercept pointer clicks on #search / #bigpicture-btn. */
+  position: relative;
+  z-index: 40;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -184,14 +195,16 @@ body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
 .view.active { display: block; }
 
 /* Shelf grid: responsive wrapping columns (4 on standard desktop, fewer as the
-   window narrows) with zero horizontal overflow. Cards keep a sane max width so
-   odd counts (e.g. 5) do not leave one giant stretched card or an awkward void. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
+   window narrows). Cards keep a sane max width so odd counts (e.g. 5) do not
+   leave one giant stretched card or an awkward void.
 
-/* Per-mirror failure details in the Downloads view */
-.mirror-errors summary { cursor: pointer; color: var(--muted); }
-.mirror-errors ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-.mirror-errors code { font-size: 11px; word-break: break-all; color: var(--text); }
+   NO overflow clipping here on purpose: `overflow-x: hidden` would compute
+   `overflow-y` to auto, turning the grid into its own scroll container that
+   clips every card's hover/selection glow at the grid box (and can spawn a
+   phantom scrollbar). The horizontal padding below gives edge-card glows room
+   inside the grid itself; the .view scroll container stays the only clipper. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; max-width: 100%; box-sizing: border-box; padding-left: 8px; padding-right: 8px; }
+
 .card {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 40%), var(--panel);
   border: 1px solid var(--border);
@@ -211,6 +224,9 @@ body[data-theme="light"] #topbar { background: rgba(255, 255, 255, 0.78); }
   transform: translateY(-2px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(78, 168, 222, 0.18);
 }
+/* Smooth cover zoom on hover (transform-only; the card itself lifts above). */
+.card-art img { transition: transform 240ms var(--ease-out); }
+.card:hover .card-art img { transform: scale(1.03); }
 body[data-theme="light"] .card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(16, 24, 40, 0.08); }
 body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px rgba(16, 24, 40, 0.14); }
 .card h3 { margin: 0; font-size: 15px; }
@@ -246,16 +262,30 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 
 .card-status { position: absolute; bottom: 8px; right: 8px; pointer-events: none; }
 
-/* Dense-row cover thumbnail (deterministic fallback art) */
+/* Dense-row cover thumbnail: crisp 112x63 (16:9) rounded slot. Real bundled
+   covers (<id>.png) layer over the deterministic monogram SVG and remove
+   themselves on load error, so rows without artwork fall back cleanly. */
 .dense-art {
-  width: 72px;
-  height: 40px;
+  position: relative;
+  width: 112px;
+  height: 63px;
   flex: 0 0 auto;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--panel-2);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
-.dense-art svg { width: 100%; height: 100%; display: block; }
+.dense-art svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dense-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 240ms var(--ease-out);
+}
+.row:hover .dense-art img { transform: scale(1.05); }
 
 /* Verification / bundle report output */
 .report {
@@ -301,6 +331,8 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 }
 .pill.green { background: rgba(46, 196, 142, 0.14); color: var(--green); }
 .pill.amber { background: rgba(217, 160, 63, 0.14); color: var(--amber); }
+/* Subtle catalog/library indicator for games with a playable video trailer. */
+.pill.trailer-badge { background: rgba(158, 118, 222, 0.16); color: #b79aec; }
 .tag {
   display: inline-block;
   font-size: 11px;
@@ -327,7 +359,8 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
   transition: filter 140ms var(--ease-out), transform 110ms var(--ease-out), background 160ms var(--ease-out);
 }
 .btn:hover { filter: brightness(1.1); }
-.btn:active { transform: scale(0.98); }
+/* Tactile press feedback (GPU-composited transform only). */
+.btn:active { transform: scale(0.97); }
 .btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 .btn.danger { background: transparent; color: var(--red); border: 1px solid var(--red); box-shadow: none; }
 .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
@@ -348,9 +381,13 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
   align-items: flex-start;
   justify-content: center;
   padding-top: 9vh;
-  z-index: 40;
+  /* Above #queue-drawer (z-50) and #bp-glyphbar (z-55): modals always sit on top. */
+  z-index: 65;
   animation: overlay-fade 180ms var(--ease-out);
 }
+/* Couch quick-return modal outranks every other surface; the On-Screen Keyboard
+   (styled via .osk-overlay below) sits above even that while typing. */
+#couch-overlay { z-index: 75; }
 @keyframes overlay-fade { from { opacity: 0; } to { opacity: 1; } }
 .panel {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%), var(--panel);
@@ -367,10 +404,22 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.97) translateY(-6px); } to { opacity: 1; transform: none; } }
 .panel h2 { margin: 0 0 4px; }
 .panel .close-x { float: right; cursor: pointer; color: var(--muted); font-size: 18px; }
-.detail-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-.detail-table td, .detail-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.detail-table th { color: var(--muted); font-weight: 600; }
 .digest { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+
+/* High-contrast controller focus ring on EVERY interactive control inside modal
+   panels (#detail-panel, #bp-panel, couch quick-return). Unmistakable glowing
+   blue outline + border tint so D-pad navigation is crystal-clear at 10 feet. */
+.panel button.bp-focus,
+.panel a.bp-focus,
+.panel input.bp-focus,
+.panel select.bp-focus,
+.panel .collection-chip:has(input.bp-focus) {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 24px rgba(78, 168, 222, 0.55);
+  border-color: var(--accent) !important;
+  position: relative;
+  z-index: 2;
+}
 
 /* Command palette */
 .palette-box { padding: 0; width: min(560px, 92vw); }
@@ -396,98 +445,9 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
 #palette-results li .kind { margin-left: auto; color: var(--muted); font-size: 11px; }
 #palette-results li.selected { background: var(--panel-2); }
 
-/* Queue drawer (mini panel). Hardened against the clipped/bleeding artifact:
-   bounded height, internal scrolling, word-break for long ids, and it can be
-   dismissed manually. `.hidden` (display:none !important) always wins. */
-#queue-drawer {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  width: min(340px, calc(100vw - 36px));
-  max-height: min(42vh, 380px);
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%), var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  z-index: 50;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-}
-.queue-head {
-  padding: 10px 14px;
-  font-weight: 700;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-.queue-head .close-x { margin-left: auto; cursor: pointer; color: var(--muted); font-size: 14px; padding: 2px 4px; }
-.queue-head .close-x:hover { color: var(--text); }
-#queue-items {
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  min-height: 0;
-}
-.queue-item .label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 4px; }
-.queue-item .label span:first-child { overflow-wrap: anywhere; min-width: 0; }
-.progress-track { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
-/* GPU-accelerated scaleX instead of width so live progress never triggers layout. */
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #4ea8de, #6fc2f0);
-  width: 100%;
-  transform-origin: left center;
-  transition: transform 220ms var(--ease-out);
-  will-change: transform;
-}
-/* Post-download phases (verifying / extracting): a soft pulse signals that
-   work is still happening even though the byte transfer already finished. */
-.progress-fill.indeterminate { animation: progress-pulse 1.2s ease-in-out infinite; }
-@keyframes progress-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
-
-/* Library "Add / Scan Games" drawer */
-.drawer {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 4px 16px 14px;
-  margin-bottom: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-/* Settings collapsible sections */
-.settings-section {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  margin-bottom: 12px;
-  max-width: 720px;
-  overflow: hidden;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-.settings-section > summary {
-  cursor: pointer;
-  padding: 13px 16px;
-  font-weight: 700;
-  font-size: 14px;
-  list-style-position: inside;
-  user-select: none;
-}
-.settings-section > summary:hover { background: var(--panel-2); }
-.settings-section[open] > summary { border-bottom: 1px solid var(--border); }
-.settings-section > .settings-form,
-.settings-section > div { padding: 14px 16px 16px; }
-
-/* Toasts */
-#toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; }
+/* Unified toast center: bottom-right on desktop, top-right above the Big
+   Picture glyph bar in BP mode (see body.big-picture below). */
+#toasts { position: fixed; right: 22px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .toast {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%), var(--panel-2);
   border: 1px solid var(--border);
@@ -497,9 +457,13 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.4);
   animation: toast-in 220ms var(--ease-out);
   max-width: 480px;
+  cursor: pointer;
+  transition: opacity 300ms ease, transform 300ms ease;
 }
 .toast.error { border-left-color: var(--red); }
 .toast.success { border-left-color: var(--green); }
+.toast.out { opacity: 0; transform: translateX(40px); pointer-events: none; }
+.toast .toast-count { margin-left: 8px; color: var(--accent); font-weight: 600; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
 
 /* Respect users who ask for reduced motion: keep state changes instant but
@@ -513,26 +477,12 @@ body[data-theme="light"] .card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 
   }
   .card:hover { transform: none; }
   .btn:active, .nav-btn:active { transform: none; }
+  .card:hover .card-art img,
+  .row:hover .dense-art img,
+  .row:hover .lib-thumb img { transform: none; }
 }
 /* Red status pill (verification failures / repair needed) */
 .pill.red { background: rgba(229, 83, 75, 0.14); color: var(--red); }
-
-/* Settings & source forms */
-.section-title { margin: 22px 0 10px; font-size: 15px; color: var(--text); }
-.settings-form { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
-.settings-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
-.settings-form input[type="text"],
-.settings-form input[type="url"],
-.settings-form select {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  padding: 8px 10px;
-  font-size: 13px;
-}
-.settings-form .btn { align-self: flex-start; }
-
 /* Density + theme hooks driven by Settings */
 body[data-density="compact"] { font-size: 12.5px; }
 body[data-density="compact"] .card, body[data-density="compact"] .row { padding: 8px 10px; }
@@ -543,29 +493,13 @@ body[data-theme="light"] {
   --border: #d4dae4;
   --text: #1c2430;
   --muted: #5b6878;
+  background: radial-gradient(circle at 15% -10%, #e8edf5, var(--bg) 60%);
 }
-body[data-theme="light"] { background: radial-gradient(circle at 15% -10%, #e8edf5, var(--bg) 60%); }
-
-/* Checkbox + label rows: inline, aligned, with a real hit target */
-.check-row {
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 6px 6px;
-  border-radius: 7px;
-  cursor: pointer;
-  color: var(--text) !important;
-  font-size: 13px;
-  user-select: none;
-}
-.check-row:hover { background: var(--panel-2); }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
 
 /* Library filter + import rows */
 .filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .import-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.import-row input[type="text"], .import-row select, .path-field input {
+.import-row input[type="text"], .path-field input {
   background: var(--panel-2);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -573,20 +507,8 @@ body[data-theme="light"] { background: radial-gradient(circle at 15% -10%, #e8ed
   padding: 8px 10px;
   font-size: 13px;
 }
+.import-row select { font-size: 13px; }
 .import-row .grow { flex: 1; min-width: 220px; }
-
-/* Path fields with an embedded native-picker button */
-.path-field { position: relative; display: inline-flex; align-items: center; width: 100%; }
-.path-field input { padding-right: 40px !important; width: 100%; }
-.pick-btn {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 3px 9px !important;
-  font-size: 13px !important;
-  line-height: 1.2;
-}
 
 /* Nav count badge + topbar queue pill */
 .badge {
@@ -612,44 +534,6 @@ body[data-theme="light"] { background: radial-gradient(circle at 15% -10%, #e8ed
   white-space: nowrap;
 }
 .queue-pill:hover { color: var(--text); border-color: var(--accent); }
-
-/* Dismissible status banners (source failures, self-check notes) */
-#banners { display: flex; flex-direction: column; gap: 8px; padding: 0 22px; }
-#banners:not(:empty) { padding-top: 14px; }
-.banner {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--amber);
-  border-radius: 9px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.banner.source-error { border-left-color: var(--red); }
-.banner.firewall-tip { border-left-color: var(--accent); }
-.banner .grow { flex: 1; min-width: 0; }
-.banner .meta { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
-.banner-remediation { color: var(--accent) !important; }
-.banner .close-x { cursor: pointer; color: var(--muted); font-size: 15px; padding: 4px; }
-.banner .close-x:hover { color: var(--text); }
-
-/* Downloads view */
-.downloads-head { margin-bottom: 12px; }
-.downloads-head h3 { margin: 0; }
-
-/* Textarea + number inputs in forms */
-.settings-form textarea,
-.settings-form input[type="number"] {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  padding: 8px 10px;
-  font-size: 13px;
-  font-family: inherit;
-  resize: vertical;
-}
 
 /* ================= Custom scrollbars (dark, thin, low-contrast) ========= */
 * { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.26) transparent; }
@@ -709,14 +593,43 @@ button.filter-pill {
 }
 button.filter-pill:hover { color: var(--text); border-color: var(--accent); }
 button.filter-pill.active { background: rgba(78, 168, 222, 0.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.compact-select {
-  background: var(--panel-2);
+/* ---------- Dark frosted-glass <select> dropdowns (every filter bar +
+   Settings) ----------
+   Native chrome is fully replaced (appearance:none): dark translucent surface,
+   1px border, custom SVG chevron arrow, matching radius, and a smooth
+   hover/focus glow so every select blends into the glass theme. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: rgba(26, 33, 44, 0.72);
+  backdrop-filter: blur(10px) saturate(1.2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
   color: var(--text);
-  padding: 6px 9px;
+  padding: 7px 30px 7px 11px;
   font-size: 12.5px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b98ac' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px 6px;
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
+select:hover { border-color: rgba(78, 168, 222, 0.55); }
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(78, 168, 222, 0.18);
+}
+/* Open popup list surface (Chromium/WebView2 honors these on <option>). */
+select option { background: #131820; color: var(--text); }
+body[data-theme="light"] select {
+  background-color: rgba(255, 255, 255, 0.82);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235b6878' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body[data-theme="light"] select option { background: #ffffff; color: var(--text); }
+/* Catalog filter-bar selects stay slightly tighter than the global default. */
+.compact-select { padding: 6px 28px 6px 10px; font-size: 12.5px; border-radius: 999px; }
 #filter-count { margin-left: auto; }
 
 /* External "Get Installer" link styled as a secondary button (opens via the
@@ -724,7 +637,8 @@ button.filter-pill.active { background: rgba(78, 168, 222, 0.16); border-color: 
 a.ext-link { text-decoration: none; color: var(--text); }
 a.ext-link:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Runners & Runtimes Quick Setup Guide rows (Settings + modal) */
-.guide-row { align-items: center; margin-bottom: 8px; }
-.guide-row h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#runner-guide .row { background: var(--panel-2); border: 1px solid var(--border); box-shadow: none; margin-bottom: 6px; padding: 8px 12px; }
+/* ---------- batched catalog rendering ---------- */
+/* Sentinel at the bottom of the grid: zero-height IntersectionObserver target
+   that pulls the next 16-card chunk in as it scrolls toward the viewport. */
+#catalog-sentinel { height: 1px; width: 100%; }
+

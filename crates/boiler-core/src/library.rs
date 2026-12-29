@@ -60,6 +60,13 @@ pub struct GameMeta {
     pub tags: Vec<String>,
     /// Accumulated playtime in seconds.
     pub play_seconds: u64,
+    /// Unix timestamp of the most recent launch (0 = never launched).
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub last_played_unix: u64,
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
 }
 
 /// Filename of the local-library index under the games root.
@@ -286,6 +293,15 @@ pub fn add_play_seconds(games_root: &Path, game_id: &str, seconds: u64) -> Resul
     Ok(meta)
 }
 
+/// Stamp the "last played" timestamp for a launch. Called when a game process
+/// is spawned so the library can show recency even before playtime accrues.
+pub fn mark_played(games_root: &Path, game_id: &str) -> Result<GameMeta> {
+    let mut meta = read_meta(games_root, game_id)?;
+    meta.last_played_unix = now_unix();
+    write_meta(games_root, game_id, &meta)?;
+    Ok(meta)
+}
+
 /// A library row: catalog install record or local import, enriched with meta.
 #[derive(Debug, Clone, Serialize)]
 pub struct LibraryRow {
@@ -392,7 +408,11 @@ pub fn launch_local_game(games_root: &Path, entry: &LocalGameEntry) -> Result<st
             }
         }
     }
-    Ok(command.spawn()?)
+    let child = command.spawn()?;
+    // Grant the game process permission to take foreground focus immediately
+    // (no-op on non-Windows hosts).
+    runner::allow_child_foreground(child.id());
+    Ok(child)
 }
 
 #[cfg(test)]
@@ -538,11 +558,16 @@ mod tests {
         import_local_game(&dir, sample_entry("loc-game", &exec)).expect("import");
 
         set_favorite(&dir, "cat-game", true).expect("fav");
+        mark_played(&dir, "cat-game").expect("mark played");
 
         let rows = list_library(&dir).expect("library");
         assert_eq!(rows.len(), 2);
         assert!(matches!(&rows[0].source, LibrarySource::Installed(r) if r.game_id == "cat-game"));
         assert!(rows[0].meta.favorite);
+        assert!(
+            rows[0].meta.last_played_unix > 0,
+            "last played stamp should persist"
+        );
         assert!(matches!(&rows[1].source, LibrarySource::Local(e) if e.game_id == "loc-game"));
 
         let _ = std::fs::remove_dir_all(&dir);

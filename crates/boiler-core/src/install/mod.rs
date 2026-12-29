@@ -3,7 +3,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::{extract, fetch, runner, CompatMetadata, GameEntry, RepoManifest, TargetArtifact};
+use crate::{extract, fetch, CompatMetadata, GameEntry, RepoManifest, TargetArtifact};
+
+mod manage;
+pub use manage::*;
+#[cfg(test)]
+mod tests;
 
 /// Metadata persisted inside each installed game directory.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -316,6 +321,17 @@ pub fn install_from_archive_with_phases(
         serde_json::to_vec_pretty(&record)?,
     )?;
 
+    // Carry per-game library metadata (playtime, last_played_unix, favorites,
+    // tags) across upgrades: boiler-meta.json lives inside the game directory
+    // that is about to be replaced, so copy it into staging first. Best effort —
+    // a missing or unreadable meta file never blocks an upgrade.
+    let carried_meta = final_dir.join(crate::library::GAME_META_FILE);
+    if carried_meta.is_file() {
+        if let Ok(bytes) = std::fs::read(&carried_meta) {
+            let _ = std::fs::write(staging.join(crate::library::GAME_META_FILE), bytes);
+        }
+    }
+
     // 5. Staged atomic swap with revision retention: move any existing install
     //    into `.revisions/<game_id>/<version>` (keeping it for rollback), then
     //    rename staging into place. Both renames are same-volume.
@@ -323,7 +339,12 @@ pub fn install_from_archive_with_phases(
     cleanup(&old_dir)?;
     if final_dir.exists() {
         std::fs::rename(&final_dir, &old_dir)?;
-        retain_revision(games_root, &game_id, &version, &old_dir)?;
+        if let Err(e) = retain_revision(games_root, &game_id, &version, &old_dir) {
+            // Restore the previous install before surfacing the error so a
+            // failed revision retention never leaves the game uninstalled.
+            let _ = std::fs::rename(&old_dir, &final_dir);
+            return Err(e);
+        }
     }
     if let Err(e) = std::fs::rename(&staging, &final_dir) {
         // Roll back: restore the previous install if we moved it aside.
@@ -517,183 +538,6 @@ pub fn list_installed(games_root: &Path) -> Result<Vec<InstallRecord>> {
     Ok(out)
 }
 
-/// Verify an installed game: record exists and the declared executable is present.
-pub fn verify_installed(games_root: &Path, game_id: &str) -> Result<bool> {
-    Ok(verify_installed_report(games_root, game_id)?.healthy)
-}
-
-/// Structured install-health report used by repair checks and the UI library view.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallHealth {
-    pub installed: bool,
-    /// The install record parsed successfully (false when missing or corrupt).
-    pub record_ok: bool,
-    /// The declared executable exists on disk.
-    pub exec_present: bool,
-    /// True when the game is fully healthy and launchable.
-    pub healthy: bool,
-    /// Human-readable problems found during verification (empty when healthy).
-    pub issues: Vec<String>,
-}
-
-/// Verify an installed game with a detailed report: record presence/parseability,
-/// executable presence, and isolated-prefix state for Wine-based installs.
-pub fn verify_installed_report(games_root: &Path, game_id: &str) -> Result<InstallHealth> {
-    let mut issues = Vec::new();
-    let safe_id = sanitize_component(game_id)?;
-
-    let record = match read_install_record(games_root, &safe_id)? {
-        Some(record) => record,
-        None => {
-            return Ok(InstallHealth {
-                installed: false,
-                record_ok: false,
-                exec_present: false,
-                healthy: false,
-                issues: vec![format!("no install record found for '{safe_id}'")],
-            });
-        }
-    };
-
-    let exec_path = games_root.join(&safe_id).join(&record.exec);
-    let exec_present = exec_path.is_file();
-    if !exec_present {
-        issues.push(format!("executable missing: {}", exec_path.display()));
-    }
-
-    // Wine-based installs on Linux also expect the isolated prefix directory.
-    let plan = runner::plan_launch(games_root, &record, record.compat.as_ref());
-    if let Some(prefix) = &plan.wine_prefix {
-        if !prefix.exists() {
-            issues.push(format!(
-                "isolated Wine prefix missing: {} (will be recreated on launch)",
-                prefix.display()
-            ));
-        }
-    }
-
-    let healthy = exec_present;
-    Ok(InstallHealth {
-        installed: true,
-        record_ok: true,
-        exec_present,
-        healthy,
-        issues,
-    })
-}
-
-/// Spawn the installed game through its planned runner (Native, Umu, or Wine).
-pub fn launch_game(games_root: &Path, game_id: &str) -> Result<std::process::Child> {
-    launch_game_with_overrides(games_root, game_id, &runner::RunnerOverrides::default())
-}
-
-/// Spawn the installed game with per-game runner overrides applied to the plan.
-pub fn launch_game_with_overrides(
-    games_root: &Path,
-    game_id: &str,
-    overrides: &runner::RunnerOverrides,
-) -> Result<std::process::Child> {
-    let safe_id = sanitize_component(game_id)?;
-    let record = read_install_record(games_root, &safe_id)?.ok_or_else(|| {
-        CoreError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("game '{safe_id}' is not installed"),
-        ))
-    })?;
-    let exec_path = games_root.join(&safe_id).join(&record.exec);
-    if !exec_path.is_file() {
-        return Err(CoreError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("executable missing: {}", exec_path.display()),
-        )));
-    }
-
-    let plan =
-        runner::plan_launch_with_overrides(games_root, &record, record.compat.as_ref(), overrides);
-    // Fail early with a typed error when the Linux runner/driver is absent.
-    plan.preflight()?;
-    plan.ensure_prefix()?;
-
-    let mut cmd = std::process::Command::new(&plan.program);
-    plan.apply_to_command(&mut cmd);
-    // Run from the planned working directory (the executable's parent for
-    // native plans, so nested layouts resolve relative data paths) and fall
-    // back to the game install root when a legacy plan carries no cwd.
-    let child = cmd
-        .args(&plan.args)
-        .current_dir(plan.cwd.as_deref().unwrap_or(&games_root.join(&safe_id)))
-        .spawn()?;
-    Ok(child)
-}
-
-/// Remove an installed game directory and its isolated Wine prefix (if any).
-pub fn uninstall_game(games_root: &Path, game_id: &str) -> Result<()> {
-    let safe_id = sanitize_component(game_id)?;
-    let dir = games_root.join(&safe_id);
-    if !dir.exists() {
-        return Err(CoreError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("game '{safe_id}' is not installed"),
-        )));
-    }
-    cleanup(&dir)?;
-    // Also drop the isolated prefix and retained revisions so uninstall
-    // leaves no residue behind.
-    let prefix = runner::isolated_prefix(games_root, &safe_id);
-    if prefix.exists() {
-        cleanup(&prefix)?;
-    }
-    let revisions = games_root.join(REVISIONS_DIR).join(&safe_id);
-    if revisions.exists() {
-        cleanup(&revisions)?;
-    }
-    Ok(())
-}
-
-/// Disk-usage breakdown for one installed game.
-#[derive(Debug, Clone, Serialize)]
-pub struct DiskUsage {
-    pub game_id: String,
-    /// Bytes used by the game directory itself.
-    pub game_dir_bytes: u64,
-    /// Bytes used by the isolated Wine prefix (`.prefixes/<game_id>`).
-    pub prefix_bytes: u64,
-    /// Bytes used by the shader cache inside the prefix (`D3DSCache`).
-    pub shader_cache_bytes: u64,
-}
-
-/// Compute the disk-usage breakdown for a game: game directory, isolated Wine
-/// prefix, and shader cache within it. The game id is sanitized so the report
-/// can never be pointed outside the games root.
-pub fn disk_usage_report(games_root: &Path, game_id: &str) -> Result<DiskUsage> {
-    let safe_id = sanitize_component(game_id)?;
-    let prefix = runner::isolated_prefix(games_root, &safe_id);
-    Ok(DiskUsage {
-        game_id: safe_id.clone(),
-        game_dir_bytes: runner::dir_size(&games_root.join(&safe_id)),
-        prefix_bytes: runner::dir_size(&prefix),
-        shader_cache_bytes: runner::dir_size(&runner::shader_cache_dir(games_root, &safe_id)),
-    })
-}
-
-/// Delete the partial staging archive for a game (Cancel action). Best effort:
-/// returns `Ok` when there is nothing to remove. The path mirrors the install
-/// pipeline's `.staging-<game_id>-<version>.archive` layout; any versioned
-/// leftovers are removed too so Cancel always frees the disk space.
-pub fn remove_partial_archive(games_root: &Path, game_id: &str) -> Result<()> {
-    let safe = sanitize_component(game_id)?;
-    if games_root.exists() {
-        for entry in std::fs::read_dir(games_root)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with(&format!(".staging-{safe}-")) && name.ends_with(".archive") {
-                cleanup_file(&entry.path())?;
-            }
-        }
-    }
-    Ok(())
-}
-
 fn cleanup(path: &Path) -> Result<()> {
     if path.exists() {
         std::fs::remove_dir_all(path)?;
@@ -706,321 +550,4 @@ fn cleanup_file(path: &Path) -> Result<()> {
         std::fs::remove_file(path)?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Build a minimal manifest/game pair around one artifact.
-    fn binary_manifest(exec: &str, blake3: &str) -> (RepoManifest, GameEntry) {
-        let mut targets = std::collections::BTreeMap::new();
-        targets.insert(
-            "linux-x86_64".to_owned(),
-            TargetArtifact {
-                url: "https://mirror.invalid/game.AppImage".to_owned(),
-                size: 7,
-                blake3: blake3.to_owned(),
-                sha256: None,
-                archive: "binary".to_owned(),
-                exec: exec.to_owned(),
-                args: vec![],
-                inner_archive: None,
-                torrent_url: None,
-                magnet_uri: None,
-                infohash_v1: None,
-                infohash_v2: None,
-                web_seeds: vec![],
-                mirrors: Vec::new(),
-                availability: None,
-            },
-        );
-        let game = GameEntry {
-            id: "bin-game".to_owned(),
-            title: "Binary Game".to_owned(),
-            version: "1.0.0".to_owned(),
-            tags: vec![],
-            compat: None,
-            cover_url: None,
-            targets: targets.clone(),
-        };
-        let manifest = RepoManifest {
-            version: 1,
-            source_id: "bin-source".to_owned(),
-            name: "Binary Source".to_owned(),
-            games: vec![game.clone()],
-        };
-        (manifest, game)
-    }
-
-    #[test]
-    fn binary_artifact_installs_verified_file_at_exec_path() {
-        let dir = std::env::temp_dir().join("boiler-install-binary-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("tmp");
-
-        // A single-file portable executable: digest-verified, copied as-is.
-        let payload = b"MZ-portable";
-        let archive_path = dir.join("game.exe");
-        std::fs::write(&archive_path, payload).expect("write artifact");
-        let blake3 = crate::crypto::blake3_hex(payload);
-
-        let (manifest, game) = binary_manifest("Game.bin", &blake3);
-        let games_root = dir.join("games");
-        let result =
-            install_from_archive(&games_root, &manifest, &game, "linux-x86_64", &archive_path)
-                .expect("binary install");
-
-        let installed =
-            std::fs::read(games_root.join("bin-game").join("Game.bin")).expect("installed binary");
-        assert_eq!(installed, payload);
-        assert_eq!(result.record.exec, "Game.bin");
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(games_root.join("bin-game").join("Game.bin"))
-                .expect("meta")
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o755);
-        }
-
-        // A tampered artifact fails digest verification before any copy.
-        let (bad_manifest, bad_game) = binary_manifest("Game.bin", &"f".repeat(64));
-        let err = install_from_archive(
-            &dir.join("games2"),
-            &bad_manifest,
-            &bad_game,
-            "linux-x86_64",
-            &archive_path,
-        )
-        .expect_err("digest mismatch must fail");
-        let _ = err;
-
-        // Traversal/absolute exec paths are rejected by the same boundary rules.
-        // A failed install cleans up its staging copy of the artifact, so each
-        // iteration re-writes the payload before attempting the install.
-        for bad_exec in ["../evil.exe", "/etc/passwd"] {
-            std::fs::write(&archive_path, payload).expect("rewrite artifact");
-            let (m, g) = binary_manifest(bad_exec, &blake3);
-            let outcome =
-                install_from_archive(&dir.join("games3"), &m, &g, "linux-x86_64", &archive_path);
-            assert!(
-                matches!(outcome, Err(CoreError::PathTraversal(_))),
-                "bad exec {bad_exec:?} should be rejected, got {outcome:?}"
-            );
-        }
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn sanitize_component_rejects_traversal_and_separators() {
-        for bad in ["", ".", "..", "a/b", "a\\b", "../x", "na\u{0}me"] {
-            assert!(
-                matches!(sanitize_component(bad), Err(CoreError::PathTraversal(_))),
-                "should reject: {bad:?}"
-            );
-        }
-        assert_eq!(sanitize_component("game-1").expect("valid"), "game-1");
-    }
-
-    #[test]
-    fn install_record_round_trips_through_json() {
-        let record = InstallRecord {
-            game_id: "g".into(),
-            version: "1.0.0".into(),
-            source_id: "s".into(),
-            target: "windows-x86_64".into(),
-            exec: "Game.exe".into(),
-            args: vec!["--fullscreen".into()],
-            blake3: "ab".repeat(32),
-            installed_at_unix: 1_700_000_000,
-            compat: None,
-            first_launched: false,
-        };
-        let json = serde_json::to_string(&record).expect("serialize");
-        let back: InstallRecord = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(back.game_id, record.game_id);
-        assert_eq!(back.blake3, record.blake3);
-    }
-
-    #[test]
-    fn list_installed_skips_non_game_dirs() {
-        let dir = std::env::temp_dir().join("boiler-install-list-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("game-a")).expect("tmp");
-        std::fs::create_dir_all(dir.join(".staging-x")).expect("tmp");
-        std::fs::write(
-			dir.join("game-a").join(INSTALL_RECORD_FILE),
-			r#"{"game_id":"game-a","version":"1.0.0","source_id":"s","target":"t","exec":"e","args":[],"blake3":"x","installed_at_unix":0}"#,
-		)
-		.expect("record");
-
-        let installed = list_installed(&dir).expect("list");
-        assert_eq!(installed.len(), 1);
-        assert_eq!(installed[0].game_id, "game-a");
-
-        assert!(!verify_installed(&dir, "game-a").expect("verify")); // exec missing
-        std::fs::write(dir.join("game-a").join("e"), b"x").expect("exec");
-        assert!(verify_installed(&dir, "game-a").expect("verify"));
-
-        uninstall_game(&dir, "game-a").expect("uninstall");
-        assert!(!dir.join("game-a").exists());
-        assert!(matches!(
-            uninstall_game(&dir, "game-a"),
-            Err(CoreError::Io(_))
-        ));
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn disk_usage_report_breaks_down_dirs() {
-        let dir = std::env::temp_dir().join("boiler-disk-usage-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("game-a")).expect("tmp");
-        std::fs::write(dir.join("game-a").join("big.bin"), vec![1u8; 2048]).expect("file");
-
-        let usage = disk_usage_report(&dir, "game-a").expect("usage");
-        assert_eq!(usage.game_id, "game-a");
-        assert_eq!(usage.game_dir_bytes, 2048);
-        assert_eq!(usage.prefix_bytes, 0);
-
-        // Traversal ids are rejected.
-        assert!(matches!(
-            disk_usage_report(&dir, "../x"),
-            Err(CoreError::PathTraversal(_))
-        ));
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn verify_report_distinguishes_missing_record_and_exec() {
-        let dir = std::env::temp_dir().join("boiler-install-report-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("game-b")).expect("tmp");
-
-        // No record at all.
-        let report = verify_installed_report(&dir, "missing").expect("report");
-        assert!(!report.installed && !report.record_ok && !report.healthy);
-        assert_eq!(report.issues.len(), 1);
-
-        // Record present but exec missing: installed with a repair hint.
-        std::fs::write(
-			dir.join("game-b").join(INSTALL_RECORD_FILE),
-			r#"{"game_id":"game-b","version":"1.0.0","source_id":"s","target":"t","exec":"e","args":[],"blake3":"x","installed_at_unix":0}"#,
-		)
-		.expect("record");
-        let report = verify_installed_report(&dir, "game-b").expect("report");
-        assert!(report.installed && report.record_ok);
-        assert!(!report.exec_present && !report.healthy);
-        assert_eq!(report.issues.len(), 1);
-
-        std::fs::write(dir.join("game-b").join("e"), b"x").expect("exec");
-        let report = verify_installed_report(&dir, "game-b").expect("report");
-        assert!(report.healthy && report.issues.is_empty());
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn install_record_deserializes_without_first_launched() {
-        // Legacy record shape (pre-first_launched) must still parse.
-        let legacy: InstallRecord = serde_json::from_str(
-            r#"{"game_id":"g","version":"1.0.0","source_id":"s","target":"t","exec":"e","args":[],"blake3":"x","installed_at_unix":0}"#,
-        )
-        .expect("legacy record parses");
-        assert!(!legacy.first_launched);
-
-        // New records carry the flag explicitly.
-        let modern: InstallRecord = serde_json::from_str(
-            r#"{"game_id":"g","version":"1.0.0","source_id":"s","target":"t","exec":"e","args":[],"blake3":"x","installed_at_unix":0,"first_launched":true}"#,
-        )
-        .expect("modern record parses");
-        assert!(modern.first_launched);
-    }
-
-    #[test]
-    fn first_launched_is_skipped_when_false_and_persisted_when_true() {
-        let base = InstallRecord {
-            game_id: "g".into(),
-            version: "1.0.0".into(),
-            source_id: "s".into(),
-            target: "t".into(),
-            exec: "e".into(),
-            args: vec![],
-            blake3: "x".repeat(64),
-            installed_at_unix: 0,
-            compat: None,
-            first_launched: false,
-        };
-        let json = serde_json::to_value(&base).expect("serialize");
-        assert!(
-            json.get("first_launched").is_none(),
-            "false must be omitted"
-        );
-
-        let launched = InstallRecord {
-            first_launched: true,
-            ..base.clone()
-        };
-        let json = serde_json::to_value(&launched).expect("serialize");
-        assert_eq!(json.get("first_launched"), Some(&serde_json::json!(true)));
-    }
-
-    #[test]
-    fn mark_first_launched_persists_into_current_and_legacy_records() {
-        let dir = std::env::temp_dir().join("boiler-first-launched-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("game-new")).expect("tmp");
-        std::fs::create_dir_all(dir.join("game-legacy")).expect("tmp");
-        let record_json = |id: &str| {
-            format!(
-                r#"{{"game_id":"{id}","version":"1.0.0","source_id":"s","target":"t","exec":"e","args":[],"blake3":"x","installed_at_unix":0}}"#
-            )
-        };
-        std::fs::write(
-            dir.join("game-new").join(INSTALL_RECORD_FILE),
-            record_json("game-new"),
-        )
-        .expect("record");
-        std::fs::write(
-            dir.join("game-legacy").join(LEGACY_INSTALL_RECORD_FILE),
-            record_json("game-legacy"),
-        )
-        .expect("record");
-
-        mark_first_launched(&dir, "game-new").expect("mark new");
-        mark_first_launched(&dir, "game-legacy").expect("mark legacy");
-
-        let new_rec = read_install_record(&dir, "game-new")
-            .expect("read")
-            .expect("present");
-        assert!(new_rec.first_launched);
-        let legacy_rec = read_install_record(&dir, "game-legacy")
-            .expect("read")
-            .expect("present");
-        assert!(legacy_rec.first_launched);
-        // The flag round-trips through the rewritten file.
-        let raw: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(dir.join("game-new").join(INSTALL_RECORD_FILE)).expect("raw"),
-        )
-        .expect("json");
-        assert_eq!(raw["first_launched"], serde_json::json!(true));
-
-        // Unknown games and traversal ids are rejected.
-        assert!(matches!(
-            mark_first_launched(&dir, "missing"),
-            Err(CoreError::Io(_))
-        ));
-        assert!(matches!(
-            mark_first_launched(&dir, "../x"),
-            Err(CoreError::PathTraversal(_))
-        ));
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

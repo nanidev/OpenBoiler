@@ -111,8 +111,13 @@
     },
     {
       "id": "super-tux-kart",
+      "controller_support": "full",
       "title": "Super Tux Kart",
       "version": "1.5",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=9TxEQnkoI9U",
+        "title": "SuperTuxKart Evolution - Candela City in motion"
+      },
       "tags": [
         "racing",
         "multiplayer"
@@ -156,6 +161,7 @@
     },
     {
       "id": "xonotic",
+      "controller_support": "full",
       "title": "Xonotic",
       "version": "0.8.6",
       "tags": [
@@ -262,6 +268,10 @@
       "id": "warzone-2100",
       "title": "Warzone 2100",
       "version": "4.7.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=MUIpXE6SIzQ",
+        "title": "Warzone 2100 (1999) - Official Trailer"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -294,6 +304,10 @@
       "id": "shattered-pixel-dungeon",
       "title": "Shattered Pixel Dungeon",
       "version": "4.0.4",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=VcFWjjhNaD4",
+        "title": "Shattered Pixel Dungeon Gameplay Trailer"
+      },
       "tags": [
         "roguelike",
         "dungeon-crawler",
@@ -354,6 +368,10 @@
       "id": "endless-sky",
       "title": "Endless Sky",
       "version": "0.11.4",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=EhK-T9ZcD5k",
+        "title": "Endless Sky Official Trailer"
+      },
       "tags": [
         "space-sim",
         "rpg",
@@ -414,6 +432,10 @@
       "id": "unciv",
       "title": "Unciv",
       "version": "5.0.8",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=u28tWIsC01E",
+        "title": "Unciv Gameplay Trailer"
+      },
       "tags": [
         "strategy",
         "4x",
@@ -504,6 +526,7 @@
     },
     {
       "id": "flare",
+      "controller_support": "full",
       "title": "Flare (Empyrean Campaign)",
       "version": "1.15",
       "tags": [
@@ -538,6 +561,10 @@
       "id": "0ad",
       "title": "0 A.D.",
       "version": "0.28.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=BLWinTgpqLQ",
+        "title": "0 A.D. Release 28: Boiorix trailer"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -594,8 +621,13 @@
     },
     {
       "id": "veloren",
+      "controller_support": "full",
       "title": "Veloren",
       "version": "0.18.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=TEQHYO-hbz0",
+        "title": "Veloren 0.13 Release Party Trailer"
+      },
       "tags": [
         "rpg",
         "voxel",
@@ -672,6 +704,7 @@
     },
     {
       "id": "pioneer",
+      "controller_support": "full",
       "title": "Pioneer",
       "version": "20260907",
       "tags": [
@@ -763,8 +796,13 @@
     },
     {
       "id": "supertux",
+      "controller_support": "full",
       "title": "SuperTux",
       "version": "0.7.0.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=j_XCkJCSxhA",
+        "title": "SuperTux - Official Trailer"
+      },
       "tags": [
         "platformer",
         "2d",
@@ -825,6 +863,10 @@
       "id": "openra",
       "title": "OpenRA",
       "version": "release-20250330",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=93b7TKooj-M",
+        "title": "OpenRA 10th Anniversary Trailer"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -979,6 +1021,7 @@
     },
     {
       "id": "assaultcube",
+      "controller_support": "full",
       "title": "AssaultCube",
       "version": "1.3.0.2",
       "tags": [
@@ -1039,6 +1082,7 @@
     },
     {
       "id": "red-eclipse",
+      "controller_support": "full",
       "title": "Red Eclipse",
       "version": "2.0.0",
       "tags": [
@@ -1488,6 +1532,10 @@
       "id": "beyond-all-reason",
       "title": "Beyond All Reason",
       "version": "1.2988.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=8K_fSWfOC1w",
+        "title": "Beyond All Reason Trailer 2024"
+      },
       "tags": [
         "rts",
         "strategy",
@@ -1598,6 +1646,10 @@
       "id": "wesnoth",
       "title": "Battle for Wesnoth",
       "version": "1.18.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=4Ebww6utt9I",
+        "title": "The Battle for Wesnoth - 1.16 Trailer"
+      },
       "tags": [
         "strategy",
         "turn-based",
@@ -2561,6 +2613,7 @@
     },
     {
       "id": "speed-dreams",
+      "controller_support": "full",
       "title": "Speed Dreams",
       "version": "2.3.0",
       "tags": [
@@ -2593,6 +2646,7 @@
     },
     {
       "id": "trigger-rally",
+      "controller_support": "full",
       "title": "Trigger Rally",
       "version": "0.6.6",
       "tags": [
@@ -2625,6 +2679,7 @@
     },
     {
       "id": "stunt-rally",
+      "controller_support": "full",
       "title": "Stunt Rally",
       "version": "2.7",
       "tags": [
@@ -2671,6 +2726,7 @@
     },
     {
       "id": "blobby-volley-2",
+      "controller_support": "full",
       "title": "Blobby Volley 2",
       "version": "1.0.3",
       "tags": [
@@ -2703,8 +2759,13 @@
     },
     {
       "id": "ddnet",
+      "controller_support": "full",
       "title": "DDNet (DDraceNetwork)",
       "version": "20.2.1",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=xwyk4hPZM1g",
+        "title": "DDNet - DDraceNetwork Trailer"
+      },
       "tags": [
         "platformer",
         "co-op",
@@ -2841,6 +2902,7 @@
     },
     {
       "id": "frogatto",
+      "controller_support": "full",
       "title": "Frogatto & Friends",
       "version": "1.3.2",
       "tags": [
@@ -2873,6 +2935,7 @@
     },
     {
       "id": "cdogs-sdl",
+      "controller_support": "full",
       "title": "C-Dogs SDL",
       "version": "2.5.0",
       "tags": [
@@ -2979,6 +3042,7 @@
     },
     {
       "id": "astromenace",
+      "controller_support": "full",
       "title": "AstroMenace",
       "version": "1.4.3",
       "tags": [
@@ -3153,6 +3217,7 @@
     },
     {
       "id": "stepmania",
+      "controller_support": "full",
       "title": "StepMania",
       "version": "5.1.0-alpha2",
       "tags": [
@@ -3295,6 +3360,821 @@
             "checked_unix": 1797903000,
             "status": "verified",
             "note": "HTTP 200 + BLAKE3/SHA-256 verified against the downloaded artifact on 2026-12-22; exec path confirmed by inspecting the disk-image contents."
+          }
+        }
+      }
+    },
+    {
+      "id": "mindustry",
+      "title": "Mindustry",
+      "version": "160.9",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=EM6AyS8ZNzg",
+        "title": "Mindustry Steam Trailer"
+      },
+      "tags": [
+        "tower-defense",
+        "automation",
+        "rts"
+      ],
+      "controller_support": "partial (keyboard/mouse primary; gamepad support via mods)",
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://mindustrygame.github.io/",
+        "source_url": "https://github.com/Anuken/Mindustry",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Anuken/Mindustry/releases/download/v160.9/Mindustry.jar",
+          "size": 88584607,
+          "blake3": "4d1edf163c5acf506ba8a4c17df3f795ba6301a8dab893fb9b989cf8e75d7a0e",
+          "sha256": "6ba1e7d9464d212eba7b1aa1808a1812b9924c0be766faa4a54a2f1511fb31a1",
+          "archive": "binary",
+          "exec": "Mindustry.jar",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; self-contained jar (assets bundled inside); launches via java -jar (Java runtime required)."
+          }
+        }
+      }
+    },
+    {
+      "id": "space-station-14",
+      "title": "Space Station 14",
+      "version": "0.41.1",
+      "tags": [
+        "sandbox",
+        "multiplayer",
+        "sci-fi"
+      ],
+      "controller_support": "partial (keyboard/mouse primary)",
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://spacestation14.com/",
+        "source_url": "https://github.com/space-wizards/SpaceStation14",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/space-wizards/SS14.Launcher/releases/download/v0.41.1/SS14.Launcher_Windows.zip",
+          "size": 85785285,
+          "blake3": "98ab639b409a007d4daad7e229e042004dae74b2a1379a782c23d2d87f5272ef",
+          "sha256": "198b0d4112110c49c1a9d3030a5373a2a067570186e3b3fe1ecab22ae088b1d5",
+          "archive": "zip",
+          "exec": "Space Station 14 Launcher.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable launcher zip with bundled .NET runtime; exec path confirmed inside the archive (the launcher fetches the game client on first run)."
+          }
+        }
+      }
+    },
+    {
+      "id": "osu-lazer",
+      "title": "osu! (lazer)",
+      "version": "2026.1215.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=ut_SOreClcc",
+        "title": "what is lazer?"
+      },
+      "tags": [
+        "rhythm",
+        "arcade",
+        "multiplayer"
+      ],
+      "controller_support": "partial (keyboard primary; tablet/mouse recommended)",
+      "provenance": {
+        "license": "MIT / CC-BY-NC-ND-4.0 (assets)",
+        "homepage": "https://osu.ppy.sh/",
+        "source_url": "https://github.com/ppy/osu",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/ppy/osu/releases/download/2026.1215.0-lazer/osu.AppImage",
+          "size": 191388152,
+          "blake3": "85ab04c3eb46da11b4dc6d85d442488f866037f11ad31cd150b4c29d21976c80",
+          "sha256": "2378bce478b69097fe7c9fdd0c9651a50945528f71fe49f578f31f59f9e6a78d",
+          "archive": "binary",
+          "exec": "osu.AppImage",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable AppImage (needs libfuse2 or APPIMAGE_EXTRACT_AND_RUN=1)."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/ppy/osu/releases/download/2026.1215.0-lazer/install.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "nsis",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "External installer: upstream ships Windows only as an NSIS install.exe wizard; listed for reference and manual installation (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "shapez",
+      "title": "shapez",
+      "version": "1.5.1",
+      "tags": [
+        "puzzle",
+        "automation",
+        "sandbox"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://tobspr.com/shapez",
+        "source_url": "https://github.com/tobspr-games/shapez.io",
+        "redistribution": "Source-available under GPL-3.0; official builds are distributed via Steam and the web demo — GitHub releases carry no binary assets."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://store.steampowered.com/app/1323790/shapez/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "binary",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream publishes shapez.io as a web demo and via Steam/GOG; the GitHub repository has no release assets, so this entry links to the official store page (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "hypersomnia",
+      "title": "Hypersomnia",
+      "version": "4.5.0",
+      "trailer": {
+        "url": "https://www.youtube.com/watch?v=L4zSA34fD_E",
+        "title": "Hypersomnia - Official Trailer"
+      },
+      "tags": [
+        "fps",
+        "retro",
+        "boomer-shooter"
+      ],
+      "controller_support": "partial (keyboard/mouse primary)",
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://hypersomnia.io/",
+        "source_url": "https://github.com/TeamHypersomnia/Hypersomnia",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/TeamHypersomnia/Hypersomnia/releases",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream tags source releases but publishes no prebuilt binary assets on GitHub; builds are distributed from the official site (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "angband",
+      "title": "Angband",
+      "version": "4.2.6",
+      "tags": [
+        "roguelike",
+        "dungeon-crawler",
+        "fantasy"
+      ],
+      "provenance": {
+        "license": "BSD-3-Clause",
+        "homepage": "https://angband.org/",
+        "source_url": "https://github.com/angband/angband",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/angband/angband/releases/download/4.2.6/Angband-4.2.6-win.zip",
+          "size": 24575817,
+          "blake3": "890a7b6ab7b743bb046d1329454e0c2cb0491c639f68ffeb3db12730d89acd05",
+          "sha256": "83f9f92354c02093ec660dda67fedee281e2cb1455207ed1170e32ce8e1c9d60",
+          "archive": "zip",
+          "exec": "Angband-4.2.6/angband.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable win-zip; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "sil-q",
+      "title": "Sil-Q",
+      "version": "1.5.0",
+      "tags": [
+        "roguelike",
+        "dungeon-crawler",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "BSD-2-Clause",
+        "homepage": "https://sil-quirk.github.io/",
+        "source_url": "https://github.com/sil-quirk/sil-q",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/sil-quirk/sil-q/releases/download/v1.5.0/Sil-Q.v1.5.0.zip",
+          "size": 6690047,
+          "blake3": "f97997949313561e00e547f441700a39c5b9d986882077155da24bc0c8dacca0",
+          "sha256": "88c45e61aebf2e55bccb647f109f6e126213e1452c2d22a2d3539b4f495e476a",
+          "archive": "zip",
+          "exec": "sil.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable zip; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "ur-quan-masters",
+      "title": "Ur-Quan Masters HD (MegaMod)",
+      "version": "0.8.5",
+      "tags": [
+        "adventure",
+        "space-sim",
+        "platformer"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://uqm-megamod.github.io/",
+        "source_url": "https://github.com/JHGuitarFreak/UQM-MegaMod",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/JHGuitarFreak/UQM-MegaMod/releases/download/0.8.5/uqm-megamod_0.8.5-1_amd64.deb",
+          "size": 47341276,
+          "blake3": "b11894dd8a962437cc52543b4f61d31f8a3ca23cda0b286de1f8709066eb82b6",
+          "sha256": "4eedc8f4d9e2f2b6e3a3b35bc95769aba027a7d6237de3cd84f9a809de05c56a",
+          "archive": "deb",
+          "exec": "usr/games/UrQuanMasters",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; exec path confirmed inside the deb data payload (content pack ships under usr/share/games/uqm-megamod)."
+          }
+        }
+      }
+    },
+    {
+      "id": "cytopia",
+      "title": "Cytopia",
+      "version": "0.2.1",
+      "tags": [
+        "city-builder",
+        "strategy",
+        "pixel-graphics"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://cytopia.github.io/",
+        "source_url": "https://github.com/CytopiaTeam/Cytopia",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/CytopiaTeam/Cytopia/releases/download/v0.2.1/cytopia-windows-portable.zip",
+          "size": 46129546,
+          "blake3": "707d6591137f6bd99048bec5c61257115ab0ba0478c6c080032b61f0cf5f19a2",
+          "sha256": "76086cb2447574cfcbd58cbf42af608d5c10a67f7c9e43acb005e7beaca3401e",
+          "archive": "zip",
+          "exec": "Cytopia.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable zip from the v0.2.1 prerelease; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "opengolf",
+      "title": "OpenGolf",
+      "version": "20240318",
+      "tags": [
+        "golf",
+        "sports",
+        "minigolf"
+      ],
+      "provenance": {
+        "license": "MIT",
+        "homepage": "https://github.com/mgerdes/Open-Golf",
+        "source_url": "https://github.com/mgerdes/Open-Golf",
+        "redistribution": "Source-available under MIT; upstream publishes no prebuilt binaries (version is the last source snapshot date)."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/mgerdes/Open-Golf",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream repository has no releases or tags yet; build from source (C, cross-platform) or watch the repo for binaries."
+          }
+        }
+      }
+    },
+    {
+      "id": "tanks-of-freedom-2",
+      "title": "Tanks of Freedom II",
+      "version": "1.0.8",
+      "tags": [
+        "turn-based",
+        "strategy",
+        "tactical"
+      ],
+      "provenance": {
+        "license": "Proprietary (source-available)",
+        "homepage": "https://tof.p1x.in/",
+        "source_url": "https://github.com/P1X-in/Tanks-of-Freedom-II",
+        "redistribution": "Source-available; official builds are distributed via the p1x website and itch.io."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://px-games.itch.io/tanks-of-freedom-ii",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream tags source snapshots but publishes no GitHub release assets; the official builds are distributed through tof.p1x.in and itch.io (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "cubyz",
+      "title": "Cubyz",
+      "version": "0.5.0",
+      "tags": [
+        "sandbox",
+        "voxel",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://cubyz.net/",
+        "source_url": "https://github.com/PixelGuys/Cubyz",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/PixelGuys/Cubyz/releases/download/0.5.0/Windows-x86_64.zip",
+          "size": 121227545,
+          "blake3": "95a7c59f818103787f303a41e4c5cebbac1c7044bab205d4990968ab8e903437",
+          "sha256": "5a70c5b87ce6a038da222c873eabdde5bc971a7ecb6d688f6f2e0844102a3ef1",
+          "archive": "zip",
+          "exec": "Cubyz/Cubyz.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable zip; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "thrive",
+      "title": "Thrive",
+      "version": "2.0.0",
+      "tags": [
+        "simulation",
+        "evolution",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://thrivethegame.com/",
+        "source_url": "https://github.com/Revolutionary-Games/Thrive",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Revolutionary-Games/Thrive/releases/download/v2.0.0/Thrive_2.0.0.0_windows_desktop.7z",
+          "size": 621876258,
+          "blake3": "4e4d8d3a6bd202ebfee3ed833bada45b9bf03bd12a1eb12ceab40fd226eb9b5e",
+          "sha256": "bc8900f2db006f4c15f18147162c2c3d7d13bad25a1988c40f7182ab3e35eb61",
+          "archive": "7z",
+          "exec": "Thrive_2.0.0.0_windows_desktop/Thrive.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable 7z (extracted with an external 7z tool); exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "freeorion",
+      "title": "FreeOrion",
+      "version": "0.5.1.2",
+      "tags": [
+        "4x",
+        "strategy",
+        "space-sim"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://freeorion.org/",
+        "source_url": "https://github.com/freeorion/freeorion",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/freeorion/freeorion/releases/download/v0.5.1.2/FreeOrion_v0.5.1.2_Win32_Setup.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "nsis",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "External installer: upstream ships Windows only as a Win32 setup wizard (Get Installer); macOS builds are .dmg disk images and the tarball is source-only."
+          }
+        }
+      }
+    },
+    {
+      "id": "openhv",
+      "title": "OpenHV",
+      "version": "20250725",
+      "tags": [
+        "rts",
+        "strategy",
+        "remake"
+      ],
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://openhv.github.io/",
+        "source_url": "https://github.com/OpenHV/OpenHV",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/OpenHV/OpenHV/releases/download/20250725/OpenHV-20250725-x64-winportable.zip",
+          "size": 151927007,
+          "blake3": "873ecc03231842663baa086d7d603a9e146c9298d1ed8f156448785a4204f285",
+          "sha256": "857275bb6343213a4638735920cba9b9b2fe708f756bc0667f07d6fc598259f1",
+          "archive": "zip",
+          "exec": "OpenHV.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable win-zip; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "hedgewars",
+      "title": "Hedgewars",
+      "version": "1.0.3",
+      "tags": [
+        "strategy",
+        "artillery",
+        "multiplayer"
+      ],
+      "controller_support": "partial (keyboard/mouse primary)",
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://hedgewars.org/",
+        "source_url": "https://github.com/hedgewars/hw",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://hedgewars.org/download.html",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "The GitHub repository is a development mirror without release assets; official installers are published from hedgewars.org (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "opensoldat",
+      "title": "OpenSoldat",
+      "version": "1.8.0",
+      "tags": [
+        "fps",
+        "2d",
+        "multiplayer"
+      ],
+      "provenance": {
+        "license": "MIT",
+        "homepage": "https://opensoldat.com/",
+        "source_url": "https://github.com/opensoldat/opensoldat",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/opensoldat/opensoldat/releases/download/continuous/OpenSoldat-win32-x64-1.8.0.zip",
+          "size": 215646650,
+          "blake3": "969fd2388e8a328ce816a6c6ab3d1a47b2bd269fe86875ab5db2c2259d2971f2",
+          "sha256": "ebf6998d89437dbfdb43a8cee07f11bdb91ac2f4c92bd51b4eab06590885c066",
+          "archive": "zip",
+          "exec": "OpenSoldat.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable zip from the rolling 'continuous' release; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "star-ruler-2",
+      "title": "Star Ruler 2 (source)",
+      "version": "20231118",
+      "tags": [
+        "4x",
+        "strategy",
+        "space-sim"
+      ],
+      "provenance": {
+        "license": "Proprietary (source-available)",
+        "homepage": "https://blindmindstudios.com/",
+        "source_url": "https://github.com/BlindMindStudios/StarRuler2-Source",
+        "redistribution": "Source-available engine code; the game itself is a paid title on Steam — no redistributable binaries (version is the last source snapshot date)."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://store.steampowered.com/app/306630/Star_Ruler_II/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream publishes source code only (no tags, releases, or binaries); the complete game is distributed through Steam (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "opendungeons",
+      "title": "OpenDungeons",
+      "version": "0.7.1",
+      "tags": [
+        "rts",
+        "dungeon-keeper-like",
+        "strategy"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://opendungeons.github.io/",
+        "source_url": "https://github.com/OpenDungeons/OpenDungeons",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/OpenDungeons/OpenDungeons/releases/download/0.7.1/opendungeons-0.7.1.tar.xz",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "tar.xz",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream ships only a source tarball (CMake project) on the release page; build from source or use a distro package."
+          }
+        }
+      }
+    },
+    {
+      "id": "hyperrogue",
+      "title": "HyperRogue",
+      "version": "13.1q",
+      "tags": [
+        "roguelike",
+        "puzzle",
+        "non-euclidean"
+      ],
+      "controller_support": "partial (keyboard/touch primary)",
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://zenorogue.github.io/hyperrogue/",
+        "source_url": "https://github.com/zenorogue/hyperrogue",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://zenorogue.github.io/hyperrogue/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "zip",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "Upstream publishes no GitHub release assets; official builds are linked from the project page and distributed via itch.io/Steam (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "dust-racing-2d",
+      "title": "Dust Racing 2D",
+      "version": "2.2.0",
+      "tags": [
+        "racing",
+        "top-down",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://juzzlin.github.io/DustRacing2D/",
+        "source_url": "https://github.com/juzzlin/DustRacing2D",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/juzzlin/DustRacing2D/releases/download/2.2.0/dustracing2d-2.2.0-Ubuntu-24.04_amd64.deb",
+          "size": 5662544,
+          "blake3": "448c48c3b3efef5a04797da2d66d7e38e46f2e277e3f9ee631d3292ff1125862",
+          "sha256": "18374ad9b07e2112de0c6dc199f3d307747526c5e6259a6367acbb2943b7b18f",
+          "archive": "deb",
+          "exec": "usr/bin/dustrac-game",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; exec path confirmed inside the deb data payload (Ubuntu 24.04 amd64 build; game data ships under usr/local/share/games/DustRacing2D)."
+          }
+        }
+      }
+    },
+    {
+      "id": "zaz",
+      "title": "Zaz",
+      "version": "1.0.1",
+      "tags": [
+        "puzzle",
+        "ball-sorting",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://sourceforge.net/projects/zaz/",
+        "source_url": "https://sourceforge.net/projects/zaz/",
+        "redistribution": "Redistributable: GPL v3; official builds published on the project's SourceForge page."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://sourceforge.net/projects/zaz/files/",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "The upstream project lives on SourceForge (no GitHub releases); installers are published from the SourceForge files page (Get Installer)."
+          }
+        }
+      }
+    },
+    {
+      "id": "egregoria",
+      "title": "Egregoria",
+      "version": "0.6.2",
+      "tags": [
+        "platformer",
+        "metroidvania",
+        "single-player"
+      ],
+      "provenance": {
+        "license": "GPL-3.0-or-later",
+        "homepage": "https://egregoria.net/",
+        "source_url": "https://github.com/Uriopass/Egregoria",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "windows-x86_64": {
+          "url": "https://github.com/Uriopass/Egregoria/releases/download/v0.6.2/windows.zip",
+          "size": 25332155,
+          "blake3": "9e465117812e8111c35e3bc480e7a69b9797fe0fbe2d9d07a12f90f478a2b7b5",
+          "sha256": "1b3ddcbbe3676a09c65b9e9cd5e3de1f113ad495a35e8b735d6df77c21f71997",
+          "archive": "zip",
+          "exec": "native_app.exe",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; portable zip; exec path confirmed inside the archive."
+          }
+        }
+      }
+    },
+    {
+      "id": "performous",
+      "title": "Performous",
+      "version": "1.3.1",
+      "tags": [
+        "rhythm",
+        "music",
+        "party"
+      ],
+      "controller_support": "full (dance pads, microphones, guitar controllers)",
+      "provenance": {
+        "license": "GPL-2.0-or-later",
+        "homepage": "https://performous.org/",
+        "source_url": "https://github.com/performous/performous",
+        "redistribution": "Redistributable: official upstream release artifact; license permits distribution with the license text."
+      },
+      "targets": {
+        "linux-x86_64": {
+          "url": "https://github.com/performous/performous/releases/download/1.3.1/Performous-1.3.1-ubuntu_22.04.deb",
+          "size": 81982556,
+          "blake3": "403bf810f149018dbae7410a973cbd6a7435cb885e5c5ab9d938b506cdc6b4d6",
+          "sha256": "c40c6fc7d0fba890ed0583b807566a1d1ac7dfd68565e798c350dac4abedd09e",
+          "archive": "deb",
+          "exec": "usr/bin/performous",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "verified",
+            "note": "HTTP 200 + BLAKE3/SHA-256/size verified against the downloaded artifact on 2026-12-26; exec path confirmed inside the deb data payload (Ubuntu 22.04 amd64 build; assets ship under usr/share/games/performous)."
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/performous/performous/releases/download/1.3.1/Performous-1.3.1-msvc.exe",
+          "size": 0,
+          "blake3": "",
+          "sha256": "",
+          "archive": "exe",
+          "exec": "",
+          "args": [],
+          "availability": {
+            "checked_unix": 1798300000,
+            "status": "unverified",
+            "note": "External installer: upstream ships Windows only as an .exe installer wizard (Get Installer)."
           }
         }
       }

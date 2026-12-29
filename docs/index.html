@@ -80,6 +80,7 @@
       <li><strong>0%</strong><span>platform cut for publishers</span></li>
       <li><strong>Ed25519</strong><span>signed manifests, multi-key rotation</span></li>
       <li><strong>BLAKE3 + SHA-256</strong><span>digest checks before extraction</span></li>
+      <li><strong>96 games</strong><span>bundled offline seed catalog</span></li>
     </ul>
   </div>
 
@@ -88,6 +89,7 @@
     <div class="win-titlebar">
       <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="win-title">OpenBoiler</span>
+      <button type="button" class="win-bigpic" id="demo-big-picture" title="Preview Big Picture Mode (F11 or --big-picture in the app)">⛶ Big Picture</button>
       <button type="button" class="win-add-source" id="demo-open-modal">＋ Add Source</button>
     </div>
     <div class="win-body">
@@ -129,6 +131,18 @@
         <div class="modal-actions"><span class="btn secondary" aria-hidden="true">Preview</span></div>
       </div>
     </div>
+
+    <!-- Big Picture Mode preview overlay (mirrors F11 / --big-picture in the app) -->
+    <div class="bp-overlay hidden" id="demo-bigpicture" role="dialog" aria-modal="true" aria-label="Big Picture Mode preview">
+      <div class="bp-top">
+        <span class="bp-brand">OpenBoiler · Big Picture</span>
+        <span class="bp-hint">🎮 Controller ready — D-pad to move, A to select, B or Esc to go back</span>
+      </div>
+      <div class="bp-hero" id="bp-hero"><!-- populated by app.js --></div>
+      <div class="bp-glyphbar" aria-hidden="true">
+        <span>▦ Catalog</span><span>♫ Library</span><span>⇩ Downloads</span><span class="bp-exit">⛶ Exit · Esc</span>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -153,7 +167,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M9 10v4M15.5 11h.01M18 13.5h.01"/></svg></div>
       <h3>Curated classics out of the box</h3>
-      <p>A bundled, digest-verified FOSS seed catalog of 70+ open-source games ships with the app — Luanti (formerly Minetest), Teeworlds, SuperTuxKart, Xonotic, OpenTTD, Unciv, Cataclysm: DDA, Battle for Wesnoth, MegaGlest, DDNet and many more are ready to install offline-first.</p>
+      <p>A bundled, digest-verified FOSS seed catalog of 96 open-source games ships with the app — Luanti (formerly Minetest), Teeworlds, SuperTuxKart, Xonotic, OpenTTD, Unciv, Cataclysm: DDA, Battle for Wesnoth, MegaGlest, DDNet and many more are ready to install offline-first.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
@@ -163,7 +177,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M3 7h18v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M12 11v6M9 14l3-3 3 3"/></svg></div>
       <h3>Portable &amp; rollback-safe</h3>
-      <p>User-space installs with atomic swaps: one-click revision rollback via retained <code>.revisions</code>, save-snapshot zip backups (<code>snapshot export/import</code>), and a local game folder scanner.</p>
+      <p>User-space installs with atomic swaps: one-click revision rollback via retained <code>.revisions</code>, save-snapshot zip backups (<code>snapshot export/import</code>), per-game <strong>Backup Saves (.zip) / Restore Saves…</strong> into timestamped local zips, a Storage Manager for pruning revisions and clearing caches, true Portable Mode via a <code>portable.flag</code> file, and a local game folder scanner.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></div>
@@ -173,7 +187,22 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></div>
       <h3>Verify &amp; repair anytime</h3>
-      <p>Installed games can be re-verified or repaired at any time — BLAKE3/SHA-256 checks against the signed catalog entry, with optional BitTorrent transport for big downloads.</p>
+      <p>The Library's <strong>Verify / Repair</strong> action re-checks every install — record and executable health with concrete issue lists and one-click reinstall from the verified catalog entry. Downloads stay digest-checked (BLAKE3/SHA-256) with optional BitTorrent transport for big files.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg></div>
+      <h3>Gameplay trailers in-app</h3>
+      <p>Catalog entries can declare an official video trailer — YouTube, Vimeo, PeerTube, Internet Archive or a self-hosted <code>.mp4</code>/<code>.webm</code>. Games show a 🎬 Trailer badge with a “Has Trailer” filter, and the detail sheet plays it click-to-play: nothing third-party loads until you press play, and gamepad [X]/[A] toggles playback.</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M7 9v3M5.5 10.5h3M15.5 10h.01M18 12h.01M9 15.5h6"/></svg></div>
+      <h3>Big Picture Mode &amp; full gamepad support</h3>
+      <p>Press <kbd>F11</kbd> (or launch with <code>--big-picture</code>) for a console-style 10-foot UI: dynamic hero stage, controller-accessible quick filter ribbon (cycled with LT/RT), focus rings and a Quick Overlay. Navigate everything with a controller — native Windows XInput plus the HTML5 Gamepad API — or arrow keys with roving tabindex and modal focus traps, and per-game Steam/SDL mapping via <code>SDL_GAMECONTROLLERCONFIG</code>. A couch <strong>Select&nbsp;+&nbsp;Start</strong> chord summons OpenBoiler from any running game with a Quick Return modal (Resume Game / Close Running Game).</p>
+    </article>
+    <article class="card">
+      <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg></div>
+      <h3>Favorites, Collections &amp; playtime</h3>
+      <p>Star favorites, group games into custom collections, and let tracked playtime with <code>last played</code> sorting keep your library fresh — all persisted locally and carried across game upgrades.</p>
     </article>
   </div>
 </section>
@@ -195,7 +224,7 @@
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 5h-6l3-5z"/><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M9 14h6"/></svg></div>
       <h3>One-command signing &amp; packaging</h3>
-      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link. Archive type is auto-detected from the file extension: <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.xz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code>, <code>.7z</code>, nested bundles via <code>inner_archive</code>, or a single portable executable/AppImage (<code>archive: "binary"</code>) — no repackaging needed.</p>
+      <p><code>boiler-cli publish-bundle</code> (or the in-app Publish Feed wizard) hashes archives with BLAKE3 + SHA-256, signs the manifest with Ed25519, self-verifies the bundle and emits a shareable <code>boiler://add-source?…</code> invite link. Archive type is auto-detected from the file extension: <code>.zip</code>, <code>.tar.gz</code>, <code>.tar.xz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code>, <code>.7z</code>, nested bundles via <code>inner_archive</code>, or a single portable executable/AppImage (<code>archive: "binary"</code>) — no repackaging needed. Attach an official trailer with <code>--trailer-url</code> and it renders click-to-play in clients.</p>
     </article>
     <article class="card">
       <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div>
@@ -259,6 +288,7 @@
         <li><strong>signature</strong> — Ed25519 over the canonical manifest JSON (this field excluded); verified against a trusted key set with multi-key rotation.</li>
         <li><strong>blake3 / sha256</strong> — lowercase-hex digests of every archive; checked before extraction, always.</li>
         <li><strong>targets</strong> — per-platform entries (<code>windows-x86_64</code>, <code>linux-x86_64</code>, <code>macos-aarch64</code>) with HTTPS-only URLs, optional mirrors and torrent hints.</li>
+        <li><strong>save_paths</strong> — optional hints for where a game keeps its saves; the Backup Saves action archives them alongside the conventional save folders.</li>
       </ul>
     </article>
   </div>
@@ -358,7 +388,7 @@
     growing with every release.
   </p>
   <details class="catalog-directory" open>
-    <summary>Browse the bundled seed catalog (70+ verified games)</summary>
+    <summary>Browse the bundled seed catalog (96 verified games)</summary>
     <ul class="catalog-list" role="list">
         <li><strong>Teeworlds</strong> <span class="cat-tags">fps, multiplayer, 2d</span> <span class="cat-lic">Zlib</span></li>
         <li><strong>Luanti (formerly Minetest)</strong> <span class="cat-tags">sandbox, voxel, multiplayer</span> <span class="cat-lic">LGPL-2.1-or-later</span></li>
@@ -433,7 +463,7 @@
         <li><strong>StepMania</strong> <span class="cat-tags">rhythm, arcade, music</span> <span class="cat-lic">MIT</span></li>
         <li><strong>PokerTH</strong> <span class="cat-tags">board, cards, multiplayer</span> <span class="cat-lic">GPL-2.0-or-later</span></li>
     </ul>
-    <p class="muted small">Titles, tags and licenses mirror <code>spec/bundled-seed.json</code>, the signed seed catalog compiled into the app. Missing a favorite? Publish your own feed or open an issue on GitHub.</p>
+    <p class="muted small">The interactive preview above renders all 96 bundled covers; titles, tags and licenses mirror <code>spec/bundled-seed.json</code>, the signed seed catalog compiled into the app (this list highlights a selection). Missing a favorite? Publish your own feed or open an issue on GitHub.</p>
   </details>
 </section>
 
